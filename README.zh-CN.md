@@ -88,7 +88,7 @@ wiki sync clone git@host:group/wiki.git ~/Documents/llm-wiki --name 团队库 --
 
 # 日常：先看状态，再同步（提交本地改动 → 拉取合并 → 推送）
 wiki sync status
-wiki sync --message "团队口径补充"
+wiki sync --message "口径补充"
 ```
 
 冲突策略：`index.md`（派生文件）同步时按目录树重新生成；`log.md`（追加式）按日期块取并集；概念 / `AGENTS.md` / `APPEND_SYSTEM_PROMPT.md` 属人工撰写内容，冲突时同步停止、报冲突清单并把工作区恢复到同步前（本地提交保留），人工解决后重跑即可。凭证交给 git（SSH agent / credential helper），本工具不保存 token，也绝不 force push。详见 `wiki help sync`。
