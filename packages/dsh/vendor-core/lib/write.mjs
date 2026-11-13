@@ -64,7 +64,7 @@ function buildMeta({ type, title, description, resource, tags, status, staleAfte
  * @param {string} [p.title] 缺省用文件名
  * @param {string} [p.description]
  * @param {string} [p.body]
- * @param {{confirmed?:boolean, user?:string, producer?:string, version?:string, logAction?:boolean}} [p.opts]
+ * @param {{confirmed?:boolean, user?:string, producer?:string, version?:string, logAction?:boolean, indexDirs?:string[], okfVersion?:string}} [p.opts]
  */
 export async function createConcept(root, p) {
   const idErr = checkId(p.id)
@@ -92,7 +92,7 @@ export async function createConcept(root, p) {
     const title = meta.title || p.id.split('/').pop()
     const dir = dirname(p.id).replace(/\\/g, '/') === '.' ? '' : dirname(p.id).replace(/\\/g, '/')
     await appendLog(root, 'Creation', `Added [${title}](${p.id}.md)`)
-    await updateIndex(root, { dirs: [dir] })
+    await updateIndex(root, { dirs: p.opts?.indexDirs ?? [dir], okfVersion: p.opts?.okfVersion })
   }
   return { id: p.id, file }
 }
@@ -152,7 +152,7 @@ export async function updateConcept(root, id, p) {
   const title = next.title || id.split('/').pop()
   const dir = dirname(id).replace(/\\/g, '/') === '.' ? '' : dirname(id).replace(/\\/g, '/')
   await appendLog(root, 'Update', `Updated [${title}](${id}.md)`)
-  await updateIndex(root, { dirs: [dir] })
+  await updateIndex(root, { dirs: p.opts?.indexDirs ?? [dir], okfVersion: p.opts?.okfVersion })
   return { id }
 }
 

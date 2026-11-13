@@ -18,11 +18,18 @@
 - **生命周期**——`stale_after` 过期、`status: deprecated`（概念级）与目录级批量停用、自动维护 `index.md` / `log.md`。
 - **校验与体检**——`wiki_validate`（OKF 合规）与 `wiki_lint`（断链、孤儿页、过期、缺 index）。
 - **多目录（命名 bundle）**——注册多个 wiki 目录为命名分支，可切换（会话级或全局持久）。
+- **工作区与项目 Wiki**——DSH 工作区会话、ChatGPT Work / Codex 本地项目会话自动把可复用知识写进所属工作区或项目主目录。
 - **在线知识库（两种后端）**——同一个 `wiki_sync` / `wiki sync` 入口，按 bundle 后端自动分派：
   - **本地目录 + Git 远端**：提交→拉取合并→推送，多机/多人协作；**绝不 force push**。
   - **飞书云盘库**：内容存在飞书云空间的文件夹里，就是**一组原生 `.md` 文件**（OKF 格式零损失），经 `lark-cli` 文件级增量读写；人在飞书里浏览/下载，agent 负责读与写。
   两种后端同一套冲突规则：`index.md` 本地重生成、`log.md` 取并集（不阻塞）；概念 / `AGENTS.md` 两侧都改则**停止同步并报清单**，绝不自动覆盖。飞书后端**永不删除两端文件**（删除只报告）。
 - **图形化配置（DSH Web GUI，DSH 0.1.7-rc.2 起；0.2.1-rc.2 已复核）**——同一个页面注册进两处：**设置 → llm-wiki**，以及**侧栏「插件」→ `@sidleo3/dsh-wiki`** 页面。命名目录增删/改名/设默认、在线同步状态与一键同步/初始化/克隆、定时自动同步、体检（validate/lint 计数 + 重建 index）。运行参数属部署级配置（profile 的 `cordis.patch.yml`），页面刻意不提供编辑。
+
+## 工作区与项目 Wiki
+
+DSH 按会话所属工作区定位，使用 `<工作区>/.llm-wiki/workspace/`。ChatGPT Work / Codex 使用 `<主目录>/.llm-wiki/projects/<项目 ID>/`。共用主目录的不同项目各有自己的 Wiki。切换命令目录或添加次要目录后，同一项目仍使用同一份 Wiki。项目需要有本地运行时可访问的主目录。
+
+符合条件的会话自动收到查阅和记录知识的提示，首次实际写入时建库。用户可在 Wiki 根目录及其子目录添加 `AGENTS.md`，约定知识内容和目录分工。项目内写入无需 Wiki 确认，使用 agent 来源标记。规则来源是内置提示和用户创建的 `AGENTS.md`。
 
 ## Wiki 目录结构（bundle）
 
@@ -185,7 +192,7 @@ node packages/skill/bin/wiki.mjs get tables/orders --dataDir examples/demo-bundl
 ## 测试
 
 ```bash
-node --test                               # 全量 214 项 —— 别用 `tests/*.test.mjs` 通配：它会静默漏掉 `*-test.mjs` 的 DSH 测试
+node --test                               # 全量测试，包括 *-test.mjs 的 DSH 测试
 node scripts/smoke-test.mjs              # 36 项：core 工具链 + 注册表 + ingest/lint 端到端
 node tests/dsh-mock-test.mjs             # 35 项：DSH 插件（mock 宿主）工具注册 + 注入分层 + 门控 + 多目录 + 同步诊断
 node --test tests/dsh-config-test.mjs    # 14 项：配置页宿主半（/api/dsh-wiki/* 路由）
@@ -195,7 +202,8 @@ node --test tests/dsh-client-bundle-test.mjs   # 8 项：配置页产物契约�
 node --test tests/dsh-020-contract-test.mjs    # 9 项：DSH 0.2.0 契约离线固化（基线模块 / peer 门 / 两个 slot / 宿主半工具与路由）
 (cd packages/pi && npm install --legacy-peer-deps && npm test)   # 16 项：pi 扩展（mock pi）
 (cd packages/mcp && npm install && npm test)   # 17 项：MCP 形态（SDK stdio 客户端端到端 + 与 DSH 插件工具/输出对拍 + stdout 纯净）
-(cd packages/codex && npm test)               # 10 项：Codex 插件（manifest/hook + 零依赖 MCP + 与 MCP/DSH 工具契约对拍）
+(cd packages/codex && npm test)               # Codex 插件、项目归属、MCP 和工具契约
+node --test tests/local-wiki.test.mjs    # 工作区隔离、OKF 写入和并发索引与日志
 node --test tests/three-forms.test.mjs   # 5 项：三形态读写同一 bundle 一致性
 node --test tests/ref-abs-path.test.mjs  # 19 项：概念引用带真实绝对路径（尖括号包裹）、id 语义未被污染、cwd 相对解析死链锁死
 node --test tests/overview.test.mjs      # 24 项：wiki_list 全量清单（每条标题都列出、不带绝对路径、不静默截断、不切断半行）

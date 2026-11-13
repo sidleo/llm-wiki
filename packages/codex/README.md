@@ -6,10 +6,11 @@ Codex 形态把 llm-wiki 接进 Codex 插件体系，目标是尽量对齐最完
 - **14 个 `wiki_*` MCP 工具**：与 DSH / Pi / MCP / Skill 形态同名、同参、同输出。
 - **会话规则注入**：`UserPromptSubmit` / `SessionStart` hook 读取当前 bundle 与
   各目录 `APPEND_SYSTEM_PROMPT.md`，规则变化后下一轮自动刷新；内容未变不重复注入。
+- **项目 Wiki**：ChatGPT Work / Codex 本地项目会话使用主目录下的 `.llm-wiki/projects/<项目 ID>/`，
+  查阅和主动记录提示由 hook 注入。首次写入时建库。
 - **同一份数据与注册表**：默认 `~/.agents/wiki`，多目录走
   `~/.agents/wiki-registry.json`；写入门控、trust、Git/飞书同步仍然只由 `packages/core` 实现。
-- **零运行时依赖**：插件内嵌 `vendor-core` 与 MCP 工具层，自带轻量 stdio transport，
-  安装后不依赖仓库路径或 npm registry。
+- **自包含**：插件内嵌 `vendor-core` 与 MCP 工具层，自带轻量 stdio transport。
 
 ## 与 DSH 版的能力对照
 
@@ -64,6 +65,18 @@ codex plugin add codex@personal
 
 安装或更新后请新开一个会话，让 Codex 重新加载插件 skill、MCP 工具与 hooks。
 非 managed hook 首次运行前需要在 `/hooks` 中 review 并 trust。
+
+## 项目 Wiki
+
+插件根据当前会话 ID 查询宿主保存的项目归属，使用已配置的第一个项目目录（Primary）。
+同一项目里的次要目录和 worktree 共用这个落点。共享主目录的项目按 ID 各自保存知识。
+普通会话、没有可访问主目录的项目会话
+以及无法解析项目归属的会话不启用此功能。
+
+插件使用只读的本地项目状态，读取 SQLite 时优先使用 Node 的 `node:sqlite`，
+旧版 Node 可使用系统 `sqlite3` 命令。桌面客户端旧版项目归属记录也可识别。
+项目 Wiki 的命令由 hook 自动告知 agent，运行时使用当前会话身份和宿主已有的文件权限。
+用户可在项目 Wiki 根目录或子目录自行创建 `AGENTS.md`，写入无需 Wiki 确认。
 
 ## MCP 配置
 
