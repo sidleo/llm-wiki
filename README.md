@@ -18,11 +18,18 @@ An open-source, generic, agent-first knowledge base: **the format layer strictly
 - **Lifecycle** — `stale_after` expiry, `status: deprecated` (concept-level) and directory-level deprecation, auto-maintained `index.md` / `log.md`.
 - **Validation & health** — `wiki_validate` (OKF compliance) and `wiki_lint` (broken links, orphans, stale entries, missing index).
 - **Multiple bundles** — register several wiki directories as named bundles and switch between them (session-level or persisted globally).
+- **Workspace and project Wikis** — DSH workspace sessions and local ChatGPT Work / Codex project sessions automatically capture reusable knowledge under their workspace or primary project folder.
 - **Online knowledge base (two backends)** — one `wiki_sync` / `wiki sync` entry point, dispatched by the bundle's backend:
   - **Local directory + Git remote**: commit → fetch/merge → push for multi-machine collaboration; force-push is never used.
   - **Feishu cloud drive**: the bundle lives in a Feishu Drive folder as a tree of **native `.md` files** (zero OKF format loss), read and written file-by-file through `lark-cli`; humans browse/download in Feishu, agents do the reading and writing.
   Both backends share one conflict policy: `index.md` is regenerated locally, `log.md` is merged as a union (never blocks), and a concept / `AGENTS.md` changed on both sides **stops the sync with a conflict list** — nothing is auto-overwritten. The Feishu backend **never deletes files on either side** (deletions are only reported).
 - **Graphical configuration (DSH Web GUI, DSH 0.1.7-rc.2+; re-verified against 0.2.1-rc.2)** — one page registered into two slots: **Settings → llm-wiki** and the **sidebar Plugins → `@sidleo3/dsh-wiki`** page. Named directories (add/rename/remove/set default), online-sync status with one-click sync/init/clone, scheduled auto-sync, and a health panel (validate/lint counts + rebuild index). Runtime parameters are deployment-level (the profile's `cordis.patch.yml`) and are deliberately not editable from the page.
+
+## Workspace and Project Wikis
+
+The plugin gives eligible sessions a separate, local OKF bundle. DSH stores it in `<workspace>/.llm-wiki/workspace/`. ChatGPT Work and Codex store it in `<primary folder>/.llm-wiki/projects/<project ID>/` so projects that share a folder each have their own Wiki. Changing a shell's directory or adding a secondary project folder leaves the Wiki location fixed. Project sessions need a primary folder accessible to the local runtime.
+
+The plugin injects instructions to look up and save project knowledge automatically. The first actual write creates the bundle. Users can add `AGENTS.md` at the Wiki root and in its subdirectories for content and directory conventions. Writes require no Wiki confirmation and use agent provenance. The local Wiki uses built-in instructions and `AGENTS.md` as its rule sources.
 
 ## The Wiki Bundle (Directory Structure)
 
@@ -185,7 +192,7 @@ node packages/skill/bin/wiki.mjs get tables/orders --dataDir examples/demo-bundl
 ## Testing
 
 ```bash
-node --test                               # whole suite, 214 checks — do not use a `tests/*.test.mjs` glob: it silently skips the `*-test.mjs` DSH files
+node --test                               # whole suite, including the *-test.mjs DSH files
 node scripts/smoke-test.mjs              # 36 checks: core tool chain + registry + ingest/lint end-to-end
 node tests/dsh-mock-test.mjs             # 35 checks: DSH plugin (mock host) tools + injection layers + gates + multi-bundle + sync
 node --test tests/dsh-config-test.mjs    # 14 checks: configuration page host half (/api/dsh-wiki/* routes, incl. handler execution)
@@ -197,7 +204,8 @@ node --test tests/dsh-client-bundle-test.mjs   # 8 checks: config page bundle co
 node --test tests/dsh-020-contract-test.mjs    # 9 checks: DSH 0.2.0 contract pinned offline (baseline modules / peer gate / both slots / host tools + routes)
 (cd packages/pi && npm install --legacy-peer-deps && npm test)   # 16 checks: pi extension (mock pi)
 (cd packages/mcp && npm install && npm test)   # 17 checks: MCP form (SDK stdio client end-to-end + tool/output parity with the DSH plugin + stdout purity)
-(cd packages/codex && npm test)               # 10 checks: Codex plugin (manifest/hook + zero-dependency MCP + tool-contract parity)
+(cd packages/codex && npm test)               # Codex plugin, project scope, MCP, and tool-contract parity
+node --test tests/local-wiki.test.mjs    # workspace scope, local OKF writes, and concurrent index/log updates
 node --test tests/three-forms.test.mjs   # 5 checks: all three forms read/write the same bundle consistently
 node --test tests/ref-abs-path.test.mjs  # 19 checks: concept refs carry a real absolute path (angle-bracketed), id semantics intact, cwd-mismatch dead link locked out
 node --test tests/overview.test.mjs      # 24 checks: wiki_list full inventory (every title listed, no absolute paths, no silent truncation, no split lines)

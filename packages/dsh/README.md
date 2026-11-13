@@ -37,6 +37,11 @@ dsh plugin --profile web add link:/path/to/packages/dsh
 
 ## 能力
 
+- **工作区 Wiki**：工作区服务已加载时，成员会话自动收到本工作区 Wiki 的使用提示，可用
+  `wiki_local` 检索和记录可复用知识。目录为 `<工作区>/.llm-wiki/workspace/`，首次写入时创建。
+  用的是会话所属工作区，`working_directory` 切换不影响落点。用户可在库根或子目录
+  自行创建 `AGENTS.md` 约定内容，规则逐级继承，写入无需 Wiki 确认。
+
 - **注入分两层**（可选宿主优化；`system-prompt/assemble` 瀑布，apply 同步注册，异步读盘不外抛）：
   - **恒定层**：工具用法 + 【硬要求】第一步先 `wiki_list`，作为 system prompt section
     （`sectionOrder: 62`）注入。文本是模块级常量——任何会话 / 任何 bundle 分支 / 任何用户

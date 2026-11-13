@@ -17,6 +17,7 @@ import { join } from 'node:path'
 import { buildConfig, DEFAULTS } from '../lib/config.mjs'
 import { loadCore } from '../lib/core.mjs'
 import { buildContextText } from '../lib/instructions.mjs'
+import { projectWikiCommand, resolveProjectWiki } from '../lib/project-wiki.mjs'
 
 async function readStdin() {
   let text = ''
@@ -37,28 +38,35 @@ async function main() {
   const event = await readStdin()
   const config = buildConfig({ argv: [], env: process.env })
   const core = await loadCore()
-  const active = await core.resolveBundleRoot(config, {})
-  const text = await buildContextText({ core, active, maxChars: DEFAULTS.maxContextChars })
-  if (!text.trim()) return
-
   const eventName = String(event.hook_event_name || '')
   const sessionId = String(event.session_id || 'default')
   const force = eventName === 'SessionStart'
   const stateDir = join(process.env.PLUGIN_DATA || join(tmpdir(), 'codex-wiki-hook'), 'context')
-  const stateFile = join(stateDir, sha256(sessionId) + '.sha256')
-  const digest = sha256(text)
+  const stateFile = join(stateDir, sha256(sessionId) + '.json')
+  const previous = await readFile(stateFile, 'utf8').then(JSON.parse).catch(() => ({}))
 
-  if (!force) {
-    try {
-      if ((await readFile(stateFile, 'utf8')).trim() === digest) return
-    } catch {
-      // 首次提交或状态不可读：继续注入。
-    }
+  const project = await resolveProjectWiki(event.session_id)
+  const sections = []
+  if (project) {
+    const commands = `命令 \`${projectWikiCommand()}\`。参数是一个 JSON 对象。search 用 query；get、rules、create、update 用相对 path；create 另需 type 与 Markdown body。长正文可经标准输入传 JSON`
+    sections.push(await core.buildLocalWikiContext(project.path, { projectId: project.id, label: '当前项目', commands }))
   }
 
   try {
+    const active = await core.resolveBundleRoot(config, {})
+    sections.push(await buildContextText({ core, active, maxChars: DEFAULTS.maxContextChars }))
+  } catch {
+    // 全局 bundle 不可用时仍保留项目 Wiki 的上下文。
+  }
+  const text = sections.join('\n\n')
+  const deactivated = previous.project && !project
+  if (!text.trim() && !deactivated) return
+  const digest = sha256(text)
+  if (!force && !deactivated && previous.digest === digest) return
+
+  try {
     await mkdir(stateDir, { recursive: true })
-    await writeFile(stateFile, digest + '\n', 'utf8')
+    await writeFile(stateFile, JSON.stringify({ digest, project: Boolean(project) }) + '\n', 'utf8')
   } catch {
     // 状态目录不可写时仍注入；代价是可能少一次去重，而不是丢失规则。
   }
@@ -66,7 +74,7 @@ async function main() {
   const output = {
     hookSpecificOutput: {
       hookEventName: eventName === 'SessionStart' ? 'SessionStart' : 'UserPromptSubmit',
-      additionalContext: text,
+      additionalContext: deactivated ? ['当前会话的项目 Wiki 已停用。', text].filter(Boolean).join('\n\n') : text,
     },
   }
   process.stdout.write(JSON.stringify(output) + '\n')

@@ -98,7 +98,7 @@ export async function writeDirIndex(root, dir, opts = {}) {
   }
   const bodyText = renderIndexBody(graph, dir)
   const text =
-    (dir === '' && (oldHeader || opts.okfVersion) ? `---\n${oldHeader || `okf_version: ${opts.okfVersion}`}---\n\n` : '') +
+    (dir === '' && (oldHeader || opts.okfVersion) ? `---\n${oldHeader || `okf_version: "${opts.okfVersion}"\n`}---\n\n` : '') +
     bodyText
   await mkdir(dirname(file), { recursive: true })
   await writeFile(file, text)

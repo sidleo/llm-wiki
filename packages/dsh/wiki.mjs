@@ -3,7 +3,7 @@
  *
  * 复用 @sidleo3/llm-wiki-core（packages/core）的全部逻辑；本文件只做宿主适配：
  * - 描述层注入（system-prompt/assemble 瀑布，可选宿主优化）
- * - 注册 11 个 wiki_* 工具
+ * - 注册 14 个通用 wiki_* 工具，工作区服务可用时注册 wiki_local
  * - 写入门控：读 AGENTS.md 规则后由 agent 交互确认（无代码强制弹窗）
  *
  * 注入分两层（前缀缓存决定，勿混）：
@@ -37,6 +37,7 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { LOCAL_WIKI_TOOL } from './vendor-core/lib/local-wiki.mjs'
 
 export const name = 'wiki-registry'
 export const inject = ['systemPrompt', 'tools']
@@ -92,6 +93,7 @@ const DEFAULTS = {
 
 /** 会话层 runtime context 的稳定名（第一方约定 `ns:name`，见 sandbox:policy / subagent:delegation）。 */
 const CONTEXT_NAME = 'wiki-registry:bundle'
+const WORKSPACE_CONTEXT_NAME = 'wiki-registry:workspace'
 
 /**
  * 恒定层正文：所有会话、所有 bundle 分支、所有用户逐字节相同。
@@ -873,6 +875,17 @@ export function apply(ctx, config) {
     return text
   }
 
+  async function workspaceRoot(agent) {
+    const header = agent?.session?.header
+    if (!header?.id || !header.cwd) return null
+    try {
+      const workspace = await agent.ctx?.get('workspaceRegistry')?.resolveByPath(header.cwd)
+      return workspace?.sessionIds.includes(header.id) ? workspace.path : null
+    } catch {
+      return null
+    }
+  }
+
   // —— 描述层注入（同步注册监听器；异步读盘包 try/catch；绝不在回调后调 section）——
   ctx.on('system-prompt/assemble', async (assembly, assembleContext, next) => {
     try {
@@ -898,10 +911,45 @@ export function apply(ctx, config) {
     } catch {
       // 静默降级（恒定层已在上方写入，不因会话态解析失败而丢失）
     }
+    try {
+      if (Array.isArray(assembly?.contexts)) {
+        const root = await workspaceRoot(assembleContext?.agent || assembleContext?.scope)
+        const existing = assembly.contexts.findIndex((c) => c?.name === WORKSPACE_CONTEXT_NAME)
+        if (root) {
+          const c = await loadCore()
+          const text = await c.buildLocalWikiContext(root, { label: '当前工作区', commands: '`wiki_local`' })
+          const context = { name: WORKSPACE_CONTEXT_NAME, order: effectiveConfig().contextOrder + 1, text, interpolate: false }
+          if (existing >= 0) assembly.contexts[existing] = context
+          else assembly.contexts.push(context)
+        } else if (existing >= 0) {
+          assembly.contexts.splice(existing, 1)
+        }
+      }
+    } catch {
+      // 工作区服务不可用时，继续处理当前会话。
+    }
     return next()
   })
 
   const out = textOutput()
+  ctx.inject(['workspaceRegistry', 'tools'], (workspaceCtx) => {
+    if (!workspaceCtx.get?.('workspaceRegistry')) return
+    workspaceCtx.tools.register({
+      ...LOCAL_WIKI_TOOL,
+      output: out,
+      async execute(args, exec) {
+        try {
+          const root = await workspaceRoot(exec?.agent)
+          if (!root) return { text: '当前会话未加入 DSH 工作区' }
+          const c = await loadCore()
+          const text = await c.runLocalWiki(root, args, { producer: 'dsh-wiki', version: PLUGIN_VERSION })
+          return { text: c.truncateByLine(text, effectiveConfig().maxGetChars) }
+        } catch (error) {
+          return strErr(error)
+        }
+      },
+    }, { when: async ({ agent }) => Boolean(await workspaceRoot(agent)) })
+  })
   const needConfirmed = (reason) => ({
     text: `该写入需用户确认（AGENTS.md 门控规则：${reason || '内容需 human 确认'}）。请先向用户展示拟改动内容并获得明确同意，同意后以 confirmed: true 重新调用（写入将带 verified: {by: human:<user>}）。`,
   })

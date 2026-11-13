@@ -15,6 +15,9 @@ description: >-
 （Codex 可能显示为 `mcp__wiki__wiki_*`，指向同一个工具）。数据目录默认
 `~/.agents/wiki`，多目录注册表与 DSH、Pi、MCP、Skill 四种形态共用。
 
+会话收到「当前项目 Wiki」提示时，优先用该提示里的命令查阅和自动记录当前项目知识。
+项目 Wiki 的 `AGENTS.md` 约定知识内容和目录，写入直接执行。下文是通用 Wiki 的流程。
+
 ## 硬要求
 
 1. 要做知识相关工作时，第一步先调用 `wiki_list` 看目录树与概念全貌，再按需
@@ -35,6 +38,7 @@ description: >-
    再把结论写回；不要为了“有结果”编造知识。
 
 ## 主动记录
+
 
 - 用到库里没有、且已通过实际探查确认的表/接口/系统/术语 → `wiki_create`，通常 type `Table` 或 `Reference`。
 - 踩坑并查到根因 → `wiki_create`，type `Pitfall`，把触发条件与规避方式写清。
