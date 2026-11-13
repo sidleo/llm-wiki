@@ -141,15 +141,23 @@ describe('Codex hook 规则注入', () => {
     assert.equal(runProjectWiki(member, args).status, 1)
   })
 
-  test('SQLite 项目记录优先，按位置选主目录且支持 worktree 会话', async (t) => {
-    const dbFile = join(codexHome, 'state_5.sqlite')
-    t.after(() => rm(dbFile, { force: true }))
+  test('SQLite 按宿主配置定位，项目记录优先并按位置选主目录', async (t) => {
+    const sqliteDir = join(codexHome, 'project # state')
+    const dbFile = join(sqliteDir, 'state_5.sqlite')
+    const configFile = join(codexHome, 'config.toml')
+    t.after(() => Promise.all([rm(sqliteDir, { recursive: true, force: true }), rm(configFile, { force: true })]))
     const member = '87654321-1234-1234-1234-123456789abc'
     const unassigned = '87654321-1234-1234-1234-123456789abd'
     const primary = join(codexHome, 'sql-primary')
     const secondary = join(codexHome, 'sql-secondary')
     const worktree = join(codexHome, 'sql-worktree')
-    await Promise.all([mkdir(primary), mkdir(secondary), mkdir(worktree)])
+    await Promise.all([mkdir(primary), mkdir(secondary), mkdir(worktree), mkdir(sqliteDir)])
+    await writeFile(configFile, `
+      # Relative paths in the user config are relative to CODEX_HOME.
+      sqlite_home = 'project # state' # overrides CODEX_SQLITE_HOME
+      [profiles.alternate]
+      sqlite_home = 'wrong-directory'
+    `)
     const script = `
       create table threads (id text, project_id text);
       create table projects (id text, name text);
@@ -178,5 +186,14 @@ describe('Codex hook 规则注入', () => {
     await writeFile(statePath, JSON.stringify(state))
     assert.equal(location(runHook(event).stdout), `【当前项目 Wiki】${join(primary, '.llm-wiki', 'projects', 'legacy-project')}`)
     assert.doesNotMatch(runHook({ ...event, session_id: unassigned, cwd: primary }).stdout, /当前项目 Wiki/)
+
+    const args = { action: 'create', path: 'configured-state', type: 'Reference', body: 'A project fact.' }
+    const written = spawnSync(process.execPath, [PROJECT_WIKI, JSON.stringify(args)], {
+      cwd: worktree,
+      env: { ...env, CODEX_THREAD_ID: member },
+      encoding: 'utf8',
+    })
+    assert.equal(written.status, 0, written.stderr)
+    assert.match(await readFile(join(primary, '.llm-wiki', 'projects', 'legacy-project', 'configured-state.md'), 'utf8'), /A project fact/)
   })
 })

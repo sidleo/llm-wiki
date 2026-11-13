@@ -1,17 +1,27 @@
 import { execFile } from 'node:child_process'
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join, resolve } from 'node:path'
+import { isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { parse } from './vendor/smol-toml.cjs'
 
 const exec = promisify(execFile)
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-function statePaths(env) {
-  const home = resolve(env.CODEX_HOME || join(homedir(), '.codex'))
-  const db = join(resolve(env.CODEX_SQLITE_HOME || home), 'state_5.sqlite')
-  return { home, db }
+async function configuredSqliteHome(home) {
+  try {
+    const config = parse(await readFile(join(home, 'config.toml'), 'utf8'))
+    const value = config.sqlite_home
+    if (typeof value !== 'string') return null
+    if (value === '~') return homedir()
+    if (value.startsWith('~/') || (sep === '\\' && value.startsWith('~\\'))) {
+      return join(homedir(), value.slice(2))
+    }
+    return resolve(home, value)
+  } catch {
+    return null
+  }
 }
 
 async function sqliteProject(db, sessionId) {
@@ -74,8 +84,12 @@ function legacyProjectId(state, home, projectId) {
 /** Resolve an explicit project membership. cwd and Git ancestry are deliberately irrelevant. */
 export async function resolveProjectWiki(sessionId, env = process.env) {
   if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return null
-  const { home, db } = statePaths(env)
-  const [row, state] = await Promise.all([sqliteProject(db, sessionId), desktopState(home)])
+  const home = resolve(env.CODEX_HOME || join(homedir(), '.codex'))
+  const sqliteHome = await configuredSqliteHome(home) ?? resolve(env.CODEX_SQLITE_HOME || home)
+  const [row, state] = await Promise.all([
+    sqliteProject(join(sqliteHome, 'state_5.sqlite'), sessionId),
+    desktopState(home),
+  ])
   // Legacy desktop clients still have assignments for some persisted threads
   // with an empty SQL project_id. An assigned SQL project takes precedence.
   const project = row?.id ? { path: row.path, id: legacyProjectId(state, home, row.id) } : desktopProject(state, sessionId)
