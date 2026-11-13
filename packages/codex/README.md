@@ -73,8 +73,10 @@ codex plugin add codex@personal
 普通会话、没有可访问主目录的项目会话
 以及无法解析项目归属的会话不启用此功能。
 
-插件使用只读的本地项目状态，读取 SQLite 时优先使用 Node 的 `node:sqlite`，
-旧版 Node 可使用系统 `sqlite3` 命令。桌面客户端旧版项目归属记录也可识别。
+插件只读本地项目状态，按 `config.toml` 中的 `sqlite_home`、`CODEX_SQLITE_HOME`、
+`CODEX_HOME` 的顺序定位状态库。通过环境变量指定其他目录时，请用绝对路径，便于切换工作目录后仍能找到状态库。
+读取 SQLite 时优先使用 Node 的 `node:sqlite`，旧版 Node 可使用系统 `sqlite3` 命令。
+桌面客户端旧版项目归属记录也可识别。
 项目 Wiki 的命令由 hook 自动告知 agent，运行时使用当前会话身份和宿主已有的文件权限。
 用户可在项目 Wiki 根目录或子目录自行创建 `AGENTS.md`，写入无需 Wiki 确认。
 
@@ -127,6 +129,8 @@ python3 /Users/alice/.codex/skills/.system/plugin-creator/scripts/validate_plugi
 
 修改 `packages/core` 或 `packages/mcp/lib` 后，重新运行 `sync-upstream.mjs`，确保
 vendor 副本同步后再提交。
+
+`lib/vendor/smol-toml.cjs` 来自 [smol-toml 1.9.0](https://github.com/squirrelchat/smol-toml/releases/tag/v1.9.0) 的 npm 发布包 `dist/index.cjs`，内含 BSD-3-Clause 许可文本。
 
 ## 许可
 
