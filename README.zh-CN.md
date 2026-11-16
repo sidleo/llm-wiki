@@ -192,7 +192,7 @@ node packages/skill/bin/wiki.mjs get tables/orders --dataDir examples/demo-bundl
 ## 测试
 
 ```bash
-node --test                               # 全量测试，包括 *-test.mjs 的 DSH 测试
+node --test                               # 全量 206 项 —— 不要用 `tests/*.test.mjs` 通配符：会静默跳过 `*-test.mjs` 的 DSH 测试文件
 node scripts/smoke-test.mjs              # 36 项：core 工具链 + 注册表 + ingest/lint 端到端
 node tests/dsh-mock-test.mjs             # 35 项：DSH 插件（mock 宿主）工具注册 + 注入分层 + 门控 + 多目录 + 同步诊断
 node --test tests/dsh-config-test.mjs    # 14 项：配置页宿主半（/api/dsh-wiki/* 路由）
@@ -202,8 +202,8 @@ node --test tests/dsh-client-bundle-test.mjs   # 8 项：配置页产物契约�
 node --test tests/dsh-020-contract-test.mjs    # 9 项：DSH 0.2.0 契约离线固化（基线模块 / peer 门 / 两个 slot / 宿主半工具与路由）
 (cd packages/pi && npm install --legacy-peer-deps && npm test)   # 16 项：pi 扩展（mock pi）
 (cd packages/mcp && npm install && npm test)   # 17 项：MCP 形态（SDK stdio 客户端端到端 + 与 DSH 插件工具/输出对拍 + stdout 纯净）
-(cd packages/codex && npm test)               # Codex 插件、项目归属、MCP 和工具契约
-node --test tests/local-wiki.test.mjs    # 工作区隔离、OKF 写入和并发索引与日志
+(cd packages/codex && npm test)               # 12 项：Codex 插件（manifest/hook、项目归属、零依赖 MCP 与工具契约对拍）
+node --test tests/local-wiki.test.mjs    # 4 项：工作区隔离、OKF 写入和并发索引与日志
 node --test tests/three-forms.test.mjs   # 5 项：三形态读写同一 bundle 一致性
 node --test tests/ref-abs-path.test.mjs  # 19 项：概念引用带真实绝对路径（尖括号包裹）、id 语义未被污染、cwd 相对解析死链锁死
 node --test tests/overview.test.mjs      # 24 项：wiki_list 全量清单（每条标题都列出、不带绝对路径、不静默截断、不切断半行）

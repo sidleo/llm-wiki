@@ -192,7 +192,7 @@ node packages/skill/bin/wiki.mjs get tables/orders --dataDir examples/demo-bundl
 ## Testing
 
 ```bash
-node --test                               # whole suite, including the *-test.mjs DSH files
+node --test                               # whole suite, 206 checks — do not use a `tests/*.test.mjs` glob: it silently skips the `*-test.mjs` DSH files
 node scripts/smoke-test.mjs              # 36 checks: core tool chain + registry + ingest/lint end-to-end
 node tests/dsh-mock-test.mjs             # 35 checks: DSH plugin (mock host) tools + injection layers + gates + multi-bundle + sync
 node --test tests/dsh-config-test.mjs    # 14 checks: configuration page host half (/api/dsh-wiki/* routes, incl. handler execution)
@@ -204,8 +204,8 @@ node --test tests/dsh-client-bundle-test.mjs   # 8 checks: config page bundle co
 node --test tests/dsh-020-contract-test.mjs    # 9 checks: DSH 0.2.0 contract pinned offline (baseline modules / peer gate / both slots / host tools + routes)
 (cd packages/pi && npm install --legacy-peer-deps && npm test)   # 16 checks: pi extension (mock pi)
 (cd packages/mcp && npm install && npm test)   # 17 checks: MCP form (SDK stdio client end-to-end + tool/output parity with the DSH plugin + stdout purity)
-(cd packages/codex && npm test)               # Codex plugin, project scope, MCP, and tool-contract parity
-node --test tests/local-wiki.test.mjs    # workspace scope, local OKF writes, and concurrent index/log updates
+(cd packages/codex && npm test)               # 12 checks: Codex plugin (manifest/hook, project scope, zero-dependency MCP + tool-contract parity)
+node --test tests/local-wiki.test.mjs    # 4 checks: workspace scope, local OKF writes, and concurrent index/log updates
 node --test tests/three-forms.test.mjs   # 5 checks: all three forms read/write the same bundle consistently
 node --test tests/ref-abs-path.test.mjs  # 19 checks: concept refs carry a real absolute path (angle-bracketed), id semantics intact, cwd-mismatch dead link locked out
 node --test tests/overview.test.mjs      # 24 checks: wiki_list full inventory (every title listed, no absolute paths, no silent truncation, no split lines)

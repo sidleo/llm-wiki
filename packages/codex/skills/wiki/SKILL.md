@@ -39,7 +39,6 @@ description: >-
 
 ## 主动记录
 
-
 - 用到库里没有、且已通过实际探查确认的表/接口/系统/术语 → `wiki_create`，通常 type `Table` 或 `Reference`。
 - 踩坑并查到根因 → `wiki_create`，type `Pitfall`，把触发条件与规避方式写清。
 - 与用户确认过的新口径 → type `Metric` 或 `Attested Computation`，带 `confirmed: true`。
