@@ -1,6 +1,6 @@
 {
   "name": "@sidleo3/codex-wiki",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "Codex plugin for the llm-wiki knowledge base: bundled skill, 14 wiki_* MCP tools, and session-time APPEND_SYSTEM_PROMPT.md rule injection. Self-contained and shared with DSH / Pi / MCP / Skill forms.",
   "author": "sidleo",
   "license": "MIT",

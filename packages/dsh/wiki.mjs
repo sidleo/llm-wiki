@@ -43,7 +43,7 @@ export const name = 'wiki-registry'
 export const inject = ['systemPrompt', 'tools']
 
 /** 插件版本（写入门控的 producer 版本、配置页状态展示共用）。 */
-const PLUGIN_VERSION = '0.7.5'
+const PLUGIN_VERSION = '0.8.0'
 
 // core 加载：优先同包 vendor-core（自包含安装），回退本仓库 packages/core（开发态）
 const __dirname = dirname(fileURLToPath(import.meta.url))
