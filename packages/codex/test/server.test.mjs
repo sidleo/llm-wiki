@@ -38,7 +38,7 @@ describe('Codex MCP 服务端', () => {
       encoding: 'utf8',
     })
     assert.equal(r.status, 0, r.stderr)
-    assert.match(r.stdout, /wiki-mcp 0\.7\.2/)
+    assert.match(r.stdout, /wiki-mcp 0\.7\.3/)
     assert.match(r.stdout, /先核对结构/)
     assert.match(r.stdout, /wiki_list/)
     assert.match(r.stdout, new RegExp(`--- tools（${TOOL_NAMES.length}）---`))
