@@ -211,6 +211,12 @@ node --test tests/vendor-sync.test.mjs   # 7 项：vendor-core 快照与 package
 #     快照落后就会静默跑旧逻辑 —— 闸门必须跑在它们跑的地方，否则形同虚设。
 ```
 
+## 发布
+
+npm 包通过 GitHub Actions 的 **Publish npm packages** workflow 发布（npm Trusted Publishing / OIDC，无需每次 2FA，也不需要 npm token）。推送 `v*` tag 或手动触发 workflow 即可；已存在或 `private` 的包会跳过。
+
+首次需在 npm 为每个公开包配置 Trusted Publisher：仓库 `sidleo/llm-wiki`，workflow 文件名 `publish.yml`，允许 `npm publish`。可用 `npm trust github <package> --file publish.yml --repository sidleo/llm-wiki --allow-publish`（需要一次性交互式 2FA；同一 5 分钟窗口内可批量配置）。`@sidleo3/trae-wiki` 是私有适配包，不发布。
+
 ## 许可
 
 MIT

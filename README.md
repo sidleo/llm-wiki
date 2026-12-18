@@ -213,6 +213,12 @@ node --test tests/vendor-sync.test.mjs   # 7 checks: vendor-core snapshots (dsh/
 #     stale snapshot makes them silently run old logic — the guard has to run where they do.
 ```
 
+## Publishing
+
+npm packages are published by the **Publish npm packages** GitHub Actions workflow using npm Trusted Publishing (OIDC): no per-publish 2FA and no npm token. Push a `v*` tag or run the workflow manually; existing versions and `private` packages are skipped.
+
+One-time setup: configure a Trusted Publisher for every public package with repository `sidleo/llm-wiki`, workflow filename `publish.yml`, and `npm publish` allowed. This can be done with `npm trust github <package> --file publish.yml --repository sidleo/llm-wiki --allow-publish` (one interactive 2FA; subsequent packages can share the 5-minute skip window). `@sidleo3/trae-wiki` is private and is not published.
+
 ## License
 
 MIT
