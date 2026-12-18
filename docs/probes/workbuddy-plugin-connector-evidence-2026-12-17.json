@@ -1,0 +1,94 @@
+{
+  "probe": "llm-wiki-connector-probe",
+  "date": "2026-12-17",
+  "timezone": "Asia/Shanghai",
+  "app": {
+    "name": "WorkBuddy",
+    "version": "5.13.1",
+    "cliVersion": "2.185.0",
+    "cliPath": "/Applications/WorkBuddy.app/Contents/Resources/app.asar.unpacked/cli/dist/codebuddy-lite-wb.mjs"
+  },
+  "isolation": {
+    "configDirs": ["/tmp/wb-probe2/home", "/tmp/wb-probe3/home"],
+    "userWorkBuddyConfigModified": false,
+    "desktopSessionLocked": true
+  },
+  "plugin": {
+    "name": "llm-wiki-connector-probe",
+    "versionsTested": ["0.1.0", "0.1.1", "0.2.0"],
+    "format": "Agent Plugins 1.0.0 + extensions.ai.workbuddy connectors[]; root mcp.json; hooks/hooks.json",
+    "validator": {
+      "result": "passed",
+      "warning": "mcp.json \"wiki\": local-process connectors go through stricter review"
+    },
+    "mcpServer": {
+      "name": "wiki",
+      "type": "stdio",
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/server/wiki-mcp.mjs"],
+      "cwdInConfig": null
+    },
+    "toolCount": 15,
+    "tools": ["14 wiki_* MCP tools + wiki_local"]
+  },
+  "test1_14tool_connector_and_hooks": {
+    "serverSource": "packages/codex (14 wiki_* tools)",
+    "model": "xx/deepseek-v4-flash via local Magpie http://127.0.0.1:3425/v1",
+    "cliExitCode": 0,
+    "stdout": [
+      "serve 0",
+      "1) `知识库清单（34 个目录 / 696 个概念）`",
+      "2) 共 34 个目录；本次返回内容截断了 13 行，完整的是 34 个。",
+      "LLM_WIKI_HOOK_PROBE_USERPROMPT_20261217",
+      "LLM_WIKI_HOOK_PROBE_SESSIONSTART_20261217"
+    ],
+    "runtimeLogLines": [
+      "[PluginLoaderManager] Loading plugin components for llm-wiki-connector-probe@workbuddy-plugins-local from /tmp/wb-probe2/home/plugins/cache/workbuddy-plugins-local/llm-wiki-connector-probe/0.1.0",
+      "[HookExtensionLoader] Loaded hooks configuration from extension: llm-wiki-connector-probe@workbuddy-plugins-local",
+      "[MCPExtensionLoader] Loaded 1 MCP server(s) from extension: llm-wiki-connector-probe@workbuddy-plugins-local",
+      "[PluginLoaderManager] Loaded plugin components for llm-wiki-connector-probe@workbuddy-plugins-local: 0 agent(s), 0 command(s), 1 skill(s), 2 hook(s), 1 MCP server(s), 0 LSP server(s), 0 output style(s)",
+      "[Startup] McpConfigManager: plugin llm-wiki-connector-probe has 1 MCP servers",
+      "[MCP][cacheDbg] doConnect OK: server=plugin:llm-wiki-connector-probe:wiki elapsed=117ms",
+      "[CapabilityPreparation] catalog session=wb-connector-probe-20261217 {\"server\":\"plugin:llm-wiki-connector-probe:wiki\",\"tools\":14}",
+      "[McpServerManager] callTool OK | kind=mcp | server=plugin:llm-wiki-connector-probe:wiki | tool=mcp__plugin_llm_wiki_connector_probe_wiki__wiki_list | ... | elapsed=62ms"
+    ],
+    "hookEventsFile": [
+      "SessionStart source=startup sessionId=wb-connector-probe-20261217",
+      "UserPromptSubmit cwd=/private/tmp/wb-probe2/work promptLength=72"
+    ]
+  },
+  "test2_15tool_workspace_wiki": {
+    "serverSource": "packages/claude server/lib/vendor-core (14 wiki_* + wiki_local)",
+    "workspace": "/tmp/wb-probe3/work",
+    "workspaceMarker": ".llm-wiki/workspace/probe-workspace-note.md",
+    "cliExitCode": 0,
+    "stdout": [
+      "serve 0 LLM_WIKI_HOOK_PROBE_USERPROMPT_20261217 LLM_WIKI_HOOK_PROBE_SESSIONSTART_20261217",
+      "出现 probe-workspace-note 概念",
+      "Reference: Probe workspace note  (probe-workspace-note)  ->  </private/tmp/wb-probe3/work/.llm-wiki/workspace/probe-workspace-note.md>"
+    ],
+    "runtimeLogLines": [
+      "[McpUi] lookupUi miss tool=mcp__plugin_llm_wiki_connector_probe_wiki__wiki_local found=true count=15",
+      "[McpServerManager] callTool OK | kind=mcp | server=plugin:llm-wiki-connector-probe:wiki | tool=mcp__plugin_llm_wiki_connector_probe_wiki__wiki_local | ... result success"
+    ]
+  },
+  "mcpChildEnvironment": {
+    "capturedAt": "/tmp/wb-probe2/mcp-start.json",
+    "cwd": "/private/tmp/wb-probe2/work",
+    "selectedEnv": {
+      "CLAUDE_PROJECT_DIR": "/private/tmp/wb-probe2/work",
+      "CODEBUDDY_PROJECT_DIR": "/private/tmp/wb-probe2/work",
+      "CLAUDE_PLUGIN_ROOT": "/tmp/wb-probe2/home/plugins/cache/workbuddy-plugins-local/llm-wiki-connector-probe/0.1.1",
+      "CODEBUDDY_PLUGIN_ROOT": "/tmp/wb-probe2/home/plugins/cache/workbuddy-plugins-local/llm-wiki-connector-probe/0.1.1",
+      "CODEBUDDY_CONFIG_DIR": "/tmp/wb-probe2/home",
+      "CODEBUDDY_BASE_URL": "http://127.0.0.1:3425/v1"
+    }
+  },
+  "limitations": [
+    "Hooks are undocumented for local third-party plugins; WorkBuddy built-in plugin-creator docs say local plugins do not support hooks/agents/commands, while the runtime loads hooks/hooks.json.",
+    "Desktop UI session was not tested because the macOS session was locked (cua.getCapabilities().sessionLocked=true).",
+    "No packages/workbuddy package was created in this evaluation.",
+    "User-level ~/.workbuddy/mcp.json still has a standalone wiki MCP (14 tools); not modified.",
+    "Only WorkBuddy 5.13.1 CLI runtime with a local Magpie provider was tested; WorkBuddy AI 5.9.4 and a real WorkBuddy account login were not tested."
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "name": "@sidleo3/mimo-wiki",
+  "version": "0.8.0",
+  "description": "MiMo Code server plugin for the llm-wiki knowledge base: OKF v0.2-conformant markdown bundle. Registers the 14 wiki_* tools with zod tool args and injects the bundle + per-directory APPEND_SYSTEM_PROMPT.md rules into the system prompt on every LLM call, replacing the context-heavy MCP route. Session-scoped wiki_use, shared registry/data bundle with the other forms, self-contained (vendor-core embedded).",
+  "type": "module",
+  "main": "index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./server": "./index.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.mjs",
+    "lib/",
+    "vendor-core/",
+    "scripts/",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "mimo",
+    "mimocode",
+    "mimo-code",
+    "knowledge-base",
+    "okf",
+    "llm-wiki",
+    "plugin"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "sync-vendor": "node scripts/sync-vendor.mjs",
+    "test": "node --test test/*.test.mjs && node --test ../../tests/vendor-sync.test.mjs",
+    "prepack": "node scripts/sync-vendor.mjs"
+  },
+  "devDependencies": {
+    "zod": "^4.1.8"
+  },
+  "dependencies": {
+    "@mimo-ai/plugin": "^0.1.18"
+  }
+}

@@ -101,7 +101,6 @@ describe('DSH 配置页（宿主半）', () => {
   let demo
   let regFile
   let prevRegEnv
-  let prevAutoEnv
   let mock
   let routes
   const route = (path) => routes.get(path)
@@ -114,9 +113,6 @@ describe('DSH 配置页（宿主半）', () => {
     prevRegEnv = process.env.WIKI_REGISTRY_FILE
     regFile = join(tmp, 'registry.json')
     process.env.WIKI_REGISTRY_FILE = regFile
-    // 定时同步设置也必须隔离：否则本用例会往真实 ~/.agents/wiki-autosync.json 里写 demo 条目
-    prevAutoEnv = process.env.WIKI_AUTOSYNC_FILE
-    process.env.WIKI_AUTOSYNC_FILE = join(tmp, 'autosync.json')
 
     mock = makeCtx()
     routes = mock.routes
@@ -127,8 +123,6 @@ describe('DSH 配置页（宿主半）', () => {
   after(async () => {
     if (prevRegEnv === undefined) delete process.env.WIKI_REGISTRY_FILE
     else process.env.WIKI_REGISTRY_FILE = prevRegEnv
-    if (prevAutoEnv === undefined) delete process.env.WIKI_AUTOSYNC_FILE
-    else process.env.WIKI_AUTOSYNC_FILE = prevAutoEnv
     await rm(tmp, { recursive: true, force: true })
   })
 
@@ -149,7 +143,6 @@ describe('DSH 配置页（宿主半）', () => {
       '/api/dsh-wiki/health',
       '/api/dsh-wiki/index',
       '/api/dsh-wiki/sync',
-      '/api/dsh-wiki/autosync',
     ]) {
       assert.ok(routes.has(key), `缺少路由 ${key}`)
     }
@@ -164,30 +157,6 @@ describe('DSH 配置页（宿主半）', () => {
     const used = new Set([...rels].map((r) => base + r))
     for (const p of used) assert.ok(routes.has(p), `卡片调用了未注册的路由 ${p}`)
     for (const p of routes.keys()) assert.ok(used.has(p), `宿主注册了卡片没用到的路由 ${p}`)
-  })
-
-  test('GET /autosync：handler 真能跑起来（防「路由已注册但 handler 引用未定义变量」）', async () => {
-    // 这类 bug 注册阶段完全看不出来（routes.has 为真），只有真调一次才暴露：
-    // 曾经 autosync 只在 apply 里定义、没进 registerWebRoutes 的 deps，访问即 500。
-    const r = await callRoute(route('/api/dsh-wiki/autosync'))
-    assert.notEqual(r.status, 500, `路由抛异常：${JSON.stringify(r.body)}`)
-    assert.equal(r.body.ok, true, JSON.stringify(r.body))
-    assert.ok(Array.isArray(r.body.bundles), 'status 应给出 bundles 数组')
-    assert.ok(r.body.file, 'status 应给出设置文件路径')
-  })
-
-  test('POST /autosync：set 能写开关/间隔/身份，run 对非飞书 bundle 明确报错', async () => {
-    await core.writeRegistry({ bundles: { demo }, active: 'demo' })
-    const set = await callRoute(route('/api/dsh-wiki/autosync'), { method: 'POST', body: { op: 'set', bundle: 'demo', enabled: true, intervalMinutes: 9, identity: 'user' } })
-    assert.equal(set.body.ok, true, JSON.stringify(set.body))
-    const s = await core.autosyncSettingsFor('demo')
-    assert.equal(s.enabled, true)
-    assert.equal(s.intervalMinutes, 9)
-    assert.equal(s.identity, 'user')
-
-    const run = await callRoute(route('/api/dsh-wiki/autosync'), { method: 'POST', body: { op: 'run', bundle: 'demo' } })
-    assert.equal(run.body.ok, false, 'demo 是本地目录 bundle，定时同步只支持飞书后端')
-    assert.match(String(run.body.error), /不是飞书后端/)
   })
 
   test('GET /state：注册表 ∪ 部署声明（同名配置优先并标 shadowed）', async () => {
@@ -258,42 +227,6 @@ describe('DSH 配置页（宿主半）', () => {
     assert.match(protectedOne.body.error, /部署配置/)
   })
 
-  test('飞书库可在挂载时指定本地缓存目录（显式绝对路径 / ~ 展开 / 默认 / 拒绝相对路径）', async () => {
-    const token = 'fldcnCACHE1'
-    // 1) 显式绝对路径
-    const explicit = join(tmp, 'my-feishu-cache')
-    let r = await callRoute(route('/api/dsh-wiki/bundles'), { method: 'POST', body: { op: 'add', name: '云库A', kind: 'feishu', folderToken: token, cacheDir: explicit } })
-    assert.equal(r.body.ok, true, JSON.stringify(r.body))
-    assert.equal(r.body.path, explicit, '注册后 path 应指向指定缓存目录')
-    let reg = await core.readRegistry()
-    assert.equal(reg.bundles['云库A'].cacheDir, explicit)
-    assert.equal(reg.bundles['云库A'].kind, 'feishu')
-
-    // 2) ~/… 展开为 home 绝对路径
-    r = await callRoute(route('/api/dsh-wiki/bundles'), { method: 'POST', body: { op: 'add', name: '云库B', kind: 'feishu', folderToken: token, cacheDir: '~/.agents/wiki-cloud/wiki-test-cache' } })
-    assert.equal(r.body.ok, true, JSON.stringify(r.body))
-    assert.equal(r.body.path, join(process.env.HOME, '.agents', 'wiki-cloud', 'wiki-test-cache'))
-    await core.removeBundle('云库B')
-
-    // 3) 留空 → 默认 ~/.agents/wiki-cloud/<名称>
-    r = await callRoute(route('/api/dsh-wiki/bundles'), { method: 'POST', body: { op: 'add', name: '云库C', kind: 'feishu', folderToken: token } })
-    assert.equal(r.body.ok, true, JSON.stringify(r.body))
-    assert.equal(r.body.path, core.defaultCloudDir('云库C'))
-    await core.removeBundle('云库C')
-
-    // 4) 相对路径 → 明确拒绝（否则不同宿主 cwd 各认一份）
-    r = await callRoute(route('/api/dsh-wiki/bundles'), { method: 'POST', body: { op: 'add', name: '云库D', kind: 'feishu', folderToken: token, cacheDir: 'relative/dir' } })
-    assert.equal(r.body.ok, false)
-    assert.match(r.body.error, /绝对路径/)
-    assert.equal((await core.readRegistry()).bundles['云库D'], undefined, '校验失败不得写注册表')
-
-    // 5) 改名沿用原缓存目录
-    r = await callRoute(route('/api/dsh-wiki/bundles'), { method: 'POST', body: { op: 'rename', name: '云库A', newName: '云库A2' } })
-    assert.equal(r.body.ok, true, JSON.stringify(r.body))
-    assert.equal(r.body.path, explicit, '改名不应改动缓存目录')
-    await core.removeBundle('云库A2')
-  })
-
   test('GET /health 与 POST /index（体检 + 派生文件重建）', async () => {
     const h = await callRoute(route('/api/dsh-wiki/health'), { url: '/api/dsh-wiki/health?bundle=demo' })
     assert.equal(h.body.ok, true, JSON.stringify(h.body))
@@ -314,7 +247,7 @@ describe('DSH 配置页（宿主半）', () => {
     assert.equal(missing.body.ok, false)
   })
 
-  test('GET/POST /sync：git 后端状态/失败指引 + 飞书后端初始化', async () => {
+  test('GET/POST /sync：git 后端状态/失败指引', async () => {
     const st = await callRoute(route('/api/dsh-wiki/sync'), { url: '/api/dsh-wiki/sync?bundle=demo' })
     assert.equal(st.body.ok, true, JSON.stringify(st.body))
     assert.equal(st.body.backend, 'git')
@@ -340,119 +273,6 @@ describe('DSH 配置页（宿主半）', () => {
     const st2 = await callRoute(route('/api/dsh-wiki/sync'), { url: '/api/dsh-wiki/sync?bundle=repo' })
     assert.equal(st2.body.git.isRepo, true)
     assert.equal(st2.body.git.remote, 'origin')
-  })
-
-  test('飞书后端：feishu-init 注册 + /state 带 kind/folderUrl + /sync 分派到飞书', async () => {
-    const prevBin = process.env.WIKI_LARK_BIN
-    const prevState = process.env.FAKE_LARK_STATE
-    const prevRoot = process.env.FAKE_LARK_ROOT
-    const stateFile = join(tmp, 'lark-state.json')
-    process.env.WIKI_LARK_BIN = join(ROOT, 'tests', 'fixtures', 'fake-lark-cli.mjs')
-    process.env.FAKE_LARK_STATE = stateFile
-    process.env.FAKE_LARK_ROOT = 'fldcnROOT'
-    await writeFile(stateFile, JSON.stringify({ files: {}, dirs: {}, nextId: 1 }))
-    try {
-      const feishuCache = join(tmp, 'feishu-cache')
-      const initR = await callRoute(route('/api/dsh-wiki/sync'), { method: 'POST', body: { op: 'feishu-init', name: '飞书库', newFolder: '团队知识库', cacheDir: feishuCache, use: false } })
-      assert.equal(initR.body.ok, true, JSON.stringify(initR.body))
-      assert.match(initR.body.url, /feishu\.cn\/drive\/folder\//)
-
-      const st = await callRoute(route('/api/dsh-wiki/state'))
-      const entry = st.body.entries.find((x) => x.name === '飞书库')
-      assert.equal(entry.kind, 'feishu')
-      assert.ok(entry.folderToken, 'state 应带 folderToken')
-      assert.match(entry.folderUrl, /feishu\.cn\/drive\/folder\//)
-      assert.equal(entry.cacheDir, feishuCache, 'cacheDir 应为显式传入的隔离目录')
-      assert.match(core.defaultCloudDir('飞书库'), /wiki-cloud\/飞书库$/)
-
-      const status = await callRoute(route('/api/dsh-wiki/sync'), { url: '/api/dsh-wiki/sync?bundle=' + encodeURIComponent('飞书库') })
-      assert.equal(status.body.backend, 'feishu')
-      assert.equal(status.body.feishu.ok, true, JSON.stringify(status.body.feishu))
-      assert.equal(status.body.feishu.counts.push, 0, '空缓存 + 空远端 → 无待推送')
-
-      const badOp = await callRoute(route('/api/dsh-wiki/sync'), { method: 'POST', body: { op: 'clone', bundle: '飞书库' } })
-      assert.equal(badOp.body.ok, false)
-      await core.removeBundle('飞书库')
-    } finally {
-      for (const [k, v] of [['WIKI_LARK_BIN', prevBin], ['FAKE_LARK_STATE', prevState], ['FAKE_LARK_ROOT', prevRoot]]) {
-        if (v === undefined) delete process.env[k]
-        else process.env[k] = v
-      }
-    }
-  })
-
-  test('已注册飞书库：卡片可改本地缓存目录（含四类拒绝）', async () => {
-    const prevBin = process.env.WIKI_LARK_BIN
-    const prevState = process.env.FAKE_LARK_STATE
-    const prevRoot = process.env.FAKE_LARK_ROOT
-    const stateFile = join(tmp, 'lark-state-cache.json')
-    process.env.WIKI_LARK_BIN = join(ROOT, 'tests', 'fixtures', 'fake-lark-cli.mjs')
-    process.env.FAKE_LARK_STATE = stateFile
-    process.env.FAKE_LARK_ROOT = 'fldcnROOT'
-    await writeFile(stateFile, JSON.stringify({ files: {}, dirs: {}, nextId: 1 }))
-    const cacheA = join(tmp, 'cache-a')
-    const cacheB = join(tmp, 'cache-b')
-    try {
-      // 先注册一个飞书库（缓存 A）
-      let r = await callRoute(route('/api/dsh-wiki/bundles'), { method: 'POST', body: { op: 'add', name: '改缓存库', kind: 'feishu', folderToken: 'fldcnROOT', cacheDir: cacheA } })
-      assert.equal(r.body.ok, true, JSON.stringify(r.body))
-
-      // 1) 无改动 → 可以换到 A2（~ 展开）
-      const home = join(process.env.HOME, '.agents', 'wiki-cloud', 'wiki-test-cache')
-      r = await callRoute(route('/api/dsh-wiki/bundles'), { method: 'POST', body: { op: 'cache-dir', name: '改缓存库', cacheDir: '~/.agents/wiki-cloud/wiki-test-cache' } })
-      assert.equal(r.body.ok, true, JSON.stringify(r.body))
-      assert.equal(r.body.path, home, '~ 应展开')
-      assert.equal(r.body.oldPath, cacheA)
-      assert.equal((await core.readRegistry()).bundles['改缓存库'].cacheDir, home, '注册表应指向新缓存')
-      assert.equal(await access(cacheA).then(() => true, () => false), true, '旧缓存必须原样保留')
-
-      // 2) 拒绝相对路径
-      r = await callRoute(route('/api/dsh-wiki/bundles'), { method: 'POST', body: { op: 'cache-dir', name: '改缓存库', cacheDir: 'relative/x' } })
-      assert.equal(r.body.ok, false)
-      assert.match(r.body.error, /绝对路径/)
-
-      // 3) 拒绝目标目录已被别的飞书库占用
-      await callRoute(route('/api/dsh-wiki/bundles'), { method: 'POST', body: { op: 'add', name: '占用库', kind: 'feishu', folderToken: 'fldcnROOT', cacheDir: cacheB } })
-      r = await callRoute(route('/api/dsh-wiki/bundles'), { method: 'POST', body: { op: 'cache-dir', name: '改缓存库', cacheDir: cacheB } })
-      assert.equal(r.body.ok, false)
-      assert.match(r.body.error, /占用/)
-
-      // 4) 拒绝目标目录的账本属于另一个飞书文件夹
-      const foreign = join(tmp, 'cache-foreign')
-      await mkdir(foreign, { recursive: true })
-      await writeFile(join(foreign, '.wiki-cloud.json'), JSON.stringify({ folderToken: 'fldcnOTHER', files: {} }))
-      r = await callRoute(route('/api/dsh-wiki/bundles'), { method: 'POST', body: { op: 'cache-dir', name: '改缓存库', cacheDir: foreign } })
-      assert.equal(r.body.ok, false)
-      assert.match(r.body.error, /另一个飞书文件夹/)
-
-      // 5) 当前缓存有待推送 → 先同步再换（否则改动留在旧缓存）
-      const cacheC = join(tmp, 'cache-c')
-      await mkdir(join(home), { recursive: true })
-      await writeFile(join(home, 'x.md'), '---\ntype: Reference\ntitle: x\n---\n\n正文\n')
-      r = await callRoute(route('/api/dsh-wiki/bundles'), { method: 'POST', body: { op: 'cache-dir', name: '改缓存库', cacheDir: cacheC } })
-      assert.equal(r.body.ok, false)
-      assert.match(r.body.error, /待推送|冲突/)
-
-      // 6) 非飞书库 → 明确拒绝
-      const localDir = join(tmp, 'cache-dir-local-bundle')
-      await mkdir(localDir, { recursive: true })
-      r = await callRoute(route('/api/dsh-wiki/bundles'), { method: 'POST', body: { op: 'add', name: '本地库', path: localDir } })
-      assert.equal(r.body.ok, true, JSON.stringify(r.body))
-      r = await callRoute(route('/api/dsh-wiki/bundles'), { method: 'POST', body: { op: 'cache-dir', name: '本地库', cacheDir: cacheA } })
-      assert.equal(r.body.ok, false)
-      assert.match(r.body.error, /不是飞书库/)
-
-      await core.removeBundle('改缓存库')
-      await core.removeBundle('占用库')
-      await core.removeBundle('本地库')
-      await rm(foreign, { recursive: true, force: true })
-    } finally {
-      for (const [k, v] of [['WIKI_LARK_BIN', prevBin], ['FAKE_LARK_STATE', prevState], ['FAKE_LARK_ROOT', prevRoot]]) {
-        if (v === undefined) delete process.env[k]
-        else process.env[k] = v
-      }
-      await rm(join(process.env.HOME, '.agents', 'wiki-cloud', 'wiki-test-cache'), { recursive: true, force: true })
-    }
   })
 
   test('webServer 缺席（非 web 部署）：不注册路由，工具与注入照常', async () => {

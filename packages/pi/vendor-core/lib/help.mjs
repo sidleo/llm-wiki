@@ -6,7 +6,7 @@
  * 不依赖猜测。内容随本项目规范版本走（SPEC-EXTENSIONS.md 的执行摘要）。
  */
 
-export const HELP_TOPICS = ['quickstart', 'files', 'agents', 'append', 'frontmatter', 'gate', 'bundle', 'sync', 'feishu', 'prompt']
+export const HELP_TOPICS = ['quickstart', 'files', 'agents', 'append', 'frontmatter', 'gate', 'bundle', 'sync', 'prompt']
 
 function doc(title, body) {
   return `# ${title}\n\n${body.trim()}\n`
@@ -24,9 +24,9 @@ const SECTIONS = {
 3. wiki_get <id 或 title> —— 读单个概念完整正文（自动附 backlinks）
 4. wiki_validate / wiki_lint —— 合规校验 / 体检
 5. 写入：wiki_create / wiki_update；停用：wiki_deprecate；查规则：wiki_rules
-6. 多目录：wiki_dirs 查看分支，wiki_use <name> [global: true] 切换
+6. 多目录：wiki_dirs 查看分支，wiki_use <name> 切换全局默认
 
-更多主题：wiki help files | agents | append | frontmatter | gate | bundle | sync（Git 远端）| feishu（飞书在线库）| prompt（给宿主配常驻要求）`,
+更多主题：wiki help files | agents | append | frontmatter | gate | bundle | sync（Git 远端）| prompt（给宿主配常驻要求）`,
   ),
 
   files: doc(
@@ -120,7 +120,11 @@ status（draft/stable/deprecated，缺省 stable）、stale_after（绝对过期
 Attested Computation 族：runtime（bigquery/postgres/dbt/python…）、parameters（[{name, type, required}]）、
 computation（计算文件路径，缺省用正文 # Computation 代码块）、executor（{resource, receipt}）、attester（{resource}）。
 
-规则：不引入任何上述之外的自定义 frontmatter 字段；正文引用用 markdown 链接 /path.md 或 [[wiki-link]]。`,
+规则：不引入任何上述之外的自定义 frontmatter 字段；正文引用用 markdown 链接 /path.md 或 [[wiki-link]]。
+
+链接解析顺序（core，确定性）：完整 ID → 百分号解码后 → 短名唯一 → title 唯一；指向真实存在的
+非概念文件（index.md 等）不算断链。靠短名/标题才命中的链接记为「模糊链接」（wiki_lint 报 fuzzy-link，
+wiki_lint fix 可改写成 /id.md）。写入时 wiki_create / wiki_update 会自动自查本次写入的出链并返回结果。`,
   ),
 
   gate: doc(
@@ -149,115 +153,12 @@ computation（计算文件路径，缺省用正文 # Computation 代码块）、
 
 切换：
 - wiki_dirs —— 查看全部 bundle 与当前激活项
-- DSH Web GUI：设置 → llm-wiki 知识库（或侧栏「插件」→ @sidleo3/dsh-wiki 页面）（命名目录增删改名/设默认、在线同步、
+- DSH Web GUI：设置 → llm-wiki 知识库（或侧栏「插件」→ @sidleo3/dsh-wiki 页面）（命名目录增删改名/设默认、同步、
   体检与索引）——与 CLI/pi 共用同一份注册表；运行参数是部署级配置，改 profile 的 cordis.patch.yml
-- wiki_use <name> [global: true] —— 会话级切换（DSH 按对话隔离，仅当前对话生效）；
-  global: true 同时持久化为全局默认（写注册表 active，影响新会话与其他宿主）
-- CLI：wiki dirs 查看 / wiki use NAME [--global] 切换；每条命令可 --wiki NAME 指定
+- wiki_use <name> —— 切换全局默认（写注册表 active，影响所有宿主与新会话）
+- CLI：wiki dirs 查看 / wiki use NAME 切换全局默认（--local 写当前项目指针）；每条命令可 --wiki NAME 指定
 
 解析顺序（无显式 name）：注册表 active（若为已知名字）→ default。`,
-  ),
-
-  feishu: doc(
-    '飞书在线知识库（云盘文件夹 + 原生 .md）',
-    `
-在线库 = 飞书云空间里的一个文件夹，里面就是一组**原生 .md 文件**（目录结构与本地 bundle 同构），
-所以 OKF v0.2 格式零损失：frontmatter / 目录 / 链接 / index / log / lint 全部照旧。
-
-## 起步
-
-- 新建在线库：wiki sync init --new-folder 团队知识库 --name 飞书库 [--use]
-  （在“我的空间”根建同名文件夹并注册命名 bundle；私有，仅你可见）
-- 挂已有文件夹：wiki sync init --folder-token https://feishu.cn/drive/folder/fldcnXXXX --name 飞书库
-- 多机/多人：另一台机器执行 wiki sync init --folder-token <URL> --name 飞书库，
-  首次 wiki sync 会把远端内容拉到本地缓存（~/.agents/wiki-cloud/<名字>/）
-
-## 本地缓存目录（可指定）
-
-同步是在**本地缓存目录**里做的（与本地 bundle 同构的一组 .md）：
-
-- 指定：wiki sync init … --cache-dir ~/Documents/feishu-wiki（必须是绝对路径或 ~/…；
-  相对路径会因宿主工作目录不同而各认一份，故直接拒绝）
-- 不指定：默认 ~/.agents/wiki-cloud/<bundle 名>
-- 图形化：设置 → llm-wiki 知识库 → 飞书库那一栏的「本地缓存目录（可选）」
-- 想换已有库的缓存目录：先从注册表移除（删注册不动磁盘），再用新目录挂载；
-  或直接把新目录指到旧缓存上复用（账本 .wiki-cloud.json 会决定三方状态）
-- 卡片同样支持：命名目录那一行 →「缓存目录」（0.4.9+）。旧缓存不删；旧缓存有
-  待推送/冲突、或目标目录被别的飞书库/别的 folderToken 的账本占用时会拒绝
-- 注意：换到一个**已有同内容 .md** 的目录（例如就是原来的本地库）时，因为账本里的
-  时间戳来自旧缓存，首次同步会把它们全部当作「本地改动」重推一遍——字节相同、
-  只是时间戳不同，推一次即对齐（内容无害，只是飞行一次）
-
-## 日常
-
-- wiki sync status —— 只读：待推送 / 待拉取 / 两侧都改（冲突）/ 远端已删 / 被忽略的非 .md 资源
-- wiki sync（或 wiki sync pull / wiki sync push）—— 推本地改动 + 拉远端改动
-
-## 怎么判断"谁改过"（三方状态）
-
-本地缓存里有一份 .wiki-cloud.json，记录上次同步时每个文件的
-{fileToken, 远端 modified_time, 本地 mtime/size}。据此判断：
-- 只有本地变 → 推（markdown +overwrite，只推这个文件）
-- 只有远端变 → 拉（覆盖前先备份到 .backup/<时间戳>/）
-- 两侧都变 → **冲突，停下来报清单**（index.md 例外：本地按目录树重生成；log.md 例外：取并集）
-
-## 删除文件（重要）
-
-v1 **不同步删除**：三方判定把「一侧有、另一侧无」一律当新增，所以**只删一侧必被下次同步复活**
-（本地删 → 当远端新增拉回；飞书删 → 当本地新增推回）。要真删除用 delete（两侧一起删 + 清账本）：
-
-    wiki sync delete <路径...>           # 预演：只列出将删项，两侧都不动
-    wiki sync delete <路径...> --apply   # 执行
-
-两条红线（不做例外）：**只删你显式点名的路径**（绝不按差异推断该删什么）、
-**另一侧有未同步改动就拒删并报清单**（绝不覆盖式删除）。首个失败即停，已删项如实回报。
-
-替代方案：status: deprecated 停用（文件保留、正常同步、检索可见），
-适合「还有历史参考价值但不再是当前口径」的内容。
-
-⚠️ 定时自动同步会放大这个坑：删除与同步之间的窗口期内文件会被拉回/推回，
-做删除前先关掉该 bundle 的定时同步。
-
-## 安全边界
-
-- **永不删除远端文件、永不因拉取删本地文件**；v1 不同步删除，只在 status 里报告差异
-  （唯一的例外是显式调用 delete 动作，见上节）。
-- 不保存任何 token：认证归 lark-cli；注册表只存 folderToken（权限在飞书侧）。
-- 冲突不静默、不 force：任何一侧都不会被自动覆盖。
-- 人是浏览者：在飞书云空间看/下载即可；写入由 agent 通过本工具完成。
-
-## 身份（user / bot 自动选择）
-
-动作前读一次 lark-cli auth status 的身份态，**不为了试探而读写远端**：
-
-- **auto（默认）**：user ready 就用 user，否则回退 bot；两者都不可用直接报错。
-- **user / bot**：锁定该身份；不可用即报错，**不回退**（避免「以为在用 bot，其实用了 user」）。
-- 身份可经参数逐次指定：CLI 加 --identity、工具加 identity: auto|user|bot、
-  设置卡片「飞书身份」下拉；定时同步用它自己那份设置里的身份。
-
-两种身份的能力差别（决定 auto 回退是否真的能救场）：
-
-- **user**：跟随你自己的权限，私有「我的空间」文件夹天然可读写。
-- **bot**：权限来自应用，需在开发者后台申请并对该文件夹可见；否则报
-  app_scope_not_applied（缺 drive:drive / space:document:retrieve 等）或直接 403。
-  报错里带控制台申请链接，按链接补 scope 并发布版本后才真正可用。
-
-## 定时自动同步
-
-- 开关与间隔（默认 **5 分钟**）在**每台机器各自的** ~/.agents/wiki-autosync.json；
-  未声明的 bundle 默认关闭——会自己往远端推东西的定时器必须由人显式打开。
-- 由 DSH 插件在宿主进程内跑（设置 → llm-wiki 知识库 →「定时自动同步」区）；
-  DSH 不在跑时不会同步（要 DSH 关闭也同步，用系统计划任务调 wiki sync）。
-- 只对**飞书云盘库**自动跑：本地目录 bundle 的 Git 远端同步涉及合并，保持手动。
-- 到点判据、并发锁与失败处理：同一 bundle 不并发（上轮没跑完跳过本轮，崩溃残留的
-  running 标记超 2 倍间隔自动接管）；一次失败只记录不停止，结果写回配置文件供卡片显示。
-
-## 成本与依赖
-
-- 首次同步 = 逐文件上传/下载（上百文件需要几分钟），之后只传改动文件。
-- 依赖 lark-cli 已登录（lark-cli auth login，或用 bot 身份免登录）；缺 scope 时按报错提示补授权。
-- 需要"知识库侧边栏"体验或想让人直接在线编辑正文，那是另外两种形态：
-  飞书知识库节点（wiki）与多维表格（Base）——v1 未采用，见仓库 README 的取舍说明。`,
   ),
 
   sync: doc(
@@ -298,8 +199,7 @@ bundle 仍是本地 markdown 目录树，远端同步让多台机器 / 多人 / 
   prompt: doc(
     '给没有注入能力的宿主配常驻要求（wiki prompt）',
     `
-背景：四形态里 DSH 插件（system-prompt 瀑布）、pi 扩展（before_agent_start 钩子）、
-MCP 服务端（initialize 的 instructions 字段）都能自己把规则下发给 agent。**但两处仍需常驻要求**：
+背景：DSH / pi / MiMo Code 插件能自动把规则注入 system prompt，MCP 服务端则经 instructions 下发（机制各异）。**但两处仍需常驻要求**：
 (1) skill/CLI 形态的宿主（豆包 / WorkBuddy / 其他 GUI agent）没有注入钩子，
 宿主只在它认为相关时才加载 SKILL.md，加载与否、加载后是否真去查库都不由我们决定；
 (2) **MCP 宿主不一定读 instructions**（多数 GUI 只把工具列表给模型），
@@ -331,7 +231,7 @@ Codex 用 ~/.codex/AGENTS.md）。DSH / pi 不需要（已自动注入同一套�
 }
 
 /**
- * @param {string} topic quickstart|files|agents|append|frontmatter|gate|bundle|sync|feishu|prompt（大小写不敏感；缺省 quickstart）
+ * @param {string} topic quickstart|files|agents|append|frontmatter|gate|bundle|sync|prompt（大小写不敏感；缺省 quickstart）
  */
 export function getHelp(topic) {
   const t = String(topic || 'quickstart').trim().toLowerCase()

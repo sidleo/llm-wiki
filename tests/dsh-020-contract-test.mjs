@@ -100,7 +100,6 @@ const HOST_ROUTES = {
   '/api/dsh-wiki/bundles': ['GET', 'POST'],
   '/api/dsh-wiki/health': ['GET'],
   '/api/dsh-wiki/index': ['POST'],
-  '/api/dsh-wiki/autosync': ['GET', 'POST'],
   '/api/dsh-wiki/sync': ['GET', 'POST'],
 }
 
@@ -282,19 +281,19 @@ describe('DSH 0.2.0 契约（宿主半，mock ctx）', () => {
     }
   })
 
-  test('[E] 六条 /api/dsh-wiki/* 路由都在，且不再有运行参数路由', () => {
+  test('[E] 五条 /api/dsh-wiki/* 路由都在，且不再有运行参数路由', () => {
     assert.deepEqual([...host.routes.keys()].sort(), Object.keys(HOST_ROUTES).sort())
     assert.equal(host.routes.has('/api/dsh-wiki/config'), false, '运行参数接口已下线')
   })
 
-  test('[E] 路由与定时器绑到 fiber 生命周期：dispose 后释放，重新 apply 不撞重复路由', async () => {
+  test('[E] 路由绑到 fiber 生命周期：dispose 后释放，重新 apply 不撞重复路由', async () => {
     const h = makeHostCtx()
     await plugin.apply(h.ctx, {})
-    assert.equal(h.routes.size, 6)
-    assert.ok(h.disposers.length >= 7, `应有 6 条路由 + autosync 的 disposer，实际 ${h.disposers.length}`)
+    assert.equal(h.routes.size, 5)
+    assert.ok(h.disposers.length >= 5, `应有 5 条路由的 disposer，实际 ${h.disposers.length}`)
     for (const dispose of h.disposers.splice(0).reverse()) dispose()
     assert.equal(h.routes.size, 0, 'dispose 后路由应全部移除')
     await plugin.apply(h.ctx, {})
-    assert.equal(h.routes.size, 6, '重新 apply 不应撞 webserver duplicate route')
+    assert.equal(h.routes.size, 5, '重新 apply 不应撞 webserver duplicate route')
   })
 })

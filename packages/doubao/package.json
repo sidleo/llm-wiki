@@ -1,0 +1,45 @@
+{
+  "name": "@sidleo3/doubao-wiki",
+  "version": "0.8.0",
+  "description": "Doubao Work (豆包工作) plugin package for the llm-wiki knowledge base: builds an uploadable ZIP with plugin.json, a self-contained skill and its bundled CLI, and a 512×512 icon. Same bundle and core as the DSH / Codex / Pi / MCP / Skill forms.",
+  "author": "sidleo",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "doubao",
+    "doubaowork",
+    "豆包工作",
+    "plugin",
+    "agent-plugins",
+    "knowledge-base",
+    "okf",
+    "llm-wiki",
+    "markdown",
+    "progressive-disclosure"
+  ],
+  "bin": {
+    "doubao-wiki": "./bin/doubao-wiki.mjs"
+  },
+  "files": [
+    "plugin.json",
+    "SKILL.md",
+    "assets/",
+    "bin/",
+    "lib/",
+    "vendor-core/",
+    "vendor-skill/",
+    "scripts/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "sync-vendor": "node scripts/sync-vendor.mjs",
+    "build": "node bin/doubao-wiki.mjs build",
+    "check": "node --check bin/doubao-wiki.mjs && node --check lib/core.mjs && node --check lib/plugin.mjs && node --check lib/validate.mjs && node --check lib/zip.mjs && node --check scripts/sync-vendor.mjs",
+    "test": "node --test test/*.test.mjs && node --test ../../tests/vendor-sync.test.mjs",
+    "prepack": "npm run sync-vendor"
+  }
+}

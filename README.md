@@ -2,7 +2,7 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-An open-source, generic, agent-first knowledge base: **the format layer strictly follows the [Open Knowledge Format v0.2](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md)**, and the operations layer follows Karpathy's [llm-wiki pattern](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) (ingest / query / lint + index / log). It ships in four consumption forms that share one core library and one data bundle.
+An open-source, generic, agent-first knowledge base: **the format layer strictly follows the [Open Knowledge Format v0.2](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md)**, and the operations layer follows Karpathy's [llm-wiki pattern](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) (ingest / query / lint + index / log). It ships in multiple consumption forms that share one core library and one data bundle: host plugins/extensions, MCP, skill/CLI, and an uploadable Doubao Work plugin package.
 
 ## Design Principles
 
@@ -14,20 +14,18 @@ An open-source, generic, agent-first knowledge base: **the format layer strictly
 - **Progressive disclosure** — every session carries injected tool guidance plus the active bundle/category list; `wiki_list` shows the whole tree first, then you search and drill in.
 - **Real cross-links + automatic backlinks** — concepts reference each other with Markdown links; reading a concept automatically surfaces the pitfalls and rules that cite it.
 - **Directory-level rules (`AGENTS.md`)** — per-directory write gates (which concept types need human confirmation) and behavioral conventions, resolved bottom-up with child directories overriding parents.
-- **Per-directory prompt injection (`APPEND_SYSTEM_PROMPT.md`)** — each category defines its own behavior rules; identical content across all five forms and effective immediately after an edit. DSH rides a constant section plus a runtime-context snapshot; the pi extension hooks `before_agent_start` to re-read them **every turn** and append them to that turn's system prompt; the Codex plugin injects them through `SessionStart` / `UserPromptSubmit` hooks (no duplicate injection when unchanged, refresh next turn, rebuild after compaction); the MCP server sends the same text through the `initialize` `instructions` field (the protocol only delivers it once per connection — reconnect or call `wiki rules` after an edit); the skill/CLI form has no injection hook, so it uses `wiki rules` (no args = load every rule verbatim) plus rules automatically appended to `wiki get/create/update` responses — the rules travel with the data, so nothing depends on the agent remembering to load them. See [SPEC-EXTENSIONS.md](SPEC-EXTENSIONS.md).
+- **Per-directory prompt injection (`APPEND_SYSTEM_PROMPT.md`)** — each category defines its own behavior rules; identical content across all forms and automatically refreshed after an edit (timing per form in the capability matrix below). DSH rides a constant section plus a runtime-context snapshot; the pi extension hooks `before_agent_start` to re-read them **every turn** and inject the constant guide, current bundle/directories/APPEND rules and workspace Wiki context; the Codex plugin injects the constant guide plus the current bundle/directories/APPEND rules through `SessionStart` / `UserPromptSubmit` hooks (no duplicate injection when unchanged, refresh next turn, rebuild after compaction); the Claude Code plugin injects the same guide plus current bundle/directory/APPEND rules and workspace context through `SessionStart` / `UserPromptSubmit` `additionalContext` (a system-reminder, not a system prompt; per-response limit 10,000 characters); the OpenCode V2 plugin uses a `context` session hook before every model step; Trae CLI 2.0 can install the unmodified Codex plugin (CLI only; no `wiki_local`; Trae CN GUI 3.4.22 not verified); the MCP server sends the same text through the `initialize` `instructions` field (the protocol only delivers it once per connection — reconnect or call `wiki rules` after an edit); the MiMo Code plugin uses `experimental.chat.system.transform` to inject the same constant guide plus the current bundle / directory list / `APPEND_SYSTEM_PROMPT.md` rules and workspace Wiki context before every LLM call (an edit lands on the next call); the skill/CLI form has no injection hook, so it uses `wiki rules` (no args = load every rule verbatim) plus rules automatically appended to `wiki get/create/update` responses — the rules travel with the data, so nothing depends on the agent remembering to load them; the Doubao Work plugin package has no usable auto-injection channel either (personal plugins now have hooks, but the current spec only supports blocking/feedback, not injecting context) — it ships a skill with a bundled CLI, so rules arrive through the skill body, optional standing instructions in the project `AGENTS.md`, and the same response appendices. See [SPEC-EXTENSIONS.md](SPEC-EXTENSIONS.md).
 - **Lifecycle** — `stale_after` expiry, `status: deprecated` (concept-level) and directory-level deprecation, auto-maintained `index.md` / `log.md`.
-- **Validation & health** — `wiki_validate` (OKF compliance) and `wiki_lint` (broken links, orphans, stale entries, missing index).
-- **Multiple bundles** — register several wiki directories as named bundles and switch between them (session-level or persisted globally).
+- **Validation & health** — `wiki_validate` (OKF compliance) and `wiki_lint` (broken links, fuzzy links from stale paths, orphans, stale entries, missing index). Writes self-check their own outbound links; `wiki_lint fix` rewrites stale paths to canonical `/id.md`.
+- **Link resolution** — markdown links (`/id.md`, relative) and `[[wiki-link]]` both resolve by full id, then unique short name, then unique title; links inside code fences are ignored. Stale paths still resolve via short name but are reported as fuzzy links so they can be rewritten.
+- **Multiple bundles** — register several wiki directories as named bundles and switch the global default.
 - **Workspace and project Wikis** — DSH workspace sessions and local ChatGPT Work / Codex project sessions automatically capture reusable knowledge under their workspace or primary project folder.
-- **Online knowledge base (two backends)** — one `wiki_sync` / `wiki sync` entry point, dispatched by the bundle's backend:
-  - **Local directory + Git remote**: commit → fetch/merge → push for multi-machine collaboration; force-push is never used.
-  - **Feishu cloud drive**: the bundle lives in a Feishu Drive folder as a tree of **native `.md` files** (zero OKF format loss), read and written file-by-file through `lark-cli`; humans browse/download in Feishu, agents do the reading and writing.
-  Both backends share one conflict policy: `index.md` is regenerated locally, `log.md` is merged as a union (never blocks), and a concept / `AGENTS.md` changed on both sides **stops the sync with a conflict list** — nothing is auto-overwritten. The Feishu backend **never deletes files on either side** (deletions are only reported).
-- **Graphical configuration (DSH Web GUI, DSH 0.1.7-rc.2+; re-verified against 0.2.1-rc.2)** — one page registered into two slots: **Settings → llm-wiki** and the **sidebar Plugins → `@sidleo3/dsh-wiki`** page. Named directories (add/rename/remove/set default), online-sync status with one-click sync/init/clone, scheduled auto-sync, and a health panel (validate/lint counts + rebuild index). Runtime parameters are deployment-level (the profile's `cordis.patch.yml`) and are deliberately not editable from the page.
+- **Online knowledge base (Git remote)** — `wiki_sync` / `wiki sync`: commit → fetch/merge → push for multi-machine collaboration; force-push is never used. `index.md` is regenerated locally, `log.md` is merged as a union (never blocks), and a concept / `AGENTS.md` changed on both sides **stops the sync with a conflict list** — nothing is auto-overwritten.
+- **Graphical configuration (DSH Web GUI, DSH 0.1.7-rc.2+; re-verified against 0.2.1-rc.2)** — one page registered into two slots: **Settings → llm-wiki** and the **sidebar Plugins → `@sidleo3/dsh-wiki`** page. Named directories (add/rename/remove/set default), online-sync status with one-click sync/init/clone, and a health panel (validate/lint counts + rebuild index). Runtime parameters are deployment-level (the profile's `cordis.patch.yml`) and are deliberately not editable from the page.
 
 ## Workspace and Project Wikis
 
-The plugin gives eligible sessions a separate, local OKF bundle. DSH stores it in `<workspace>/.llm-wiki/workspace/`. ChatGPT Work and Codex store it in `<primary folder>/.llm-wiki/projects/<project ID>/` so projects that share a folder each have their own Wiki. Changing a shell's directory or adding a secondary project folder leaves the Wiki location fixed. Project sessions need a primary folder accessible to the local runtime.
+The plugin gives eligible sessions a separate, local OKF bundle. DSH, pi, MiMo Code, Claude Code and OpenCode store it in `<workspace>/.llm-wiki/workspace/` (DSH resolves a registered workspace; pi uses the session cwd; MiMo uses `PluginInput.directory`; Claude Code uses `CLAUDE_PROJECT_DIR`; OpenCode uses the session `location.directory`). ChatGPT Work and Codex store it in `<primary folder>/.llm-wiki/projects/<project ID>/` so projects that share a folder each have their own Wiki. Trae CLI 2.0 reuses the Codex plugin and therefore has no workspace `wiki_local`. Changing a shell's directory or adding a secondary project folder leaves the Wiki location fixed. Project sessions need a primary folder accessible to the local runtime.
 
 The plugin injects instructions to look up and save project knowledge automatically. The first actual write creates the bundle. Users can add `AGENTS.md` at the Wiki root and in its subdirectories for content and directory conventions. Writes require no Wiki confirmation and use agent provenance. The local Wiki uses built-in instructions and `AGENTS.md` as its rule sources.
 
@@ -65,24 +63,56 @@ llm-wiki/
 │   ├── pi/                 # pi extension → npm @sidleo3/pi-wiki
 │   ├── mcp/                # MCP server (stdio) → npm @sidleo3/mcp-wiki
 │   ├── codex/              # Codex plugin (skill + bundled MCP + hooks) → npm @sidleo3/codex-wiki
-│   └── skill/              # skill form → SKILL.md + `wiki` CLI
+│   ├── claude/             # Claude Code plugin (hooks + bundled MCP + skill) → npm @sidleo3/claude-wiki
+│   ├── opencode/           # OpenCode V2 server plugin (JSON-Schema tools + context hook) → npm @sidleo3/opencode-wiki
+│   ├── trae/               # Trae CLI 2.0 adapter (installs the unmodified Codex plugin)
+│   ├── mimo/               # MiMo Code server plugin → npm @sidleo3/mimo-wiki
+│   ├── skill/              # skill form → SKILL.md + `wiki` CLI
+│   └── doubao/             # Doubao Work plugin package (plugin.json + skill with bundled CLI + icon) → npm @sidleo3/doubao-wiki
 ├── examples/demo-bundle/   # Synthetic demo bundle (openable in Obsidian)
 ├── scripts/                # Dev helper scripts
 ├── tests/fixtures/         # Synthetic test data
 └── obsidian/               # Obsidian templates / Dataview examples
 ```
 
-## Five Consumption Forms
+## Consumption Forms
 
-| Form | Install | Capability |
-|------|---------|-----------|
-| DSH plugin | `dsh plugin --profile web add @sidleo3/dsh-wiki` | Layered injection (constant section + runtime-context snapshot) + `wiki_*` tools |
-| pi extension | `pi install npm:@sidleo3/pi-wiki` | `wiki_*` tools + prompt guidance + per-turn category rules via `before_agent_start` |
-| MCP server | see `packages/mcp/README.md` (absolute node path in the host's MCP config) | the same 14 `wiki_*` tools; rules delivered via `instructions` + response appendices; works in any MCP-capable host |
-| Codex plugin | `codex plugin add codex@personal` (see `packages/codex/README.md`) | bundled skill + the same 14 `wiki_*` MCP tools + `SessionStart`/`UserPromptSubmit` rule injection |
-| skill + CLI | `~/.agents/skills/wiki/` (see `packages/skill/INSTALL.md`) | SKILL.md guidance + `wiki` CLI (any agent harness); rules via `wiki rules` and get/create/update responses |
+| Form | Install |
+|------|---------|
+| DSH plugin | `dsh plugin --profile web add @sidleo3/dsh-wiki` |
+| Codex plugin | `codex plugin add codex@personal` (see `packages/codex/README.md`) |
+| Claude Code plugin | `claude --plugin-dir /path/to/packages/claude` or install it from its local marketplace (see `packages/claude/README.md`) |
+| OpenCode plugin | OpenCode 2.6.0+; add the `/path/to/packages/opencode` directory to `plugins` in `~/.config/opencode/opencode.jsonc` (see `packages/opencode/README.md`) |
+| Trae CLI 2.0 (uses the Codex plugin) | `traecli plugin install /path/to/packages/codex --name llm-wiki --yes`; CLI only (see `packages/trae/README.md`) |
+| pi extension | `pi install npm:@sidleo3/pi-wiki` |
+| MiMo Code plugin | CLI: `plugin` in `~/.config/mimocode/mimocode.jsonc`; desktop: `…/Xiaomi MiMo/engine-config/mimocode.jsonc` with `@sidleo3/mimo-wiki` or a local path (see `packages/mimo/README.md`) |
+| MCP server | see `packages/mcp/README.md` (absolute node path in the host's MCP config) |
+| skill + CLI | `~/.agents/skills/wiki/` (see `packages/skill/INSTALL.md`) |
+| Doubao Work plugin | `npx @sidleo3/doubao-wiki build`, then upload the ZIP in 豆包工作 → 市场/管理 → 添加 → 上传插件 (see `packages/doubao/README.md`) |
 
-All five forms read and write **the same bundle** with identical behavior — they reuse `packages/core`, no duplicated implementation.
+### Capability matrix
+
+Last reviewed: 2026-12-17. Host SDKs change quickly — re-check current docs per `AGENTS.md` before changing a form.
+
+| Capability | DSH plugin | Codex plugin | Trae CLI 2.0 | Claude Code plugin | OpenCode plugin | pi extension | MiMo Code plugin | MCP server | skill + CLI | Doubao Work plugin |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| 14 core actions (list…sync) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Native tool calls (no shell) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — |
+| Automatic directory-rule injection (`APPEND_SYSTEM_PROMPT`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓¹ | — | — |
+| Rule edits take effect automatically | ✓² | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — |
+| Named bundles (`wiki_dirs` / `wiki_use`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Workspace / project Wiki (`wiki_local` / `local`) | ✓ | ✓ | — | ✓ | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| Git remote sync | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Directory rules attached to read/write responses | — | — | — | — | — | — | — | — | ✓ | ✓ |
+| Graphical settings page (bundles / sync / health) | ✓ | — | — | — | — | — | — | — | — | — |
+
+¹ MCP sends them once in the `initialize` `instructions` (constant guide + current bundle/directories/APPEND rules); reconnect or call `wiki_rules` after an edit.  
+² DSH's runtime-context snapshot is cached for 30 seconds, so rule edits land in the next turn within ~30s.  
+³ Claude Code injects through `SessionStart` / `UserPromptSubmit` `additionalContext` (a system-reminder, not a system prompt); OpenCode injects through the V2 `ctx.session.hook("context")` on every model step, including tool follow-ups. Trae CLI 2.0 gets its capabilities from the unmodified Codex plugin (14 `wiki_*` tools + hooks); it has no workspace `wiki_local`, and the Trae CN GUI 3.4.22 was not verified.  
+⁴ WorkBuddy 5.13.1's local third-party plugin hooks were verified in both its bundled CLI and the desktop UI (`additionalContext` reached the model request). The MCP connector works in the CLI (15 tools), but desktop sessions enable `strictMcpConfig`, which skips plugin MCP servers, so plugin tools are unavailable in the desktop UI. There is no llm-wiki form package yet.  
+Workspace Wiki: `wiki_local` tool on DSH, Claude Code, OpenCode, pi and MiMo (DSH resolves a registered workspace; Claude Code uses `CLAUDE_PROJECT_DIR`; OpenCode uses the session `location.directory`; pi uses the session cwd; MiMo uses `input.directory`); a hook-provided project command on Codex; `wiki local` on skill / Doubao. `wiki_use` has the same meaning in every form: it writes the registry `active` and switches the global default (CLI also has `--local` for a project pointer). Trae CLI 2.0 reuses the Codex plugin and has no workspace `wiki_local`.
+
+All forms read and write **the same bundle** with identical behavior — they reuse `packages/core`, no duplicated implementation.
 
 ## Tools (14)
 
@@ -104,48 +134,14 @@ wiki sync --message "add pricing notes"
 
 Conflict policy: `index.md` is derived and regenerated from the merged tree; `log.md` is append-only and merged as a union per date block; concepts / `AGENTS.md` / `APPEND_SYSTEM_PROMPT.md` are authored content — on conflict the sync stops, reports the paths and restores the pre-sync working tree (local commits kept), so a human can merge and re-run. Credentials stay with git (SSH agent / credential helper): no tokens are stored and force-push is never used. See `wiki help sync`.
 
-### Feishu online knowledge base (Drive folder + native .md)
-
-```bash
-# Replicate an existing local bundle into a Feishu online library (dry-run by default; --apply to execute; copy, never move)
-node scripts/migrate-to-feishu.mjs --from ~/Documents/llm-wiki --name feishu-kb --new-folder "team wiki" --apply
-
-# Or create a folder in "My Space" and register it
-wiki sync init --new-folder "team wiki" --name feishu-kb --use
-# Attach an existing folder / another machine
-wiki sync init --folder-token https://feishu.cn/drive/folder/fldcnXXXX --name feishu-kb
-
-# Daily
-wiki sync status          # to-push / to-pull / changed-on-both / deleted-remotely
-wiki sync                 # push local changes + pull remote changes (only changed files)
-
-# Scheduled auto-sync (interval/identity per machine; timer runs inside the DSH plugin)
-wiki sync autosync status|on|off [--interval 5] [--identity auto|user|bot]
-
-# Real deletion (Feishu backend): v1 does not sync deletions, so deleting one side is
-# undone by the next sync. This deletes both sides + prunes the ledger. Dry-run by default.
-wiki sync delete <path...>          # preview only
-wiki sync delete <path...> --apply  # execute
-```
-
-Three-way state lives in the cache's `.wiki-cloud.json` (fileToken, remote `modified_time`, local mtime/size): one-sided changes transfer, two-sided changes stop the sync with a conflict list. A pull that overwrites a local file backs it up under `.backup/<timestamp>/` first. Requires `lark-cli` (`lark-cli auth login`, or a bot identity with scopes + folder access); see `wiki help feishu`.
-
-**Identity is auto-selected.** Every action reads the identity state from `lark-cli auth status` once (never a probe read/write against the remote) and picks: `auto` (default — user if ready, else bot), or a pinned `user`/`bot` that errors instead of falling back. Note that a bot's permissions come from the app: private "My Space" folders are usually unreachable for it, so `auto` normally resolves to `user`.
-
-**Deletion (Feishu backend)**: v1 never syncs deletions — the three-way diff treats "present on one side only" as *new*, so a one-sided delete is resurrected by the next sync (local delete → pulled back; Feishu delete → pushed back). `wiki sync delete` (or `wiki_sync` with `action: delete`) removes both sides and prunes the ledger entry. Two non-negotiable guards: it only deletes **explicitly named paths** (never infers deletions from a diff), and it **refuses when the other side has unsynced changes** (reports the list instead of overwriting). Dry-run is the default. For content that is merely superseded, prefer `status: deprecated`. Note that scheduled auto-sync widens the window in which a stray delete gets resurrected.
-
-**Scheduled auto-sync** (off by default) stores its switch/interval/identity per machine in `~/.agents/wiki-autosync.json` — default interval **5 minutes** (min 1, max 1440). The timer lives in the DSH plugin's host process (so it stops when DSH stops; use a system scheduler to run `wiki sync` otherwise) and only ever drives **Feishu** bundles, since Git remote sync involves merges that should stay manual. One bundle never runs concurrently, a failure is recorded rather than fatal, and conflicts still stop and report without overwriting either side.
-
 ### Graphical configuration (DSH Web GUI)
 
 Settings → **llm-wiki** (or the sidebar **Plugins** → `@sidleo3/dsh-wiki` page — the same page registers into both slots since DSH 0.1.7, and the slot contract was re-verified on DSH 0.2.1-rc.2):
 
 | Section | What it edits | Where it lands |
 |---------|---------------|----------------|
-| Named directories | add / rename / remove / set default | `~/.agents/wiki-registry.json` (shared with CLI/pi; removal only unregisters, never deletes) |
-| Online sync | backend-aware: Git (remote/branch/ahead-behind) or Feishu (to-push/to-pull/conflicts/folder link) + sync / pull / push / init / clone | core `git.mjs` / `feishu.mjs`, the same implementation as `wiki_sync` |
-| Named directories | add as **local path** or **Feishu cloud drive** (one click to create the folder in Feishu and register it) | `~/.agents/wiki-registry.json` (Feishu entries are objects: kind/folderToken/cacheDir) |
-| Scheduled auto-sync | on/off, interval (default 5 min), identity, plus "sync now" and last-run status | `~/.agents/wiki-autosync.json` (per machine), driven by the plugin's in-host timer |
+| Named directories | add a local directory / rename / remove / set default | `~/.agents/wiki-registry.json` (shared with CLI/pi; removal only unregisters, never deletes) |
+| Online sync | Git status (remote/branch/ahead-behind/conflicts) + sync / init / clone | core `git.mjs`, the same implementation as `wiki_sync` |
 | Health & index | validate/lint counts and details, rebuild index | core `validateBundle` / `lintBundle` / `refreshIndex` |
 
 (Runtime parameters are not in the page: data dir, injection section name/order, limits and cache TTL are deployment-level and live in the profile's `cordis.patch.yml`.)
@@ -154,7 +150,7 @@ Settings → **llm-wiki** (or the sidebar **Plugins** → `@sidleo3/dsh-wiki` pa
 
 The default data directory is `~/.agents/wiki`. To manage several wiki directories, register them as named bundles:
 
-- **Registry file** (shared across all five forms; default `~/.agents/wiki-registry.json`, overridable via env `WIKI_REGISTRY_FILE`):
+- **Registry file** (shared across all forms; default `~/.agents/wiki-registry.json`, overridable via env `WIKI_REGISTRY_FILE`):
 
   ```json
   { "bundles": { "work": "/abs/path/a", "personal": "~/notes/wiki" }, "active": "work" }
@@ -170,7 +166,7 @@ The default data directory is `~/.agents/wiki`. To manage several wiki directori
         personal: ~/notes/wiki
   ```
 
-- **Switching** — `wiki_use <name> [global: true]`: session-level by default in the DSH host (isolated per conversation); `global: true` persists it as the global default (writes the registry `active`, affecting new sessions and the CLI/pi/codex forms). `wiki_dirs` lists the branches. The CLI uses `wiki dirs` / `wiki use NAME [--global]`, and any command accepts `--wiki NAME`.
+- **Switching** — `wiki_use <name>` writes the registry `active` and switches the global default (all forms and new sessions follow it). `wiki_dirs` lists the branches. The CLI uses `wiki dirs` / `wiki use NAME` (`--local` writes a project pointer), and any command accepts `--wiki NAME`.
 - Resolution order (no explicit name): registry `active` (if a known name) → `default` (`dataDir` fallback). See `wiki help bundle`.
 
 ## Quick Start
@@ -192,25 +188,28 @@ node packages/skill/bin/wiki.mjs get tables/orders --dataDir examples/demo-bundl
 ## Testing
 
 ```bash
-node --test                               # whole suite, 206 checks — do not use a `tests/*.test.mjs` glob: it silently skips the `*-test.mjs` DSH files
+node --test                               # whole suite, 242 checks — do not use a `tests/*.test.mjs` glob: it silently skips the `*-test.mjs` DSH files
 node scripts/smoke-test.mjs              # 36 checks: core tool chain + registry + ingest/lint end-to-end
 node tests/dsh-mock-test.mjs             # 35 checks: DSH plugin (mock host) tools + injection layers + gates + multi-bundle + sync
-node --test tests/dsh-config-test.mjs    # 14 checks: configuration page host half (/api/dsh-wiki/* routes, incl. handler execution)
+node --test tests/dsh-config-test.mjs    # 9 checks: configuration page host half (/api/dsh-wiki/* routes, incl. handler execution)
 node --test tests/git-sync.test.mjs      # 8 checks: Git remote sync (sequential writes / concurrent log / index / concept conflicts)
-node --test tests/feishu-backend.test.mjs # 25 checks: Feishu cloud-drive backend (3-way diff, changed-files-only, conflict stop, log union, argv safety, user/bot identity selection)
-node --test tests/autosync.test.mjs      # 17 checks: scheduled auto-sync (config persistence, interval/identity clamping, run recording, scheduler + conflict safety)
-node --test tests/feishu-delete.test.mjs # 11 checks: real deletion (explicit-paths-only, refuses unsynced-side deletes, dry-run default, no resurrection, stop-on-first-failure, CLI end-to-end)
 node --test tests/dsh-client-bundle-test.mjs   # 8 checks: config page bundle contract (both slots) + jsdom render smoke
 node --test tests/dsh-020-contract-test.mjs    # 9 checks: DSH 0.2.0 contract pinned offline (baseline modules / peer gate / both slots / host tools + routes)
-(cd packages/pi && npm install --legacy-peer-deps && npm test)   # 16 checks: pi extension (mock pi)
+(cd packages/pi && npm install --legacy-peer-deps && npm test)   # 19 checks: pi extension (mock pi)
 (cd packages/mcp && npm install && npm test)   # 17 checks: MCP form (SDK stdio client end-to-end + tool/output parity with the DSH plugin + stdout purity)
 (cd packages/codex && npm test)               # 12 checks: Codex plugin (manifest/hook, project scope, zero-dependency MCP + tool-contract parity)
+(cd packages/claude && npm test)              # 25 checks: Claude Code plugin (hooks, 15-tool MCP, workspace wiki, vendor parity)
+(cd packages/opencode && npm install && npm test)  # 12 + 7 checks: OpenCode V2 plugin (context hook, 15 JSON-Schema tools, session workspace) + vendor-sync
+(cd packages/trae && npm test)               # 4 + 12 checks: Trae CLI 2.0 Codex-compatible adapter + Codex plugin tests
+(cd packages/mimo && npm install && npm test)   # 9 checks: MiMo Code plugin (mock host: tools, zod args, per-call prompt injection, global default switch)
+(cd packages/doubao && npm test)              # 21 checks: Doubao Work plugin package (build/ZIP/plugin.json/icon/validation/skill CLI parity) + vendor-sync guard
 node --test tests/local-wiki.test.mjs    # 4 checks: workspace scope, local OKF writes, and concurrent index/log updates
 node --test tests/three-forms.test.mjs   # 5 checks: all three forms read/write the same bundle consistently
 node --test tests/ref-abs-path.test.mjs  # 19 checks: concept refs carry a real absolute path (angle-bracketed), id semantics intact, cwd-mismatch dead link locked out
 node --test tests/overview.test.mjs      # 24 checks: wiki_list full inventory (every title listed, no absolute paths, no silent truncation, no split lines)
-node --test tests/vendor-sync.test.mjs   # 4 checks: vendor-core snapshots byte-identical to packages/core (guards the "edited core, forgot vendor" false-green)
-#   ^ also appended to packages/{mcp,pi,codex} test scripts: those load vendor-core first, so a
+node --test tests/new-forms.test.mjs      # 18 checks: independent acceptance tests for Claude Code / OpenCode / Trae / WorkBuddy probe
+node --test tests/vendor-sync.test.mjs   # 7 checks: vendor-core snapshots (dsh/mcp/pi/codex/claude/opencode/doubao/mimo) byte-identical to packages/core + tool-layer copies (codex, mimo, claude, opencode) + doubao vendor-skill ≡ packages/skill (guards the "edited core, forgot vendor" false-green)
+#   ^ also appended to packages/{mcp,pi,codex,doubao,mimo} test scripts (claude and opencode include equivalent package-local vendor/tool-layer checks; OpenCode's npm test also runs this root gate): those load vendor-core first, so a
 #     stale snapshot makes them silently run old logic — the guard has to run where they do.
 ```
 

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "llm-wiki-connector-probe",
+  "version": "0.2.0",
+  "description": "Probe WorkBuddy local plugin MCP connector with the 15-tool wiki server and workspace wiki_local.",
+  "license": "MIT",
+  "keywords": ["llm-wiki", "probe"],
+  "extensions": {
+    "ai.workbuddy": {
+      "schemaVersion": "1.0.0",
+      "display": {
+        "displayName": { "zh": "llm-wiki 连接器探针", "en": "llm-wiki Connector Probe" },
+        "description": { "zh": "验证本地第三方插件的 MCP 连接器（含工作区 Wiki）。", "en": "Probe local MCP connector including workspace wiki." }
+      },
+      "connectors": [
+        {
+          "id": "llm-wiki-connector-probe.wiki",
+          "name": "wiki",
+          "displayName": { "zh": "llm-wiki", "en": "llm-wiki" },
+          "description": { "zh": "llm-wiki 知识库 MCP 探针", "en": "llm-wiki MCP probe" },
+          "provider": "llm-wiki-probe"
+        }
+      ]
+    }
+  }
+}

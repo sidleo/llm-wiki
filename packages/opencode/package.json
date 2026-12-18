@@ -1,0 +1,43 @@
+{
+  "name": "@sidleo3/opencode-wiki",
+  "version": "0.8.0",
+  "description": "OpenCode V2 server plugin for the llm-wiki knowledge base: 15 native JSON-Schema tools (14 wiki_* plus workspace wiki_local) and per-step context injection of the current bundle, directory APPEND rules and workspace wiki context.",
+  "author": "sidleo",
+  "license": "MIT",
+  "type": "module",
+  "main": "index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./server": "./index.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.mjs",
+    "lib/",
+    "vendor-core/",
+    "scripts/",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "knowledge-base",
+    "okf",
+    "llm-wiki",
+    "markdown",
+    "progressive-disclosure"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "sync-vendor": "node scripts/sync-vendor.mjs",
+    "check": "node --check index.mjs && node --check lib/config.mjs && node --check lib/core.mjs && node --check lib/instructions.mjs && node --check lib/local-wiki.mjs && node --check lib/plugin.mjs && node --check lib/tools.mjs && node --check lib/format.mjs && node --check scripts/sync-vendor.mjs",
+    "test": "node --test test/*.test.mjs && node --test ../../tests/vendor-sync.test.mjs",
+    "prepack": "npm run sync-vendor"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.6.0"
+  }
+}

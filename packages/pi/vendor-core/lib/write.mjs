@@ -11,7 +11,7 @@
 import { readFile, writeFile, mkdir, unlink, readdir } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { splitFrontmatter, serializeDoc } from './doc.mjs'
-import { isReserved, buildGraph } from './bundle.mjs'
+import { isReserved, buildGraph, suggestTargets } from './bundle.mjs'
 import { appendLog, updateIndex } from './indexlog.mjs'
 
 /** 当前时间 ISO 8601（UTC） */
@@ -88,13 +88,15 @@ export async function createConcept(root, p) {
   await mkdir(dirname(file), { recursive: true })
   await writeFile(file, text)
 
+  const graph = await buildGraph(root) // index 与链接自查共用一张图
+
   if (p.opts?.logAction !== false) {
     const title = meta.title || p.id.split('/').pop()
     const dir = dirname(p.id).replace(/\\/g, '/') === '.' ? '' : dirname(p.id).replace(/\\/g, '/')
     await appendLog(root, 'Creation', `Added [${title}](${p.id}.md)`)
-    await updateIndex(root, { dirs: p.opts?.indexDirs ?? [dir], okfVersion: p.opts?.okfVersion })
+    await updateIndex(root, { dirs: p.opts?.indexDirs ?? [dir], okfVersion: p.opts?.okfVersion, graph })
   }
-  return { id: p.id, file }
+  return { id: p.id, file, linkReport: linkReportOf(graph, p.id) }
 }
 
 /**
@@ -149,11 +151,13 @@ export async function updateConcept(root, id, p) {
   const outText = serializeDoc({ meta: next, body })
   await writeFile(file, outText)
 
+  const graph = await buildGraph(root) // index 与链接自查共用一张图
+
   const title = next.title || id.split('/').pop()
   const dir = dirname(id).replace(/\\/g, '/') === '.' ? '' : dirname(id).replace(/\\/g, '/')
   await appendLog(root, 'Update', `Updated [${title}](${id}.md)`)
-  await updateIndex(root, { dirs: p.opts?.indexDirs ?? [dir], okfVersion: p.opts?.okfVersion })
-  return { id }
+  await updateIndex(root, { dirs: p.opts?.indexDirs ?? [dir], okfVersion: p.opts?.okfVersion, graph })
+  return { id, linkReport: linkReportOf(graph, id) }
 }
 
 /**
@@ -183,6 +187,54 @@ export async function deprecateDir(root, dir) {
     await updateIndex(root, { dirs: [dir] })
   }
   return { deprecated: n, total: targets.length }
+}
+
+/**
+ * 写入后自查：这个概念的**出链**里有没有打不中的目标。
+ *
+ * 只查本概念：create/update 不改变概念路径，入链不可能因本次写入失效；
+ * 查全库只会把历史遗留断链每次都重报一遍。
+ *
+ * @param {object} graph buildGraph 结果
+ * @param {string} id 刚写入的概念
+ * @returns {{id:string, links:number, broken:{target:string,candidates:string[]}[], via:{target:string,via:string,raw?:string}[]}}
+ *   links = 出链总数（含断链）；via = 靠短名/标题才解析成功的链接（说明写法不严谨）
+ */
+export function linkReportOf(graph, id) {
+  const brokenTargets = [...(graph.unresolved.get(id) || [])]
+  const outs = graph.forward.get(id) || new Set()
+  return {
+    id,
+    links: outs.size + brokenTargets.length,
+    broken: brokenTargets.map((target) => ({ target, candidates: suggestTargets(graph.resolver, target) })),
+    via: graph.via.get(id) || [],
+  }
+}
+
+/**
+ * 链接自查报告的文本形态（供各形态工具拼进返回文本）。干净时也给一行，让人知道检查跑过。
+ * @param {ReturnType<typeof linkReportOf>} report
+ */
+export function formatLinkReport(report) {
+  if (!report) return ''
+  const { broken = [], via = [], links = 0 } = report
+  if (!broken.length && !via.length) return `\n\n链接自查 ✓（${links} 条出链全部命中）`
+
+  const lines = []
+  if (broken.length) {
+    lines.push(`链接自查：${broken.length} 条断链`)
+    for (const b of broken) {
+      const hint = b.candidates.length
+        ? `→ 同名/同标题候选：${b.candidates.join('、')}`
+        : '→ 库里无近似条目；确实还没写的知识，保留即可（lint 会继续归集）'
+      lines.push(`- \`${b.target}\` ${hint}`)
+    }
+  }
+  if (via.length) {
+    lines.push(`链接自查：${via.length} 条按短名/标题解析（建议改成完整路径）`)
+    for (const v of via) lines.push(`- \`${v.raw || v.target}\` → \`${v.target}\``)
+  }
+  return '\n\n' + lines.join('\n')
 }
 
 async function fileExists(p) {

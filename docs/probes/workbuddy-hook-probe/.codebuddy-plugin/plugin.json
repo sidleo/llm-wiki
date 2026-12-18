@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "llm-wiki-hook-probe",
+  "version": "0.0.1",
+  "description": "Probe whether WorkBuddy 5.13.1 loads third-party local plugin hooks and injects additionalContext.",
+  "license": "MIT",
+  "extensions": {
+    "ai.workbuddy": {
+      "schemaVersion": "1.0.0",
+      "display": {
+        "displayName": {
+          "zh": "llm-wiki Hook 探针",
+          "en": "llm-wiki Hook Probe"
+        },
+        "description": {
+          "zh": "只用于验证本地第三方插件 hooks 是否生效。",
+          "en": "Probe only: verify whether third-party local plugin hooks load."
+        }
+      }
+    }
+  }
+}

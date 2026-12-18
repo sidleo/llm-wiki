@@ -82,10 +82,10 @@ function indexLine(it) {
  * 写入某目录 index.md。
  * @param {string} root bundle 根
  * @param {string} dir bundle 相对目录，'' = 根
- * @param {{ okfVersion?: string }} opts
+ * @param {{ okfVersion?: string, graph?: object }} opts graph 可传入已建好的链接图（写操作里复用，省一次全库扫描）
  */
 export async function writeDirIndex(root, dir, opts = {}) {
-  const graph = await buildGraph(root)
+  const graph = opts.graph || (await buildGraph(root))
   const relDir = dir ? dir + '/' : ''
   const file = join(root, relDir + 'index.md')
   let oldHeader = ''
@@ -104,11 +104,12 @@ export async function writeDirIndex(root, dir, opts = {}) {
   await writeFile(file, text)
 }
 
-/** 刷新根 index + 指定目录 index（目录缺省只刷新根）。 */
-export async function updateIndex(root, { dirs = [], okfVersion } = {}) {
-  await writeDirIndex(root, '', { okfVersion })
+/** 刷新根 index + 指定目录 index（目录缺省只刷新根）。传入 graph 可复用同一张图。 */
+export async function updateIndex(root, { dirs = [], okfVersion, graph } = {}) {
+  const g = graph || (await buildGraph(root))
+  await writeDirIndex(root, '', { okfVersion, graph: g })
   for (const d of new Set(dirs.filter(Boolean))) {
-    await writeDirIndex(root, d)
+    await writeDirIndex(root, d, { graph: g })
   }
 }
 

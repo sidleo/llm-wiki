@@ -47,9 +47,9 @@ description: >-
 ## 维护与多目录
 
 - `wiki_validate` 检查 OKF 合规；`wiki_lint` 看断链、孤儿页、过期与缺索引。
-- `wiki_dirs` 查看命名 bundle；`wiki_use` 切换当前 MCP 进程的默认库，`global: true` 写全局默认。
+- `wiki_dirs` 查看命名 bundle；`wiki_use` 直接切换全局默认。
 - `wiki_help` 可查 frontmatter、AGENTS.md 门控、APPEND_SYSTEM_PROMPT.md、bundle 与同步说明。
-- `wiki_sync` 按后端分派：本地 bundle 走 Git，飞书云盘库走 lark-cli。冲突必须停下处理，绝不覆盖或 force push。
+- `wiki_sync`：本地 bundle 走 Git 远端。冲突必须停下处理，绝不覆盖或 force push。
 
 ## 规则注入
 

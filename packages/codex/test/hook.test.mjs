@@ -57,6 +57,8 @@ describe('Codex hook 规则注入', () => {
     const frame = JSON.parse(r.stdout)
     assert.equal(frame.hookSpecificOutput.hookEventName, 'SessionStart')
     assert.match(frame.hookSpecificOutput.additionalContext, new RegExp(tmp.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+    assert.match(frame.hookSpecificOutput.additionalContext, /## 通用知识库（llm-wiki · OKF v0\.2）/)
+    assert.match(frame.hookSpecificOutput.additionalContext, /wiki_list/)
     assert.match(frame.hookSpecificOutput.additionalContext, /正文一/)
   })
 

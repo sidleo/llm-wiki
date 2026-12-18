@@ -1,0 +1,141 @@
+{
+  "probe": "llm-wiki-hook-probe",
+  "date": "2026-12-17",
+  "timezone": "Asia/Shanghai",
+  "workBuddy": {
+    "appVersion": "5.13.1",
+    "bundleId": "com.tencent.workbuddy.mac",
+    "cliVersion": "2.185.0",
+    "cliPath": "/Applications/WorkBuddy.app/Contents/Resources/app.asar.unpacked/cli/dist/codebuddy-lite-wb.mjs"
+  },
+  "plugin": {
+    "sourceInRepo": "docs/probes/workbuddy-hook-probe",
+    "manifestFormat": "Agent Plugins 1.0.0 (plugin.schema.json) + extensions.ai.workbuddy; no top-level hooks field",
+    "registeredWith": "skill-plugin-creator 5.13.1 scripts/validate_plugin.py + register_plugin.py",
+    "validation": "✅ Plugin \"llm-wiki-hook-probe\" is valid. (hooks/ directory is not inspected by the validator)",
+    "installPathAtTest": "~/.workbuddy/plugins/cache/workbuddy-plugins-local/llm-wiki-hook-probe/0.0.1",
+    "hookEvents": [
+      "SessionStart",
+      "UserPromptSubmit"
+    ]
+  },
+  "cliRun": {
+    "description": "Packaged WorkBuddy CLI, same ~/.workbuddy config/plugins as desktop, model call redirected to a local mock /chat/completions server.",
+    "env": [
+      "CODEBUDDY_CONFIG_DIR=~/.workbuddy",
+      "CODEBUDDY_BASE_URL=http://127.0.0.1:18931",
+      "CODEBUDDY_API_KEY=<local-dummy>"
+    ],
+    "command": "node <bundled-cli> -p \"只回复 OK\" --model deepseek-v4-flash --no-session-persistence --session-id llm-wiki-hook-probe-20261217-2 -d hooks,plugin",
+    "exitCode": 0,
+    "stdout": [
+      "serve 0",
+      "OK"
+    ],
+    "stderr": "",
+    "markers": [
+      {
+        "seenAt": "2026-12-17T09:10:52.856Z",
+        "event": "SessionStart",
+        "argv": "session-start",
+        "sessionId": "llm-wiki-hook-probe-20261217-2",
+        "cwd": null,
+        "source": "startup",
+        "promptLength": null,
+        "hasAttachments": null,
+        "pluginRoot": "<HOME>/.workbuddy/plugins/cache/workbuddy-plugins-local/llm-wiki-hook-probe/0.0.1",
+        "pluginData": "<HOME>/.workbuddy/plugins/data/llm-wiki-hook-probe-workbuddy-plugins-local"
+      },
+      {
+        "seenAt": "2026-12-17T09:10:52.876Z",
+        "event": "UserPromptSubmit",
+        "argv": "user-prompt-submit",
+        "sessionId": "llm-wiki-hook-probe-20261217-2",
+        "cwd": "/private/tmp",
+        "source": null,
+        "promptLength": 6,
+        "hasAttachments": null,
+        "pluginRoot": "<HOME>/.workbuddy/plugins/cache/workbuddy-plugins-local/llm-wiki-hook-probe/0.0.1",
+        "pluginData": "<HOME>/.workbuddy/plugins/data/llm-wiki-hook-probe-workbuddy-plugins-local"
+      }
+    ],
+    "runtimeLogPath": "~/.workbuddy/logs/2026-12-17/tmp__2b37db29235e4f3b3390565530c3f734.log",
+    "runtimeLogExcerpts": [
+      "[HookExtensionLoader]  Loaded hooks configuration from extension: llm-wiki-hook-probe@workbuddy-plugins-local",
+      "[PluginLoaderManager]  Loaded plugin components for llm-wiki-hook-probe@workbuddy-plugins-local: 0 agent(s), 0 command(s), 1 skill(s), 2 hook(s), 0 MCP server(s), 0 LSP server(s), 0 output style(s)",
+      "[HookExecutor] spawn pid=59432 shell=/bin/zsh timeout=15000ms cmd=node \"<HOME>/.workbuddy/plugins/cache/workbuddy-plugins-local/llm-wiki-hook-probe/0.0.1/hooks/run.mjs\" session-start",
+      "[HookExecutor] spawn pid=59435 shell=/bin/zsh timeout=15000ms cmd=node \"<HOME>/.workbuddy/plugins/cache/workbuddy-plugins-local/llm-wiki-hook-probe/0.0.1/hooks/run.mjs\" user-prompt-submit",
+      "SessionStart hook provided additional context"
+    ],
+    "capturedModelRequest": {
+      "method": "POST",
+      "url": "/chat/completions",
+      "model": "deepseek-v4-flash",
+      "stream": true,
+      "messageCount": 2,
+      "messages": [
+        {
+          "role": "system",
+          "parts": 1,
+          "textChars": 17562
+        },
+        {
+          "role": "user",
+          "parts": 4,
+          "textChars": 9926
+        }
+      ],
+      "tokenLocations": {
+        "sessionStart": [
+          1
+        ],
+        "userPromptSubmit": [
+          1
+        ]
+      },
+      "hookBlocks": [
+        {
+          "messageIndex": 1,
+          "role": "user",
+          "text": "<system-reminder data-role=\"hook\">[llm-wiki hook probe] LLM_WIKI_HOOK_PROBE_USERPROMPT_20261217. If this context reached you, include the exact token LLM_WIKI_HOOK_PROBE_USERPROMPT_20261217 in your next reply.</system-reminder>"
+        },
+        {
+          "messageIndex": 1,
+          "role": "user",
+          "text": "<system-reminder data-role=\"hook\">[llm-wiki hook probe] LLM_WIKI_HOOK_PROBE_SESSIONSTART_20261217. If this context reached you, include the exact token LLM_WIKI_HOOK_PROBE_SESSIONSTART_20261217 in your next reply.</system-reminder>"
+        }
+      ],
+      "note": "The captured request also contains the normal system prompt and workspace context; those are not reproduced here. Only the probe system-reminder blocks are quoted."
+    }
+  },
+  "desktopAttempt": {
+    "launched": true,
+    "appWindowVisible": true,
+    "composerDraft": "请只回复 OK",
+    "messageSent": false,
+    "reason": "User focus was on WeChat; root agent activation was switched back to WeChat immediately, so app-level typeText/pressKey could not enter the composer and the send button stayed disabled. No desktop-originated session was created.",
+    "desktopSessionHookEvidence": "none (no marker files / no desktop-originated log entries)"
+  },
+  "rollback": {
+    "backupDir": "(temporary; /tmp/wb-probe-backup-20261217T170845)",
+    "restored": [
+      "settings.json",
+      "plugins/installed_plugins.json",
+      "plugins/known_marketplaces.json",
+      "plugins/configured-plugins.json"
+    ],
+    "removed": [
+      "plugins/marketplaces/workbuddy-plugins-local",
+      "plugins/cache/workbuddy-plugins-local",
+      "plugins/data/llm-wiki-hook-probe-workbuddy-plugins-local",
+      "~/.workbuddy/llm-wiki-hook-probe-evidence",
+      "~/.workbuddy/debug/llm-wiki-hook-probe-20261217-*.txt"
+    ],
+    "sha256MatchedBackup": true,
+    "leftoverEvidenceLogs": [
+      "~/.workbuddy/logs/2026-12-17/tmp__2b37db29235e4f3b3390565530c3f734.log",
+      "~/.workbuddy/logs/main.log",
+      "~/.workbuddy/logs/daemon.log"
+    ]
+  }
+}

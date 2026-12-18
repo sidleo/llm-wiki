@@ -1,0 +1,65 @@
+{
+  "probe": "llm-wiki-connector-probe",
+  "date": "2026-12-18",
+  "timezone": "Asia/Shanghai",
+  "app": {
+    "name": "WorkBuddy",
+    "version": "5.13.1",
+    "cliVersion": "2.185.0",
+    "surface": "desktop UI",
+    "desktopModel": "Hy4 flash"
+  },
+  "desktopUiTest": {
+    "startedAt": "2026-12-18T09:33:27+08:00",
+    "resultAt": "2026-12-18T09:34:01+08:00",
+    "sessionLockedAtStart": false,
+    "workspace": "<HOME>/WorkBuddy/2026-12-18-09-33-27",
+    "prompt": "请只调用 wiki_list 工具（不要用 bash；不要修改文件），然后回复：1) wiki_list 返回内容第一行；2) 返回的目录数量。",
+    "pluginInstallation": "Installed via CLI with CODEBUDDY_CONFIG_DIR=~/.workbuddy while WorkBuddy was closed; then relaunched with ELECTRON_RUN_AS_NODE unset.",
+    "pluginLoadedInDesktop": true,
+    "hookEvents": [
+      "SessionStart: 2026-12-18T01:33:47.010Z (session 9a9b583a-1678-4a77-8a48-fbdd93228632)",
+      "UserPromptSubmit: 2026-12-18T01:33:47.107Z (cwd <HOME>/WorkBuddy/2026-12-18-09-33-27, promptLength 72)"
+    ],
+    "hookMarkersInModelReply": [
+      "LLM_WIKI_HOOK_PROBE_USERPROMPT_20261217",
+      "LLM_WIKI_HOOK_PROBE_SESSIONSTART_20261217"
+    ],
+    "mcpConnectedInDaemon": true,
+    "mcpAvailableInDesktopSession": false,
+    "runtimeLogLines": [
+      "[PluginLoaderManager] Loaded plugin components for llm-wiki-connector-probe@workbuddy-plugins-local: 0 agent(s), 0 command(s), 1 skill(s), 2 hook(s), 1 MCP server(s), 0 LSP server(s), 0 output style(s)",
+      "[MCPServerManager] doConnect OK: server=plugin:llm-wiki-connector-probe:wiki elapsed=118ms",
+      "PluginsProductProvider.provide active=12, ids=[weixinpay@workbuddy-builtin,tencent-docs-plugin@workbuddy-builtin,find-skills@codebuddy-plugins-official,document-skills@cb_teams_marketplace,playwright-cli@codebuddy-plugins-official,subscription-gate@workbuddy-builtin,workbuddy-sheetagent@workbuddy-builtin,workbuddy-pptx@workbuddy-builtin,workbuddy-docx@workbuddy-builtin,wecom-a2a-auth@workbuddy-builtin,workbuddy-xmind@workbuddy-builtin,llm-wiki-connector-probe@workbuddy-plugins-local]",
+      "[Warning] [cbc-kw=MCP] [server] session 9a9b583a-1678-4a77-8a48-fbdd93228632: skipped plugin mcpServers (plugin:github:github, plugin:ima-mcp:ima-mcp, plugin:llm-wiki-connector-probe:wiki, plugin:tencent-docs:tencent-docs, plugin:weixinpay:weixinpay, plugin:workbuddy-sheetagent:sheetagent) because strictMcpConfig is enabled."
+    ],
+    "modelReplySummary": "After about 34 seconds, the desktop model said wiki_list was not available in the current session (deferred tool search found no wiki tool), did not provide a directory count, and still included both hook markers. It reported trying both wiki_list and mcp__wiki__wiki_list.",
+    "conclusion": "Desktop UI: hooks work; plugin MCP connector is skipped by strictMcpConfig and its tools are unavailable. CLI: hooks + 15-tool connector still work."
+  },
+  "appAsarObservation": {
+    "path": "/Applications/WorkBuddy.app/Contents/Resources/app.asar",
+    "findings": [
+      "Desktop session build sets strictMcpConfig: true when mcpConfigJson is provided to the CLI.",
+      "Desktop builds mcpConfigJson from its project/connector/builtin MCP state; local plugin mcpServers are not included in that config.",
+      "The desktop log skipped all plugin mcpServers, including official ones, not only this probe's connector."
+    ]
+  },
+  "limitations": [
+    "This desktop test used the default WorkBuddy desktop model (Hy4 flash), not a real WorkBuddy account API call via CLI; it confirms UI behavior but not the LLM's general tool usage under all accounts.",
+    "The user-level ~/.workbuddy/mcp.json wiki MCP was temporarily removed during this test and restored afterward; whether user-level MCP is also skipped by desktop strictMcpConfig was not tested in this run.",
+    "No packages/workbuddy package was created."
+  ],
+  "cleanup": {
+    "temporaryWorkBuddyInstallRemoved": true,
+    "restoredFrom": "/tmp/wb-desktop-backup-20261218",
+    "restoredFiles": ["settings.json", "plugins/installed_plugins.json", "plugins/known_marketplaces.json", "plugins/configured-plugins.json", "mcp.json"],
+    "removedPaths": [
+      "~/.workbuddy/plugins/marketplaces/workbuddy-plugins-local",
+      "~/.workbuddy/plugins/cache/workbuddy-plugins-local",
+      "~/.workbuddy/plugins/data/llm-wiki-connector-probe-workbuddy-plugins-local",
+      "/tmp/wb-desktop-evidence"
+    ],
+    "accidentalDefaultCliInstallRemoved": true,
+    "accidentalDefaultCliConfig": "~/.codebuddy"
+  }
+}
