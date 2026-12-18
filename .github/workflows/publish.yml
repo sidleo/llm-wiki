@@ -1,0 +1,50 @@
+name: Publish npm packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      - name: Use npm with trusted publishing support
+        run: npm install -g npm@11.21.3
+
+      - name: Install DSH build dependencies
+        run: npm install --prefix packages/dsh --ignore-scripts --no-save --no-package-lock
+
+      - name: Publish unpublished package versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          for dir in packages/*; do
+            [ -f "$dir/package.json" ] || continue
+            name="$(node -p "require('./$dir/package.json').name")"
+            version="$(node -p "require('./$dir/package.json').version")"
+            private="$(node -p "require('./$dir/package.json').private === true")"
+            if [ "$private" = "true" ]; then
+              echo "skip $name@$version (private)"
+              continue
+            fi
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "skip $name@$version (already published)"
+              continue
+            fi
+            echo "publish $name@$version"
+            (cd "$dir" && npm publish --access public)
+          done
