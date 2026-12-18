@@ -18,7 +18,7 @@
     "progressive-disclosure"
   ],
   "bin": {
-    "doubao-wiki": "./bin/doubao-wiki.mjs"
+    "doubao-wiki": "bin/doubao-wiki.mjs"
   },
   "files": [
     "plugin.json",
