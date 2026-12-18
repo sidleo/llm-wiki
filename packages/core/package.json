@@ -1,6 +1,6 @@
 {
   "name": "@sidleo3/llm-wiki-core",
-  "version": "0.7.3",
+  "version": "0.8.0",
   "description": "llm-wiki core: OKF v0.2-conformant knowledge bundle engine (parse, links, search, validate, lint, index/log, rules, ingest, git remote sync, migrate). Shared by the DSH, Codex, pi, MiMo Code, MCP, skill CLI and Doubao forms.",
   "type": "module",
   "main": "index.mjs",
