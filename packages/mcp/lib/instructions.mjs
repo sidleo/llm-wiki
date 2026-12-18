@@ -7,8 +7,7 @@
  *   1) 恒定层 SECTION_TEXT（与 DSH 逐句对应；仅 DSH 特有的 GUI 那行按形态改写）；
  *   2) 会话层 buildContextText（当前 bundle 名+路径 / 可用目录 / 各目录 APPEND_SYSTEM_PROMPT 正文）。
  *
- * 规则改动后 instructions 不会自动更新（协议限制）：靠 wiki_rules 工具、以及
- * core 在 wiki get/create/update 响应末尾自动附带目标目录规则来兜住。
+ * 规则改动后 instructions 不会自动更新（协议限制）：靠 wiki_rules 工具兜住。
  */
 
 import { DEFAULTS } from './config.mjs'
@@ -31,9 +30,9 @@ export const SECTION_TEXT = [
   '- wiki_create / wiki_update — 写入（门控读目录 AGENTS.md 规则，确认后带 human verified）',
   '- wiki_validate — OKF v0.2 合规校验；wiki_lint — 体检（断链/孤儿/过期/缺 index）',
   '- wiki_ingest — 登记外部源文件进 bundle；wiki_deprecate — 目录级批量停用（status: deprecated）',
-  '- wiki_dirs — 查看已配置的目录分支；wiki_use <name> [global:true] — 切换当前分支（进程级/持久化全局默认）',
-  '- wiki_sync — 在线知识库同步（按 bundle 后端分派）：本地目录走 Git 远端（status/sync/init/clone），飞书云盘库走 lark-cli（status/sync/pull/push/init，文件级增量、永不删两端）。冲突都停下来报清单，绝不 force/覆盖。见 wiki_help sync 与 wiki_help feishu。',
-  '- 命名目录：wiki_dirs 查看、wiki_use 切换；注册新目录编辑 `~/.agents/wiki-registry.json`，或用启动参数 `--bundles 名=路径`（本形态无 GUI 配置）。',
+  '- wiki_dirs — 查看已配置的目录分支；wiki_use <name> — 切换全局默认分支（写注册表 active，影响所有形态与新会话）',
+  '- wiki_sync — 在线知识库同步（Git 远端，status/sync/pull/push/init/clone）：提交+拉取合并+推送；冲突停下来报清单，绝不 force/覆盖。见 wiki_help sync。',
+  '- 命名目录：wiki_dirs 查看、wiki_use 切换；注册新目录编辑 `~/.agents/wiki-registry.json`，或用环境变量 `WIKI_BUNDLES`（本形态无 GUI 配置）。',
   '- wiki_help — 查机制文档（保留文件/怎么写 AGENTS.md/怎么写 APPEND_SYSTEM_PROMPT.md/frontmatter/门控/多目录）。想给某分类加行为规则 → 在该目录建 APPEND_SYSTEM_PROMPT.md（正文即追加的 system prompt）；想定写门控 → 在该目录 AGENTS.md 写「## 门控」节。详情 wiki help。',
 ].join('\n')
 

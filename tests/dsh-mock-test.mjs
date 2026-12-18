@@ -3,7 +3,7 @@
  *
  * 不依赖真实 dsh web 运行时：构造最小 ctx（on/工具注册表），
  * 验证 apply 注册 14 个工具、注入分层（恒定层 section + 会话层 runtime context）、
- * 关键工具可执行、多目录 wiki_dirs/wiki_use（会话级切换 + 全局持久）与 wiki_sync。
+ * 关键工具可执行、多目录 wiki_dirs/wiki_use（全局默认切换）与 wiki_sync。
  */
 
 import { mkdtemp, rm, cp, readFile, writeFile } from 'node:fs/promises'
@@ -121,7 +121,7 @@ async function main() {
   const helpUnknown = await tools.get('wiki_help').execute({ topic: 'nope' })
   check('wiki_help 未知主题回主题列表', /quickstart/.test(helpUnknown.text))
 
-  // ── 多目录：wiki_dirs / wiki_use（会话级隔离 + 全局持久）──
+  // ── 多目录：wiki_dirs / wiki_use（全局默认，无会话级临时切换）──
   await writeFile(join(tmp2, 'marker.md'), '---\ntype: Reference\ntitle: marker\n---\n\nmarker body\n', 'utf8')
   const agentA = {}
   const agentB = {}
@@ -129,28 +129,25 @@ async function main() {
   check('wiki_dirs 列出两个 bundle', /\[demo\]/.test(dirs.text) && /\[other\]/.test(dirs.text), dirs.text.slice(0, 200))
   check('wiki_dirs 标记全局默认', /全局默认/.test(dirs.text), dirs.text.slice(0, 200))
   const use = await tools.get('wiki_use').execute({ name: 'other' }, { agent: agentA })
-  check('wiki_use 会话级切换', /已切换到 other/.test(use.text) && /会话级/.test(use.text), use.text)
+  check('wiki_use 直接切全局默认', /已切换到 other/.test(use.text) && /已设为全局默认/.test(use.text), use.text)
   const listA = await tools.get('wiki_list').execute({}, { agent: agentA })
-  check('会话切换后 list 指向 other', listA.text.includes('marker'), 'marker 未命中: ' + listA.text.slice(0, 200))
+  check('切换后 list 指向 other', listA.text.includes('marker'), 'marker 未命中: ' + listA.text.slice(0, 200))
   const listB = await tools.get('wiki_list').execute({}, { agent: agentB })
-  check('其他对话不受会话切换影响', !listB.text.includes('marker'), listB.text.slice(0, 200))
+  check('所有对话跟随全局默认', listB.text.includes('marker'), listB.text.slice(0, 200))
   const dirsA = await tools.get('wiki_dirs').execute({}, { agent: agentA })
-  check('wiki_dirs 标记当前会话', /当前会话/.test(dirsA.text), dirsA.text.slice(0, 300))
-  // 注入跟随会话切换：wiki_use 后会话层指向 other，恒定层保持逐字节不变
+  check('wiki_dirs 标记全局默认移到 other', /\[other\].*全局默认/.test(dirsA.text.replace(/\n/g, ' ')), dirsA.text.slice(0, 300))
+  // 注入跟随全局切换：上下文层指向 other，恒定层保持逐字节不变
   const assembly2 = { sections: [], contexts: [] }
   await handlers['system-prompt/assemble'](assembly2, { agent: agentA }, async () => {})
   const sec2 = assembly2.sections.find((s) => s.name === 'wiki-registry')
   const ctx2 = assembly2.contexts.find((c) => c.name === 'wiki-registry:bundle')
-  check('会话层跟随会话切换', ctx2 && ctx2.text.includes(tmp2), (ctx2 && ctx2.text.slice(0, 120)) || 'no context')
+  check('上下文层跟随全局切换', ctx2 && ctx2.text.includes(tmp2), (ctx2 && ctx2.text.slice(0, 120)) || 'no context')
   check('切换分支不改动恒定层（跨分支逐字节相同）', sec2 && sec2.text === section.text)
-  // 全局持久：无 agent 调用 + global:true → 写注册表；新 agent 默认跟随
-  const useGlobal = await tools.get('wiki_use').execute({ name: 'other', global: true }, { agent: agentB })
-  check('wiki_use 全局持久', /全局默认/.test(useGlobal.text), useGlobal.text)
+  const regNow = JSON.parse(await readFile(join(regTmp, 'reg.json'), 'utf8'))
+  check('wiki_use 写入注册表 active', regNow.active === 'other', JSON.stringify(regNow))
   const agentC = {}
   const listC = await tools.get('wiki_list').execute({}, { agent: agentC })
   check('新对话默认跟随注册表 active', listC.text.includes('marker'), listC.text.slice(0, 200))
-  const dirsAfter = await tools.get('wiki_dirs').execute({}, { agent: agentC })
-  check('wiki_dirs 全局默认移到 other', /\[other\].*全局默认/.test(dirsAfter.text.replace(/\n/g, ' ')), dirsAfter.text.slice(0, 300))
 
   // wiki_sync：无远端/非仓库时给可执行指引（只读诊断，不改动任何仓库）
   const syncStatus = await tools.get('wiki_sync').execute({ action: 'status' }, { agent: agentA })

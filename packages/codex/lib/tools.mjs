@@ -1,9 +1,8 @@
 /**
  * tools.mjs —— MCP 形态的 14 个 wiki_* 工具（与 dsh 插件同名同参同输出）。
  *
- * 与 packages/dsh/wiki.mjs 的关系：**同一批 core 函数、同一份参数 schema、同一套输出文本**；
- * 唯一的结构差异是会话态——MCP 没有 per-agent 身份，`wiki_use` 的「会话级切换」落成
- * **进程级 override**（一个 stdio server 进程 ≈ 一个宿主会话）；global:true 仍写共享注册表。
+ * 与 packages/dsh/wiki.mjs 的关系：**同一批 core 函数、同一份参数 schema、同一套输出文本**。
+ * `wiki_use` 一律写共享注册表的全局默认（没有临时切换）。
  *
  * 工具描述里凡涉及 DSH 特有的东西（图形化配置卡片、按对话隔离）都按本形态改写，
  * 其余逐字照搬；读类工具额外前置 WHEN_TO_USE 触发段（MCP 无保证注入通道，见其注释）——
@@ -13,7 +12,7 @@
 import { dirname } from 'node:path'
 import { DEFAULTS, MCP_VERSION, PRODUCER } from './config.mjs'
 import { buildContextText } from './instructions.mjs'
-import { formatFeishuResult, formatGitResult } from './format.mjs'
+import { formatGitResult } from './format.mjs'
 
 /**
  * 「何时必须查库」触发段（MCP 独有，前置到读类工具描述的第一行）。
@@ -137,8 +136,6 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
     cacheTtlMs: DEFAULTS.cacheTtlMs,
   }
 
-  // —— 进程态目录状态（wiki_use 非 global 时生效；global 持久化写注册表）——
-  let override = null
   let cachedGlobal = null // 全局默认（注册表 active 或 default）短缓存
   let cachedGlobalAt = 0
 
@@ -150,9 +147,9 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
     return cachedGlobal
   }
 
-  /** 当前生效 bundle：进程级 override 优先，否则全局默认。 */
+  /** 当前生效 bundle：读注册表 active / config 默认（无临时 override）。 */
   async function resolveActive() {
-    return override || (await globalActive())
+    return globalActive()
   }
 
   /** 配置 / bundle 变更后让全局解析缓存失效。 */
@@ -160,36 +157,9 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
     cachedGlobal = null
   }
 
-  /** wiki_use 之外的重置（sync/clone/init 成功后回到注册表解析）。 */
-  function clearOverride() {
-    override = null
-  }
-
   const needConfirmed = (reason) => ({
     text: `该写入需用户确认（AGENTS.md 门控规则：${reason || '内容需 human 确认'}）。请先向用户展示拟改动内容并获得明确同意，同意后以 confirmed: true 重新调用（写入将带 verified: {by: human:<user>}）。`,
   })
-
-  /** 飞书在线库：写前闸门 + 写后上线（本地目录 bundle 自动 no-op）。 */
-  async function onlineGuard(dataDir, paths) {
-    try {
-      const g = await core.feishuWriteGuard(dataDir, { paths }, config)
-      if (g && g.blocked) return g.text
-    } catch {
-      // 状态不可用时不阻断写入（稍后同步会报告冲突）
-    }
-    return null
-  }
-  async function onlineFlush(dataDir) {
-    try {
-      const r = await core.feishuFlush(dataDir, config)
-      if (!r || (r.ok && r.nothingToPush)) return ''
-      return r.ok
-        ? `\n\n[在线库] 已同步上线：推送 ${(r.pushed || []).length} 个文件（新增 ${(r.created || []).length}）`
-        : `\n\n[在线库] 尚未上线：${r.error}${r.next ? `（${r.next}）` : ''}`
-    } catch (e) {
-      return `\n\n[在线库] 尚未上线：${e && e.message ? e.message : String(e)}`
-    }
-  }
 
   const tools = new Map()
   const add = (name, description, parameters, run) =>
@@ -343,7 +313,7 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
             version,
           },
         })
-        return { text: `已创建 ${created.id}${absSuffix(core, dataDir, created.id)}${await onlineFlush(dataDir)}` }
+        return { text: `已创建 ${created.id}${absSuffix(core, dataDir, created.id)}${core.formatLinkReport(created.linkReport)}` }
       } catch (e) { return strErr(e) }
     },
   )
@@ -372,10 +342,8 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
           tags: args.tags ? args.tags.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
           opts: { confirmed: args.confirmed === true, user: args.user || 'human:unknown', producer, version },
         }
-        const blocked = await onlineGuard(dataDir, [`${args.id}.md`])
-        if (blocked) return { text: blocked }
-        await core.updateConcept(dataDir, args.id, patch)
-        return { text: `已更新 ${args.id}${absSuffix(core, dataDir, args.id)}${await onlineFlush(dataDir)}` }
+        const updated = await core.updateConcept(dataDir, args.id, patch)
+        return { text: `已更新 ${args.id}${absSuffix(core, dataDir, args.id)}${core.formatLinkReport(updated.linkReport)}` }
       } catch (e) { return strErr(e) }
     },
   )
@@ -400,13 +368,22 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   // ──────────────────────────── wiki_lint ────────────────────────────
   add(
     'wiki_lint',
-    '知识库体检：断链（提及但无目标，=未写入知识）、孤儿页、过期（stale_after）、缺 index、缺 description、重复标题。',
-    { type: 'object', properties: {} },
-    async () => {
+    '知识库体检：断链（提及但无目标，=未写入知识）、模糊链接（路径已失效/靠短名命中，fix 可改写）、孤儿页、过期（stale_after）、缺 index、缺 description、重复标题。',
+    {
+      type: 'object',
+      properties: {
+        fix: { type: 'boolean', description: 'true=顺带改写模糊链接（默认只返回将改写的清单）' },
+        apply: { type: 'boolean', description: '配合 fix：true 才真正落盘，缺省干跑' },
+      },
+    },
+    async (args = {}) => {
       try {
         const dataDir = (await resolveActive()).path
+        // fix 先跑，再体检——摘要与清单反映的是改后状态
+        const fixed = args.fix ? await core.relinkBundle(dataDir, { apply: args.apply === true }) : null
         const l = await core.lintBundle(dataDir)
         const lines = l.issues.length ? l.issues.map((i) => `${i.sev === 'warn' ? 'WARN' : 'info'} [${i.kind}] ${i.msg}`) : ['lint clean ✓']
+        if (fixed) lines.push(core.formatRelinkReport(fixed))
         lines.push(`\nsummary: ${JSON.stringify(l.summary)}`)
         return { text: lines.join('\n').slice(0, limits.maxGetChars) }
       } catch (e) { return strErr(e) }
@@ -429,7 +406,7 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
       try {
         const dataDir = (await resolveActive()).path
         const r = await core.ingestSource(dataDir, { source: args.source, refDir: args.ref_dir }, { producer, version })
-        return { text: `ingested → ${r.refPath}${r.existed ? ' (existed)' : ''}; 来源概念 ${r.sourceConceptId}${await onlineFlush(dataDir)}` }
+        return { text: `ingested → ${r.refPath}${r.existed ? ' (existed)' : ''}; 来源概念 ${r.sourceConceptId}` }
       } catch (e) { return strErr(e) }
     },
   )
@@ -446,10 +423,8 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
       try {
         const dataDir = (await resolveActive()).path
         const dir = String(args.path || '').replace(/^\/+|\/+$/g, '')
-        const blocked = await onlineGuard(dataDir, [])
-        if (blocked) return { text: blocked }
         const r = await core.deprecateDir(dataDir, dir)
-        return { text: `已停用 ${r.deprecated}/${r.total} 个概念${await onlineFlush(dataDir)}` }
+        return { text: `已停用 ${r.deprecated}/${r.total} 个概念` }
       } catch (e) { return strErr(e) }
     },
   )
@@ -482,23 +457,20 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
     'wiki_dirs',
     [
       '查看全部 wiki 目录分支（命名 bundle）与当前激活项。',
-      'bundle 来源：注册表 ~/.agents/wiki-registry.json ∪ 启动参数 --bundles 名=路径（同名参数优先）；隐式 default = dataDir 兜底。',
-      '注册新目录：编辑注册表，或用启动参数 --bundles 名=路径；切换用 wiki_use。详见 wiki_help bundle。',
+      'bundle 来源：注册表 ~/.agents/wiki-registry.json ∪ 宿主配置 dataDirs / WIKI_BUNDLES（同名宿主配置优先）；隐式 default = dataDir 兜底。',
+      '注册新目录：编辑注册表或宿主配置；切换用 wiki_use。详见 wiki_help bundle。',
     ],
     { type: 'object', properties: {} },
     async () => {
       try {
         const rows = await core.listBundles(config)
-        const active = override || (await globalActive())
+        const active = await globalActive()
         const lines = rows.map((r) => {
-          const markers = []
-          if (r.active) markers.push('全局默认')
-          if (override && override.name === r.name) markers.push('当前进程')
-          const m = markers.length ? `  ← ${markers.join(' / ')}` : ''
-          return `${r.kind === 'feishu' ? '飞书 ' : ''}[${r.name}] ${r.path}${m}`
+          const m = r.active ? '  ← 全局默认' : ''
+          return `[${r.name}] ${r.path}${m}`
         })
         lines.push('', `当前生效目录：${active.path}`)
-        lines.push('', '切换：wiki_use <name> [global:true]；注册新目录：~/.agents/wiki-registry.json 或启动参数 --bundles（详见 wiki_help bundle）。')
+        lines.push('', '切换：wiki_use <name>；注册新目录：~/.agents/wiki-registry.json（详见 wiki_help bundle）。')
         return { text: lines.join('\n').slice(0, limits.maxGetChars) }
       } catch (e) { return strErr(e) }
     },
@@ -508,29 +480,23 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   add(
     'wiki_use',
     [
-      '切换当前 wiki 目录分支。name = bundle 名（wiki_dirs 查看）或 default。',
-      '默认进程级：仅当前 MCP server 进程生效（一个进程 = 一个宿主会话；不写盘、不影响其他客户端）。',
-      'global: true 同时持久化为全局默认（写注册表 active，影响其他形态与 CLI/pi）。',
+      '切换当前 wiki 目录分支（全局默认）。name = bundle 名（wiki_dirs 查看）或 default。',
+      '写注册表 active，影响所有形态与新会话。',
     ],
     {
       type: 'object',
       properties: {
         name: { type: 'string', description: 'bundle 名（wiki_dirs 查看）或 default' },
-        global: { type: 'boolean', description: 'true=同时持久化为全局默认（写 ~/.agents/wiki-registry.json 的 active）' },
       },
       required: ['name'],
     },
     async (args = {}) => {
       try {
         const resolved = await core.resolveBundleRoot(config, { name: String(args.name) })
-        if (args.global === true) {
-          await core.writeRegistryActive(resolved.name)
-          invalidateCaches() // 全局缓存失效：其他形态下次解析读到新默认
-        }
-        override = resolved
-        const lines = [`已切换到 ${resolved.name} → ${resolved.path}`]
-        lines.push(args.global === true ? '（已持久化为全局默认，新会话与 CLI/pi 生效）' : '（进程级，仅当前 MCP server 生效）')
-        // instructions 只在连接时下发一次，不会因切库更新：把新库的规则随本次结果送达
+        await core.writeRegistryActive(resolved.name)
+        invalidateCaches()
+        const lines = [`已切换到 ${resolved.name} → ${resolved.path}`, '（已设为全局默认，影响所有形态与新会话）']
+        // MCP 的 instructions 只在连接时下发一次：把新库的规则随本次结果送达
         try {
           lines.push('', await buildContextText({ core, active: resolved, maxChars: limits.maxContextChars }))
         } catch {
@@ -560,32 +526,23 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   add(
     'wiki_sync',
     [
-      '在线知识库同步（多台机器/多人/多个 agent 读写同一份 bundle），按当前 bundle 的后端自动分派：',
-      '· 本地目录 bundle → Git 远端：status 看远端/分支/ahead-behind/脏文件/冲突；sync 提交+拉取合并+推送；init 挂远端并首推；clone 克隆远端。',
-      '· 飞书 bundle（云盘文件夹存原生 .md）→ lark-cli：status 看待推送/待拉取/两侧都改/远端已删；sync 推本地改动+拉远端改动；pull/push 单向；init 新建或挂载云盘文件夹并注册命名 bundle。',
-      '冲突策略（两种后端一致）：index.md 本地重生成、log.md 取并集 → 永不阻塞；概念/AGENTS.md 两侧都改会停止同步并报清单，绝不 force/覆盖；飞书后端永不删除两端文件（删除只报告）。',
-      '凭证与认证：git 交给 git；飞书交给 lark-cli，身份自动选择（user 优先，user 不可用则回退 bot）——可用 identity 参数锁定。详见 wiki_help sync / wiki_help feishu。',
-      '· delete（仅飞书后端）：真删除。v1 不同步删除——只删一侧必被下次同步复活，所以本动作会同时删本地与远端并清账本。默认预演（apply:false），须显式给 paths；另一侧有未同步改动时拒删并报清单。',
+      '在线知识库同步（多台机器/多人/多个 agent 读写同一份 bundle）：本地目录 bundle 走 Git 远端。',
+      'status 看远端/分支/ahead-behind/脏文件/冲突；sync 提交+拉取合并+推送；pull 只拉；push 只推；init 挂远端并首推；clone 克隆远端。',
+      '冲突策略：index.md 本地重生成、log.md 取并集 → 永不阻塞；概念/AGENTS.md 两侧都改会停止同步并报清单，绝不 force/覆盖。',
+      '凭证与认证交给 git。详见 wiki_help sync。',
     ],
     {
       type: 'object',
       properties: {
-        action: { type: 'string', description: 'status=只读 | sync=双向同步 | pull=只拉 | push=只推 | init=初始化（git 远端或飞书文件夹） | clone=克隆 git 远端 | delete=真删除两侧文件（飞书后端，需 paths）', enum: ['status', 'sync', 'pull', 'push', 'init', 'clone', 'delete'] },
+        action: { type: 'string', description: 'status=只读 | sync=双向同步 | pull=只拉 | push=只推 | init=初始化（git 远端） | clone=克隆 git 远端', enum: ['status', 'sync', 'pull', 'push', 'init', 'clone'] },
         message: { type: 'string', description: 'git sync 时的提交信息（缺省自动生成）' },
         bundle: { type: 'string', description: '目标命名 bundle（缺省=当前生效目录）' },
-        remote: { type: 'string', description: 'init（git）：远端 URL' },
-        folder_token: { type: 'string', description: 'init（飞书）：云盘文件夹 URL 或 token' },
-        new_folder: { type: 'string', description: 'init（飞书）：在我的空间新建同名文件夹（与 folder_token 二选一）' },
-        cache_dir: { type: 'string', description: 'init（飞书）：本地缓存目录（缺省 ~/.agents/wiki-cloud/<名字>）' },
-        adopt: { type: 'string', description: '飞书首次同步的裁决：local=以本地为准推送，remote=以远端为准拉取（缺省 local）', enum: ['local', 'remote'] },
-        identity: { type: 'string', description: '飞书 lark-cli 身份：auto=谁可用用谁（缺省，user 优先）；user/bot=锁定该身份（不可用即报错，不回退）', enum: ['auto', 'user', 'bot'] },
-        paths: { type: 'array', items: { type: 'string' }, description: 'delete：要删除的 bundle 相对路径（如 ["tables/旧表.md"]）。必须显式点名——本工具绝不按差异推断该删什么' },
-        apply: { type: 'boolean', description: 'delete：true=真正执行；缺省 false=预演（只列出将删项，两侧都不动）' },
+        remote: { type: 'string', description: 'init：远端 URL' },
         url: { type: 'string', description: 'clone：远端 URL' },
         dir: { type: 'string', description: 'clone：本地目标目录（须不存在或为空）' },
         name: { type: 'string', description: 'init/clone：同时注册为命名 bundle（各形态共享注册表）' },
         use: { type: 'boolean', description: 'init/clone：注册后设为全局默认分支' },
-        branch: { type: 'string', description: 'init（git）：初始分支名（缺省 main）' },
+        branch: { type: 'string', description: 'init：初始分支名（缺省 main）' },
       },
       required: ['action'],
     },
@@ -596,79 +553,20 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
         if (action === 'clone') {
           if (!args.url || !args.dir) return { text: 'clone 需要 url 与 dir 参数。' }
           const r = await core.gitClone(String(args.url), String(args.dir), { name: args.name, use: args.use === true })
-          if (r.ok) { invalidateCaches(); clearOverride() }
+          if (r.ok) invalidateCaches()
           return { text: formatGitResult(action, r) }
-        }
-
-        // 飞书初始化：新建/挂载云盘文件夹（与 git init 并列的入口）
-        if (action === 'init' && (args.folder_token || args.new_folder)) {
-          const r = await core.feishuInit({ name: args.name, folderToken: args.folder_token, newFolder: args.new_folder, cacheDir: args.cache_dir, use: args.use === true }, { identity: args.identity || 'auto' })
-          invalidateCaches()
-          return { text: formatFeishuResult('init', r) }
         }
 
         const active = args.bundle
           ? await core.resolveBundleRoot(config, { name: String(args.bundle) })
           : await resolveActive()
-        const isFeishu = active.kind === 'feishu'
-        const identity = args.identity || 'auto'
 
         if (action === 'status') {
-          return { text: isFeishu ? formatFeishuResult('status', await core.feishuStatus(active, { identity })) : formatGitResult('status', await core.gitStatus(active.path)) }
+          return { text: formatGitResult('status', await core.gitStatus(active.path)) }
         }
-        if (isFeishu) {
-          if (action === 'delete') {
-            const r = await core.feishuDelete(active, { paths: args.paths, apply: args.apply === true, identity })
-            invalidateCaches()
-            const lines = []
-            if (r.dryRun) {
-              lines.push(`预演：将删除 ${r.willDelete.length} 个文件（未删任何东西）`)
-              for (const p of r.willDelete) lines.push(`- ${p}`)
-              if (r.missing && r.missing.length) lines.push(`已经不存在的：${r.missing.join('、')}`)
-              lines.push(`- 下一步：${r.next}`)
-            } else if (r.ok) {
-              lines.push(`已删除 ${r.deleted.length} 个文件（本地 + 飞书 + 账本）：`)
-              for (const p of r.deleted) lines.push(`- ${p}`)
-              if (r.missing && r.missing.length) lines.push(`本来就不存在（跳过）：${r.missing.join('、')}`)
-            } else {
-              lines.push(`删除失败（${r.step || 'unknown'}）：${r.error || '未知错误'}`)
-              for (const b of r.blocked || []) lines.push(`- 拒删 ${b.rel}：${b.reason}`)
-              for (const f of r.failed || []) lines.push(`- 失败 ${f.rel}（${f.step}）：${f.error}`)
-              if (r.deleted && r.deleted.length) lines.push(`- 已删（不可逆）：${r.deleted.join('、')}`)
-              if (r.next) lines.push(`- 下一步：${r.next}`)
-            }
-            return { text: lines.join('\n') }
-          }
-          if (action === 'pull') {
-            const before = await core.feishuStatus(active, { identity })
-            if (!before.ok) return { text: formatFeishuResult('pull', before) }
-            const r = await core.feishuPull(active, { paths: before.pull.map((x) => x.rel), identity })
-            invalidateCaches()
-            return { text: formatFeishuResult('pull', { ...r, bundle: active, files: before.pull.length }) }
-          }
-          if (action === 'push') {
-            const before = await core.feishuStatus(active, { identity })
-            if (!before.ok) return { text: formatFeishuResult('push', before) }
-            if (before.conflict.length) {
-              return { text: formatFeishuResult('push', { ok: false, step: 'conflict', conflicts: before.conflict.map((x) => x.rel), error: `${before.conflict.length} 个文件两侧都改过`, next: '请先人工处理冲突（飞书或本地任选一侧）再重跑。' }) }
-            }
-            const r = await core.feishuPush(active, { paths: before.push.map((x) => x.rel), identity })
-            invalidateCaches()
-            return { text: formatFeishuResult('push', { ...r, bundle: active }) }
-          }
-          if (action === 'sync') {
-            const r = await core.feishuSync(active, { adopt: args.adopt, message: args.message, identity })
-            invalidateCaches()
-            if (r.ok) clearOverride()
-            return { text: formatFeishuResult('sync', { ...r, bundle: active }) }
-          }
-          return { text: `飞书后端不支持 action「${args.action}」：可用 status | sync | pull | push | init | delete。` }
-        }
-
         if (action === 'sync' || action === 'push' || action === 'pull') {
           const r = await core.gitSync(active.path, { message: args.message, push: action !== 'pull' })
           invalidateCaches()
-          if (r.ok) clearOverride()
           return { text: formatGitResult(action, { ...r, bundle: active }) }
         }
         if (action === 'init') {
@@ -687,8 +585,6 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
       resolveActive,
       globalActive,
       invalidateCaches,
-      clearOverride,
-      getOverride: () => override,
       limits,
     },
   }

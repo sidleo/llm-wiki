@@ -4,12 +4,11 @@ Codex 形态把 llm-wiki 接进 Codex 插件体系，目标是尽量对齐最完
 
 - **内置 skill**：`skills/wiki/SKILL.md` 负责“何时必须查库、怎么检索、何时主动记录”。
 - **14 个 `wiki_*` MCP 工具**：与 DSH / Pi / MCP / Skill 形态同名、同参、同输出。
-- **会话规则注入**：`UserPromptSubmit` / `SessionStart` hook 读取当前 bundle 与
-  各目录 `APPEND_SYSTEM_PROMPT.md`，规则变化后下一轮自动刷新；内容未变不重复注入。
+- **会话规则注入**：`UserPromptSubmit` / `SessionStart` hook 注入恒定引导 + 当前 bundle/目录 + 各目录 `APPEND_SYSTEM_PROMPT.md`，规则变化后下一轮自动刷新；内容未变不重复注入。
 - **项目 Wiki**：ChatGPT Work / Codex 本地项目会话使用主目录下的 `.llm-wiki/projects/<项目 ID>/`，
   查阅和主动记录提示由 hook 注入。首次写入时建库。
 - **同一份数据与注册表**：默认 `~/.agents/wiki`，多目录走
-  `~/.agents/wiki-registry.json`；写入门控、trust、Git/飞书同步仍然只由 `packages/core` 实现。
+  `~/.agents/wiki-registry.json`；写入门控、trust、Git 同步仍然只由 `packages/core` 实现。
 - **自包含**：插件内嵌 `vendor-core` 与 MCP 工具层，自带轻量 stdio transport。
 
 ## 与 DSH 版的能力对照
@@ -17,12 +16,11 @@ Codex 形态把 llm-wiki 接进 Codex 插件体系，目标是尽量对齐最完
 | | DSH 插件 | Codex 插件 |
 |---|---|---|
 | 14 个 `wiki_*` 工具 | ✅ | ✅ 同名同参同输出 |
-| 恒定工具引导 | system-prompt section | MCP `instructions` + skill |
+| 恒定工具引导 | system-prompt section | hook 注入（恒定引导 + 会话上下文）+ skill |
 | 当前 bundle / 目录 / APPEND 规则 | runtime context，每轮现读 | hook 注入；内容变化才刷新，compact 后重建 |
 | 规则改动即时生效 | 下一轮 | 下一轮 |
-| `wiki_use` 切换粒度 | 会话级 | 一个 MCP 进程级；Codex 会话通常各自启动进程 |
+| `wiki_use` | 写注册表 `active`，切换全局默认 | 同左侧 |
 | 图形化设置卡片 | ✅ | ❌ Codex 插件无对应设置页；用注册表 / 工具管理 |
-| 定时自动同步 | DSH 进程内定时器 | ❌ 保持手动 `wiki_sync` |
 
 ## 安装（本地 marketplace）
 

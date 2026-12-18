@@ -32,7 +32,7 @@ const HELP = `wiki-mcp ${MCP_VERSION} —— llm-wiki 知识库 MCP 服务端（
   --check                     打印生效目录 / instructions / 工具清单后退出（安装自检）
   --version, --help
 
-环境变量：WIKI_DATA_DIR / WIKI_BUNDLES / WIKI_REGISTRY_FILE / WIKI_LARK_BIN
+环境变量：WIKI_DATA_DIR / WIKI_BUNDLES / WIKI_REGISTRY_FILE
 数据目录默认：${DEFAULTS.dataDir}
 `
 

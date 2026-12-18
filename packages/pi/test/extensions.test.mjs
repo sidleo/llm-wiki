@@ -61,21 +61,24 @@ describe("pi-wiki extension", () => {
   });
 
   const tool = (name) => registered.get(name);
-  const run = async (name, params) => {
+  const run = async (name, params, ctx = {}) => {
     const t = tool(name);
     assert.ok(t, `工具 ${name} 已注册`);
-    return t.execute("id", params || {}, undefined, undefined, {});
+    return t.execute("id", params || {}, undefined, undefined, ctx);
   };
 
-  test("注册 14 个 wiki_* 工具", () => {
+  test("注册 14 个 wiki_* 工具 + wiki_local", () => {
     const expected = ["wiki_list", "wiki_search", "wiki_get", "wiki_create", "wiki_update", "wiki_validate", "wiki_lint", "wiki_ingest", "wiki_deprecate", "wiki_rules", "wiki_help", "wiki_dirs", "wiki_use", "wiki_sync"];
     for (const n of expected) assert.ok(registered.has(n), `缺少 ${n}`);
-    assert.equal(registered.size, 14);
+    assert.ok(registered.has("wiki_local"), "缺少 wiki_local");
+    assert.equal(registered.size, 15);
   });
 
   test("wiki_validate 合规", async () => {
     const r = await run("wiki_validate");
     assert.match(r.text, /OKF v0\.2 合规/);
+    assert.deepEqual(r.content, [{ type: "text", text: r.text }]);
+    assert.ok(r.details && typeof r.details === "object");
   });
 
   test("wiki_list 给全量清单（标题 + type，不含绝对路径）", async () => {
@@ -118,20 +121,48 @@ describe("pi-wiki extension", () => {
     assert.match(r.text, /本 bundle 全部规则|AGENTS\.md/);
   });
 
-  test("before_agent_start 每回合现读 APPEND 并追加进 systemPrompt", async () => {
+  test("before_agent_start 每回合注入恒定引导 + 当前库/目录/APPEND", async () => {
     const list = handlers.get("before_agent_start");
     assert.ok(list && list.length, "已注册 before_agent_start 钩子");
-    const fire = () => list[0]({ type: "before_agent_start", prompt: "x", systemPrompt: "BASE" }, {});
-    // demo bundle 本来没有 APPEND → 不注入（不改 systemPrompt）
-    assert.equal(await fire(), undefined, "无规则时不应改动 systemPrompt");
+    const fire = (ctx = {}) => list[0]({ type: "before_agent_start", prompt: "x", systemPrompt: "BASE" }, ctx);
+    const first = await fire();
+    assert.ok(first && typeof first.systemPrompt === "string", "恒定引导应始终注入");
+    assert.match(first.systemPrompt, /^BASE/, "保留原 system prompt");
+    assert.match(first.systemPrompt, /## 通用知识库（llm-wiki · OKF v0\.2）/, "恒定引导缺失");
+    assert.match(first.systemPrompt, new RegExp(`当前知识库：default（${tmpDir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), "当前库上下文缺失");
     // 动态新增一份分类规则 → 下一个回合就应带上（无需重启扩展，也不再是加载期快照）
     await mkdir(join(tmpDir, "metrics"), { recursive: true });
     await writeFile(join(tmpDir, "metrics", "APPEND_SYSTEM_PROMPT.md"), "# 指标规则\n\n先查 Metric 再算数。\n", "utf8");
     const r = await fire();
-    assert.ok(r && typeof r.systemPrompt === "string", "有规则时返回替换后的 systemPrompt");
-    assert.match(r.systemPrompt, /^BASE/, "保留原 system prompt");
     assert.match(r.systemPrompt, /先查 Metric 再算数/, "正文被注入");
-    assert.match(r.systemPrompt, /metrics\/APPEND_SYSTEM_PROMPT\.md/, "标明来源目录");
+    assert.match(r.systemPrompt, /### \[metrics\]/, "标明来源目录");
+  });
+
+  test("wiki_local 读写当前工作区 Wiki", async () => {
+    const ws = await mkdtemp(join(tmpdir(), "pi-wiki-local-"));
+    try {
+      const c = await run("wiki_local", { action: "create", path: "notes/probe", type: "Reference", title: "Probe", body: "局部知识" }, { cwd: ws });
+      assert.match(c.text, /已创建|created/);
+      await readFile(join(ws, ".llm-wiki", "workspace", "notes", "probe.md"), "utf8");
+      const l = await run("wiki_local", { action: "list" }, { cwd: ws });
+      assert.match(l.text, /Probe/);
+      const missing = await run("wiki_local", { action: "list" }, {});
+      assert.match(missing.text, /没有工作区|错误/);
+    } finally {
+      await rm(ws, { recursive: true, force: true });
+    }
+  });
+
+  test("before_agent_start 注入当前工作区 Wiki 提示", async () => {
+    const ws = await mkdtemp(join(tmpdir(), "pi-wiki-context-"));
+    try {
+      const list = handlers.get("before_agent_start");
+      const r = await list[0]({ type: "before_agent_start", prompt: "x", systemPrompt: "BASE" }, { cwd: ws });
+      assert.match(r.systemPrompt, new RegExp(`【当前工作区 Wiki】${ws.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+      assert.match(r.systemPrompt, /wiki_local/);
+    } finally {
+      await rm(ws, { recursive: true, force: true });
+    }
   });
 
   test("无门控声明时默认自动记录", async () => {
@@ -168,6 +199,21 @@ describe("pi-wiki extension", () => {
     assert.match(r.text, /"broken":0/);
   });
 
+  test("写入自动回报本次出链的断链；lint fix 干跑给清单", async () => {
+    const c = await run("wiki_create", {
+      path: "tables/probe-links",
+      type: "Table",
+      title: "probe links",
+      description: "d",
+      body: "[ok](orders.md)\n[bad](orderers.md)",
+    });
+    assert.match(c.text, /链接自查：1 条断链/);
+    assert.match(c.text, /tables\/orders/);
+    // fix 默认干跑：只给清单，不写文件
+    const l = await run("wiki_lint", { fix: true });
+    assert.match(l.text, /relink: /);
+  });
+
   test("wiki_help 返回机制文档", async () => {
     const r = await run("wiki_help", { topic: "append" });
     assert.match(r.text, /APPEND_SYSTEM_PROMPT/);
@@ -191,13 +237,14 @@ describe("pi-wiki extension", () => {
     }
   });
 
-  test("wiki_use global 持久化并生效", async () => {
+  test("wiki_use 写全局默认并生效", async () => {
     const regFile = join(tmpDir, "reg2.json");
     const prev = process.env.WIKI_REGISTRY_FILE;
     process.env.WIKI_REGISTRY_FILE = regFile;
     try {
-      const w = await run("wiki_use", { name: "default", global: true });
+      const w = await run("wiki_use", { name: "default" });
       assert.match(w.text, /default/);
+      assert.match(w.text, /全局默认/);
       const l = await run("wiki_list", {});
       assert.match(l.text, /知识库清单/, "切换后仍能读 bundle");
     } finally {

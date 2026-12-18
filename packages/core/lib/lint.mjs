@@ -6,7 +6,7 @@
  * 「矛盾检测」为 LLM 辅助（消费方外部做），本模块输出结构事实。
  */
 
-import { buildGraph, scanConceptPaths, readConcept } from './bundle.mjs'
+import { buildGraph, suggestTargets } from './bundle.mjs'
 import { readdir } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 
@@ -16,15 +16,36 @@ import { join, dirname } from 'node:path'
  */
 export async function lintBundle(root, opts = {}) {
   const now = opts.now ? new Date(opts.now) : new Date()
-  const { nodes, forward, back } = await buildGraph(root)
+  const { nodes, forward, back, unresolved, via, resolver } = await buildGraph(root)
   const issues = []
 
-  const seenIds = new Set(nodes.keys())
-  for (const [src, targets] of forward) {
+  for (const [src, targets] of unresolved) {
     for (const t of targets) {
-      if (!seenIds.has(t)) {
-        issues.push({ sev: 'warn', kind: 'broken-link', src, target: t, msg: `${src} → 指向不存在的概念 ${t}（可能是未写入的知识）` })
-      }
+      const cand = suggestTargets(resolver, t)
+      issues.push({
+        sev: 'warn',
+        kind: 'broken-link',
+        src,
+        target: t,
+        ...(cand.length ? { candidates: cand } : {}),
+        msg: `${src} → 指向不存在的概念 ${t}（可能是未写入的知识）${cand.length ? `；同名候选：${cand.join(', ')}` : ''}`,
+      })
+    }
+  }
+
+  // 模糊链接：图里通、但路径/写法已失效（靠短名或标题才解析成功）
+  // —— 移动/改名后的典型残留，Obsidian 里点开是死的
+  for (const [src, entries] of via) {
+    for (const e of entries) {
+      issues.push({
+        sev: 'info',
+        kind: 'fuzzy-link',
+        src,
+        target: e.target,
+        via: e.via,
+        raw: e.raw,
+        msg: `${src} → 链接「${e.raw || e.target}」靠${e.via === 'base' ? '短名' : '标题'}才命中 ${e.target}（路径已失效或写法不精确；wiki_lint fix 可改写）`,
+      })
     }
   }
 
@@ -91,6 +112,7 @@ export async function lintBundle(root, opts = {}) {
       broken: issues.filter((i) => i.kind === 'broken-link').length,
       stale: issues.filter((i) => i.kind === 'stale').length,
       orphans: issues.filter((i) => i.kind === 'orphan').length,
+      fuzzy: issues.filter((i) => i.kind === 'fuzzy-link').length,
     },
   }
 }

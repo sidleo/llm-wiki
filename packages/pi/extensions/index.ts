@@ -2,13 +2,11 @@
  * pi-wiki — Pi 扩展（llm-wiki 通用知识库，OKF v0.2）。
  *
  * 复用 @sidleo3/llm-wiki-core 的全部逻辑（与 DSH 插件 / skill CLI 同一实现），
- * 注册 14 个 wiki_* 工具 + prompt 引导。数据目录默认 ~/.agents/wiki，
- * 环境变量 PI_WIKI_DATA_DIR 覆盖；多目录用命名 bundle（注册表
- * ~/.agents/wiki-registry.json，env WIKI_REGISTRY_FILE 覆盖），wiki_use 切换
- * 全局默认（pi 无会话态，无 DSH 的 per-agent 会话级切换）。
- *
- * Pi 无 DSH 的 system-prompt section 瀑布：用每个工具的 promptSnippet +
- * promptGuidelines 注入静态引导（「第一步先 wiki_list」等硬要求）。
+ * 注册 14 个 wiki_* 工具 + wiki_local（当前工作区 Wiki），并在 before_agent_start
+ * 每回合刷新：恒定引导 + 当前 bundle/目录/APPEND 规则 + 当前工作区 Wiki 上下文。
+ * 数据目录默认 ~/.agents/wiki，环境变量 PI_WIKI_DATA_DIR 覆盖；多目录用命名 bundle
+ * （注册表 ~/.agents/wiki-registry.json，env WIKI_REGISTRY_FILE 覆盖），wiki_use
+ * 总是写全局默认（没有临时切换）。
  */
 
 import * as path from "node:path";
@@ -39,13 +37,60 @@ const WIKI_GUIDELINES = [
   "做知识相关工作第一步先 wiki_list 看全貌（渐进披露），再 wiki_search / wiki_get 按需取明细。",
   "wiki_get 自动附 backlinks（引用它的概念/坑点）。写入前先 wiki_rules <目录> 看 AGENTS.md 门控。",
   "各分类目录 APPEND_SYSTEM_PROMPT.md 的正文每回合已注入 system prompt（【知识库自定义规则】段），照做；要复查或看某目录单独规则用 wiki_rules。",
-  "frontmatter 只用 OKF 字段，不引入自定义字段；断链 = 未写入知识，lint 归集，不必修。",
+  "frontmatter 只用 OKF 字段，不引入自定义字段；断链 = 未写入知识由 lint 归集（wiki_create/update 会自动回报本次写入的断链；移动后路径失效的模糊链接用 wiki_lint fix 改写）。",
   "在线知识库用 wiki_sync：status 看远端/领先落后/冲突，sync 提交+拉取合并+推送（概念冲突会停止并报清单，index.md 自动重生成、log.md 取并集）；绝不 force push。",
-].join("\n");
+].join("\n")
+
+/** 恒定引导（与 DSH / MCP 的 SECTION_TEXT 同源，按 pi 形态改写配置行）。 */
+const SECTION_TEXT = [
+  "## 通用知识库（llm-wiki · OKF v0.2）",
+  "> 收录反复要用到的知识：事实与结构、约定与口径、流程与规范、经验与坑点；目录自由分层（type 由各库自定），概念间用真实链接交叉引用。",
+  "> 【硬要求】涉及知识检索/写入的第一步：先 `wiki_list` 看全貌（渐进披露），再决定下一步——不要凭印象直接搜或写。",
+  "> 【何时必须查库】要引用既有事实或结构（字段/接口/清单/术语表）、要遵守既有约定或口径（算法/命名/流程/权限）、动手前有既有做法与红线、出现对不上或不一致要排查、或用户说「按我们的规定」「上次那个坑」时——先查库再回答。",
+  "- 步骤1 wiki_list — 目录树 + 概念清单（type/title/id）",
+  "- 步骤2 wiki_search — 关键词检索（匹配 frontmatter + 正文）",
+  "- 步骤3 wiki_get — 读取单个概念完整正文（自动附 backlinks：引用它的坑点/概念）",
+  "- wiki_create / wiki_update — 写入（门控读目录 AGENTS.md 规则，确认后带 human verified）",
+  "- wiki_validate — OKF v0.2 合规校验；wiki_lint — 体检（断链/孤儿/过期/缺 index）",
+  "- wiki_ingest — 登记外部源文件进 bundle；wiki_deprecate — 目录级批量停用（status: deprecated）",
+  "- wiki_dirs — 查看已配置的目录分支；wiki_use <name> — 切换全局默认分支（写注册表 active，影响所有形态与新会话）",
+  "- wiki_sync — 在线知识库同步（Git 远端，status/sync/pull/push/init/clone）：提交+拉取合并+推送；冲突停下来报清单，绝不 force/覆盖。见 wiki_help sync。",
+  "- wiki_local — 当前工作区/项目 Wiki（list/search/get/rules/create/update/validate）；有工作区时自动可用。",
+  "- 命名目录：wiki_dirs 查看、wiki_use 切换；注册新目录编辑 `~/.agents/wiki-registry.json`，或在插件配置 dataDirs 声明（本形态无图形化配置）。",
+  "- wiki_help — 查机制文档（保留文件/怎么写 AGENTS.md/怎么写 APPEND_SYSTEM_PROMPT.md/frontmatter/门控/多目录）。想给某分类加行为规则 → 在该目录建 APPEND_SYSTEM_PROMPT.md（正文即追加的 system prompt）；想定写门控 → 在该目录 AGENTS.md 写「## 门控」节。详情 wiki help。",
+].join("\n")
+
+const MAX_CONTEXT_CHARS = 12000
+
+/** 当前 bundle 名 + 路径 + 可用目录 + 各目录 APPEND 规则（与 DSH 的会话层同结构）。 */
+async function buildContextText(core: any, active: any, maxChars = MAX_CONTEXT_CHARS): Promise<string> {
+  const lines = [`当前知识库：${active.name || "default"}（${active.path}）`];
+  try {
+    const tree = await core.listBundle(active.path);
+    if (tree.length) lines.push(`可用目录：${tree.map((t: any) => t.dir || "(root)").join("、")}`);
+  } catch {
+    // 读盘失败不影响规则注入
+  }
+  try {
+    const prompts = await core.collectInjectPrompts(active.path);
+    if (prompts.length) {
+      lines.push("", "【知识库自定义规则】以下内容来自各目录 APPEND_SYSTEM_PROMPT.md（用户为该分类定义的 system prompt 追加）：", "");
+      for (const p of prompts) {
+        lines.push(p.dir ? `### [${p.dir}]` : "### (bundle 根规则)", "", p.content, "");
+      }
+    }
+  } catch {
+    // 注入失败不影响描述层（静默降级）
+  }
+  let text = lines.join("\n");
+  if (text.length > maxChars) text = text.slice(0, maxChars) + "\n…（上下文超限截断）";
+  return text;
+}
+;
 
 const textOut = { text: Type.String() };
-const ok = (text: string) => ({ text });
-const err = (e: unknown) => ({ text: `错误：${e instanceof Error ? e.message : String(e)}` });
+const ok = (text: string) => ({ content: [{ type: "text", text }], details: {}, text });
+const err = (e: unknown) => ({ content: [{ type: "text", text: `错误：${e instanceof Error ? e.message : String(e)}` }], details: {}, text: `错误：${e instanceof Error ? e.message : String(e)}` });
 const listVal = (v: unknown): string[] =>
   v === undefined || v === null || v === ""
     ? []
@@ -278,7 +323,7 @@ function registerTools(pi: ExtensionAPI, config: Record<string, unknown>): void 
           status: params.status,
           opts: { confirmed: params.confirmed === true, user: params.user || "human:unknown", producer: "@sidleo3/pi-wiki", version: PI_VERSION },
         });
-        return ok(`已创建 ${created.id}${absSuffix(core, dataDir, created.id)}${await onlineFlush(core, dataDir, config)}`);
+        return ok(`已创建 ${created.id}${absSuffix(core, dataDir, created.id)}${core.formatLinkReport(created.linkReport)}`);
       } catch (e) {
         return err(e);
       }
@@ -307,7 +352,7 @@ function registerTools(pi: ExtensionAPI, config: Record<string, unknown>): void 
       try {
         const core = await loadCore();
         const dataDir = await resolveDir();
-        await core.updateConcept(dataDir, params.id, {
+        const updated = await core.updateConcept(dataDir, params.id, {
           title: params.title,
           description: params.description,
           body: params.body,
@@ -316,7 +361,7 @@ function registerTools(pi: ExtensionAPI, config: Record<string, unknown>): void 
           tags: params.tags !== undefined ? listVal(params.tags) : undefined,
           opts: { confirmed: params.confirmed === true, user: params.user || "human:unknown", producer: "@sidleo3/pi-wiki", version: PI_VERSION },
         });
-        return ok(`已更新 ${params.id}${absSuffix(core, dataDir, params.id)}${await onlineFlush(core, dataDir, config)}`);
+        return ok(`已更新 ${params.id}${absSuffix(core, dataDir, params.id)}${core.formatLinkReport(updated.linkReport)}`);
       } catch (e) {
         return err(e);
       }
@@ -350,16 +395,23 @@ function registerTools(pi: ExtensionAPI, config: Record<string, unknown>): void 
   pi.registerTool({
     name: "wiki_lint",
     label: "Wiki Lint",
-    description: "知识库体检：断链（提及但无目标=未写入知识）、孤儿页、过期（stale_after）、缺 index、缺 description、重复标题。",
-    promptSnippet: "知识库体检：断链/孤儿/过期/缺 index",
+    description:
+      "知识库体检：断链（提及但无目标=未写入知识）、模糊链接（路径已失效/靠短名命中，fix 可改写）、孤儿页、过期（stale_after）、缺 index、缺 description、重复标题。",
+    promptSnippet: "知识库体检：断链/模糊链接/孤儿/过期/缺 index",
     promptGuidelines: guidelines(),
-    parameters: Type.Object({}),
-    async execute() {
+    parameters: Type.Object({
+      fix: Type.Optional(Type.Boolean({ description: "true=顺带改写模糊链接（默认只返回将改写的清单）" })),
+      apply: Type.Optional(Type.Boolean({ description: "配合 fix：true 才真正落盘，缺省干跑" })),
+    }),
+    async execute(_id, params) {
       try {
         const core = await loadCore();
         const dataDir = await resolveDir();
+        // fix 先跑，再体检——摘要与清单反映的是改后状态
+        const fixed = params.fix ? await core.relinkBundle(dataDir, { apply: params.apply === true }) : null;
         const l = await core.lintBundle(dataDir);
         const lines = l.issues.length ? l.issues.map((i: any) => `${i.sev === "warn" ? "WARN" : "info"} [${i.kind}] ${i.msg}`) : ["lint clean ✓"];
+        if (fixed) lines.push(core.formatRelinkReport(fixed));
         lines.push(`\nsummary: ${JSON.stringify(l.summary)}`);
         return ok(lines.join("\n"));
       } catch (e) {
@@ -384,7 +436,7 @@ function registerTools(pi: ExtensionAPI, config: Record<string, unknown>): void 
         const core = await loadCore();
         const dataDir = await resolveDir();
         const r = await core.ingestSource(dataDir, { source: params.source, refDir: params.ref_dir }, { producer: "@sidleo3/pi-wiki", version: PI_VERSION });
-        return ok(`ingested → ${r.refPath}${r.existed ? " (existed)" : ""}; 来源概念 ${r.sourceConceptId}${await onlineFlush(core, dataDir, config)}`);
+        return ok(`ingested → ${r.refPath}${r.existed ? " (existed)" : ""}; 来源概念 ${r.sourceConceptId}`);
       } catch (e) {
         return err(e);
       }
@@ -404,7 +456,7 @@ function registerTools(pi: ExtensionAPI, config: Record<string, unknown>): void 
         const core = await loadCore();
         const dataDir = await resolveDir();
         const r = await core.deprecateDir(dataDir, String(params.path || ""));
-        return ok(`已停用 ${r.deprecated}/${r.total} 个概念${await onlineFlush(core, dataDir, config)}`);
+        return ok(`已停用 ${r.deprecated}/${r.total} 个概念`);
       } catch (e) {
         return err(e);
       }
@@ -455,7 +507,7 @@ function registerTools(pi: ExtensionAPI, config: Record<string, unknown>): void 
         const active = await resolveDir();
         const lines = rows.map((r: any) => `${r.active ? "*" : " "} [${r.name}] ${r.path}${r.active ? "  ← 全局默认" : ""}`);
         lines.push(`\n当前生效目录：${active}`);
-        lines.push("\n切换：wiki_use <name> [global:true]；注册新目录：~/.agents/wiki-registry.json（详见 wiki_help bundle）。");
+        lines.push("\n切换：wiki_use <name>（全局默认）；注册新目录：~/.agents/wiki-registry.json（详见 wiki_help bundle）。");
         return ok(lines.join("\n"));
       } catch (e) {
         return err(e);
@@ -468,20 +520,18 @@ function registerTools(pi: ExtensionAPI, config: Record<string, unknown>): void 
     name: "wiki_use",
     label: "Wiki Use",
     description:
-      "切换当前 wiki 目录分支（全局默认，写注册表 ~/.agents/wiki-registry.json 的 active，影响后续所有工具调用与新会话）。pi 无会话态：不支持 DSH 的会话级切换；不带 global:true 时仅校验 name 并展示目标。",
+      "切换当前 wiki 目录分支（全局默认，写注册表 ~/.agents/wiki-registry.json 的 active，影响所有形态与新会话）。name = bundle 名（wiki_dirs 查看）或 default。",
     promptSnippet: "知识库切换：改全局默认目录分支（写注册表 active）",
     promptGuidelines: guidelines(),
     parameters: Type.Object({
       name: Type.String({ description: "bundle 名（wiki_dirs 查看）或 default" }),
-      global: Type.Optional(Type.Boolean({ description: "true=持久化为全局默认（写注册表 active）；缺省仅校验展示" })),
     }),
     async execute(_id, params) {
       try {
         const core = await loadCore();
         const resolved = await core.resolveBundleRoot(config, { name: params.name });
-        if (params.global === true) await core.writeRegistryActive(resolved.name);
-        const scope = params.global === true ? "全局默认，后续工具调用与新会话生效" : "校验通过（pi 无会话态；需 global:true 才持久化）";
-        return ok(`[${resolved.name}] ${resolved.path}（${scope}）`);
+        await core.writeRegistryActive(resolved.name);
+        return ok(`[${resolved.name}] ${resolved.path}（已设为全局默认，所有形态与新会话生效）`);
       } catch (e) {
         return err(e);
       }
@@ -506,30 +556,23 @@ function registerTools(pi: ExtensionAPI, config: Record<string, unknown>): void 
     },
   });
 
-  // wiki_sync —— 在线知识库同步（本地目录→Git；飞书云盘库→lark-cli），与 DSH 形态同一 core 实现
+  // wiki_sync —— 在线知识库同步（本地目录→Git 远端），与 DSH 形态同一 core 实现
   pi.registerTool({
     name: "wiki_sync",
     label: "Wiki Sync",
-    description: "在线知识库同步，按 bundle 后端自动分派：本地目录走 Git 远端（status/sync/init/clone），飞书云盘库走 lark-cli（status/sync/pull/push/init；文件级增量、永不删两端）。index.md 重生成、log.md 取并集；概念冲突停下来报清单，绝不 force/覆盖。",
-    promptSnippet: "在线知识库同步：Git 远端 / 飞书云盘库（status/sync/pull/push/init/clone）",
+    description: "在线知识库同步：本地目录走 Git 远端（status/sync/pull/push/init/clone）。index.md 重生成、log.md 取并集；概念冲突停下来报清单，绝不 force/覆盖。",
+    promptSnippet: "在线知识库同步：Git 远端（status/sync/pull/push/init/clone）",
     promptGuidelines: guidelines(),
     parameters: Type.Object({
       action: Type.String({ description: "status | sync | pull | push | init | clone", enum: ["status", "sync", "pull", "push", "init", "clone"] }),
       message: Type.Optional(Type.String({ description: "git sync 的提交信息" })),
       bundle: Type.Optional(Type.String({ description: "目标命名 bundle（缺省=当前生效）" })),
-      remote: Type.Optional(Type.String({ description: "init（git）：远端 URL" })),
-      folder_token: Type.Optional(Type.String({ description: "init（飞书）：文件夹 URL 或 token" })),
-      new_folder: Type.Optional(Type.String({ description: "init（飞书）：在我的空间新建同名文件夹" })),
-      cache_dir: Type.Optional(Type.String({ description: "init（飞书）：本地缓存目录" })),
-      adopt: Type.Optional(Type.String({ description: "飞书首次同步裁决：local | remote", enum: ["local", "remote"] })),
-      identity: Type.Optional(Type.String({ description: "飞书 lark-cli 身份：auto=谁可用用谁（缺省，user 优先）；user/bot=锁定该身份（不可用即报错，不回退）", enum: ["auto", "user", "bot"] })),
-      paths: Type.Optional(Type.Array(Type.String(), { description: "delete：要删除的 bundle 相对路径。必须显式点名——本工具绝不按差异推断该删什么" })),
-      apply: Type.Optional(Type.Boolean({ description: "delete：true=真正执行；缺省 false=预演（只列出将删项，两侧都不动）" })),
+      remote: Type.Optional(Type.String({ description: "init：远端 URL" })),
       url: Type.Optional(Type.String({ description: "clone：远端 URL" })),
       dir: Type.Optional(Type.String({ description: "clone：本地目标目录" })),
       name: Type.Optional(Type.String({ description: "init/clone：注册为命名 bundle" })),
       use: Type.Optional(Type.Boolean({ description: "init/clone：注册后设为全局默认" })),
-      branch: Type.Optional(Type.String({ description: "init（git）：初始分支名" })),
+      branch: Type.Optional(Type.String({ description: "init：初始分支名" })),
     }),
     async execute(_id, params) {
       try {
@@ -537,61 +580,19 @@ function registerTools(pi: ExtensionAPI, config: Record<string, unknown>): void 
         const action = String(params.action || "");
         if (action === "clone") {
           if (!params.url || !params.dir) return ok("clone 需要 url 与 dir 参数。");
-          return ok(formatSync("git", action, await core.gitClone(params.url, params.dir, { name: params.name, use: params.use === true })));
-        }
-        if (action === "init" && (params.folder_token || params.new_folder)) {
-          return ok(formatSync("feishu", "init", await core.feishuInit({ name: params.name, folderToken: params.folder_token, newFolder: params.new_folder, cacheDir: params.cache_dir, use: params.use === true }, { identity: params.identity || "auto" })));
+          return ok(formatGit(action, await core.gitClone(params.url, params.dir, { name: params.name, use: params.use === true })));
         }
         const resolved = params.bundle
           ? await core.resolveBundleRoot(config, { name: params.bundle })
           : await core.resolveBundleRoot(config, {});
-        const feishu = resolved.kind === "feishu";
-        const identity = params.identity || "auto";
-
         if (action === "status") {
-          return ok(feishu ? formatSync("feishu", action, await core.feishuStatus(resolved, { identity })) : formatSync("git", action, await core.gitStatus(resolved.path)));
-        }
-        if (feishu) {
-          if (action === "delete") {
-            const r: any = await core.feishuDelete(resolved, { paths: params.paths, apply: params.apply === true, identity });
-            const lines: string[] = [];
-            if (r.dryRun) {
-              lines.push(`预演：将删除 ${r.willDelete.length} 个文件（未删任何东西）`);
-              for (const p of r.willDelete) lines.push(`- ${p}`);
-              if (r.missing?.length) lines.push(`已经不存在的：${r.missing.join("、")}`);
-              lines.push(`- 下一步：${r.next}`);
-            } else if (r.ok) {
-              lines.push(`已删除 ${r.deleted.length} 个文件（本地 + 飞书 + 账本）：`);
-              for (const p of r.deleted) lines.push(`- ${p}`);
-              if (r.missing?.length) lines.push(`本来就不存在（跳过）：${r.missing.join("、")}`);
-            } else {
-              lines.push(`删除失败（${r.step || "unknown"}）：${r.error || "未知错误"}`);
-              for (const b of r.blocked || []) lines.push(`- 拒删 ${b.rel}：${b.reason}`);
-              for (const f of r.failed || []) lines.push(`- 失败 ${f.rel}（${f.step}）：${f.error}`);
-              if (r.deleted?.length) lines.push(`- 已删（不可逆）：${r.deleted.join("、")}`);
-              if (r.next) lines.push(`- 下一步：${r.next}`);
-            }
-            return ok(lines.join("\n"));
-          }
-          if (action === "sync") return ok(formatSync("feishu", action, { ...(await core.feishuSync(resolved, { adopt: params.adopt, message: params.message, identity })), bundle: resolved }));
-          if (action === "pull" || action === "push") {
-            const before = await core.feishuStatus(resolved, { identity });
-            if (!before.ok) return ok(formatSync("feishu", action, before));
-            if (action === "push" && before.conflict.length) {
-              return ok(formatSync("feishu", action, { ok: false, step: "conflict", conflicts: before.conflict.map((x: any) => x.rel), error: `${before.conflict.length} 个文件两侧都改过`, next: "请先人工处理冲突（飞书或本地任选一侧）再重跑。" }));
-            }
-            const r = action === "pull"
-              ? await core.feishuPull(resolved, { paths: before.pull.map((x: any) => x.rel), identity })
-              : await core.feishuPush(resolved, { paths: before.push.map((x: any) => x.rel), identity });
-            return ok(formatSync("feishu", action, { ...r, bundle: resolved }));
-          }
-          return ok(`飞书后端不支持 action「${params.action}」：可用 status | sync | pull | push | init。`);
+          return ok(formatGit(action, await core.gitStatus(resolved.path)));
         }
         if (action === "sync" || action === "push" || action === "pull") {
-          return ok(formatSync("git", action, { ...(await core.gitSync(resolved.path, { message: params.message, push: action !== "pull" })), bundle: resolved }));
+          return ok(formatGit(action, { ...(await core.gitSync(resolved.path, { message: params.message, push: action !== "pull" })), bundle: resolved }));
         }
         if (action === "init") {
-          return ok(formatSync("git", "init", { ...(await core.gitInit(resolved.path, { remote: params.remote, branch: params.branch, name: params.name, use: params.use === true })), bundle: resolved }));
+          return ok(formatGit("init", { ...(await core.gitInit(resolved.path, { remote: params.remote, branch: params.branch, name: params.name, use: params.use === true })), bundle: resolved }));
         }
         return ok(`未知 action「${params.action}」：可用 status | sync | pull | push | init | clone。`);
       } catch (e) {
@@ -599,54 +600,35 @@ function registerTools(pi: ExtensionAPI, config: Record<string, unknown>): void 
       }
     },
   });
-}
 
-/** 飞书在线库：写前闸门（命中冲突则返回引导文本）+ 写后上线（返回要追加的说明）。 */
-async function onlineGuard(core: any, dir: string, paths: string[], config: Record<string, unknown>): Promise<string | null> {
-  try {
-    const g = await core.feishuWriteGuard(dir, { paths }, config);
-    return g && g.blocked ? g.text : null;
-  } catch {
-    return null;
-  }
-}
-async function onlineFlush(core: any, dir: string, config: Record<string, unknown>): Promise<string> {
-  try {
-    const r = await core.feishuFlush(dir, config);
-    if (!r || (r.ok && r.nothingToPush)) return "";
-    return r.ok ? `\n[在线库] 已同步上线：推送 ${(r.pushed || []).length} 个文件` : `\n[在线库] 尚未上线：${r.error}`;
-  } catch (e) {
-    return `\n[在线库] 尚未上线：${e instanceof Error ? e.message : String(e)}`;
-  }
-}
-
-/** 在线同步结果文本化（git / 飞书两种后端）。 */
-function formatSync(kind: string, action: string, r: any): string {
-  if (kind === "feishu") {
-    if (action === "status") {
-      if (!r.ok) return `在线库状态：不可用\n- ${r.error}${r.next ? `\n- 下一步：${r.next}` : ""}`;
-      const c = r.counts || {};
-      const lines = [`在线库状态：待推送 ${c.push} / 待拉取 ${c.pull} / 冲突 ${c.conflict}｜本地 ${c.local} 个 .md，远端 ${c.remote} 个 .md`];
-      if (r.conflict.length) lines.push(`- 冲突（两侧都改）：${r.conflict.map((x: any) => x.rel).join("、")}`);
-      if (r.remoteDeleted.length) lines.push(`- 远端已删（本地保留）：${r.remoteDeleted.join("、")}`);
-      if (r.duplicates && r.duplicates.length) lines.push(`- ⚠ 远端同名重复（飞书允许重名，工具不替你挑）：${r.duplicates.map((d: any) => d.rel).join("、")}——建议在飞书里删掉多余的那个，否则涉及该目录的推送会停下报错。`);
-      return lines.join("\n");
-    }
-    if (r.ok) {
-      if (action === "init") return `飞书在线库初始化完成：${r.name}\n- 文件夹：${r.url}\n- 本地缓存：${r.cacheDir}\n（首次 wiki_sync sync 会把本地内容推上去）`;
-      const lines = [`${action === "pull" ? "拉取完成" : action === "push" ? "推送完成" : "同步完成"}${r.bundle ? `：${r.bundle.name}` : ""}`];
-      if (r.pushed && r.pushed.length) lines.push(`- 推送 ${r.pushed.length} 个文件（新增 ${(r.created || []).length}）`);
-      if (r.pulled && r.pulled.length) lines.push(`- 拉取 ${r.pulled.length} 个文件`);
-      if (r.after) lines.push(`- 现在：待推送 ${r.after.push} / 待拉取 ${r.after.pull} / 冲突 ${r.after.conflict}`);
-      for (const s of r.steps || []) lines.push(`  · ${s}`);
-      return lines.join("\n");
-    }
-    const lines = [`${action}失败（${r.step || "unknown"}）：${r.error || "未知错误"}`];
-    if (r.conflicts && r.conflicts.length) lines.push(`- 冲突文件：${r.conflicts.join("、")}`);
-    if (r.next) lines.push(`- 下一步：${r.next}`);
-    return lines.join("\n");
-  }
-  return formatGit(action, r);
+  // wiki_local —— 当前工作区/项目 Wiki（与 DSH 的 wiki_local 同一 core 实现）
+  pi.registerTool({
+    name: "wiki_local",
+    label: "Wiki Local",
+    description: "读写当前工作区或项目的 Wiki（<工作区>/.llm-wiki/workspace/）。先 list 或 search，再用 get 读全文。写入前用 rules 读取目标目录的 AGENTS.md，随后直接 create 或 update。",
+    promptSnippet: "知识库工作区：读写当前项目 .llm-wiki/workspace 的 Wiki",
+    promptGuidelines: guidelines(),
+    parameters: Type.Object({
+      action: Type.String({ description: "list | search | get | rules | create | update | validate", enum: ["list", "search", "get", "rules", "create", "update", "validate"] }),
+      path: Type.Optional(Type.String({ description: "get/create/update 用概念 ID；rules 用概念所在的相对目录" })),
+      query: Type.Optional(Type.String({ description: "search 的关键词" })),
+      type: Type.Optional(Type.String({ description: "OKF type，create 时必填" })),
+      title: Type.Optional(Type.String()),
+      description: Type.Optional(Type.String()),
+      body: Type.Optional(Type.String({ description: "Markdown 正文，create 时必填" })),
+    }),
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      try {
+        const cwd = ctx && typeof (ctx as any).cwd === "string" ? (ctx as any).cwd : "";
+        if (!cwd) return err(new Error("当前会话没有工作区目录"));
+        const core = await loadCore();
+        const r = await core.runLocalWiki(cwd, params || {}, { producer: "@sidleo3/pi-wiki", version: PI_VERSION });
+        return ok(core.truncateByLine(r, MAX_GET_CHARS));
+      } catch (e) {
+        return err(e);
+      }
+    },
+  });
 }
 
 /** wiki_sync 结果文本化（与 DSH 形态语义一致）。 */
@@ -678,7 +660,8 @@ function formatGit(action: string, r: any): string {
 }
 
 /**
- * Pi 扩展默认导出：注册 14 个 wiki_* 工具 + 每回合注入分类行为规则。
+ * Pi 扩展默认导出：注册 14 个 wiki_* 工具 + wiki_local；每回合注入恒定引导、
+ * 当前 bundle/目录/APPEND 规则与当前工作区 Wiki 上下文。
  * 数据目录默认 ~/.agents/wiki，环境变量 PI_WIKI_DATA_DIR 覆盖；多目录用命名
  * bundle（注册表 ~/.agents/wiki-registry.json），wiki_use 切换全局默认。
  *
@@ -690,23 +673,29 @@ function formatGit(action: string, r: any): string {
 export default async function (pi: ExtensionAPI, _ctx?: ExtensionContext): Promise<void> {
   const config: Record<string, unknown> = { dataDir: process.env.PI_WIKI_DATA_DIR || undefined };
 
-  pi.on("before_agent_start", async (event) => {
+  pi.on("before_agent_start", async (event, ctx) => {
+    const base = typeof event?.systemPrompt === "string" ? event.systemPrompt : "";
+    const parts = [SECTION_TEXT];
     try {
       const core = await loadCore();
-      const { path: dataDir } = await core.resolveBundleRoot(config, {});
-      const appends = await core.collectInjectPrompts(dataDir);
-      if (!appends.length) return;
-      const text = core.formatRuleContext(
-        { dir: "", appends, rules: [] },
-        { title: "【知识库自定义规则】各目录 APPEND_SYSTEM_PROMPT.md 正文（每回合现读，改了这个回合就生效）" },
-      );
-      if (!text) return;
-      const base = typeof event.systemPrompt === "string" ? event.systemPrompt : "";
-      return { systemPrompt: `${base}\n\n${text}` };
+      try {
+        const active = await core.resolveBundleRoot(config, {});
+        parts.push(await buildContextText(core, active, MAX_CONTEXT_CHARS));
+      } catch {
+        // 全局 bundle 不可用时仍保留恒定引导与工作区 Wiki 上下文
+      }
+      const cwd = ctx && typeof ctx.cwd === "string" ? ctx.cwd : "";
+      if (cwd) {
+        try {
+          parts.push(await core.buildLocalWikiContext(cwd, { label: "当前工作区", commands: "`wiki_local`" }));
+        } catch {
+          // 工作区上下文读取失败不影响全局规则注入
+        }
+      }
     } catch {
-      // 注入失败不影响本轮（agent 仍可用 wiki_rules 按需取规则）
-      return;
+      // 无法加载 core 时仍保留恒定引导
     }
+    return { systemPrompt: `${base}\n\n${parts.join("\n\n")}` };
   });
 
   registerTools(pi, config);

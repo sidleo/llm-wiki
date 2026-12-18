@@ -4,7 +4,7 @@
  * 锁死的是**死链根因**：wiki 工具历史上只返回 bundle 相对 id（如 `团队/sql/…`），
  * 而宿主（DSH）的系统提示词要求「引用已存在的文件时用相对 cwd 的路径或绝对路径」，
  * 模型于是把 id 原样当 cwd 相对路径贴进 Markdown —— bundle 却常挂在 cwd 之外
- * （云同步 / 飞书缓存），于是必然死链。
+ * （云同步 等），于是必然死链。
  *
  * 修法是让工具直接吐出**真实绝对路径**。本文件就用「路径存在吗、指向对吗、
  * id 有没有被污染」这三把尺子把它钉住，覆盖五个形态（core / skill CLI / dsh / mcp / pi）。
@@ -95,7 +95,7 @@ function idOf(line) {
 }
 
 describe('概念引用输出真实绝对路径（死链根因回归）', () => {
-  let spaced // cwd 之外的 bundle 根；目录名**带空格**（模拟 云同步 / 飞书缓存）
+  let spaced // cwd 之外的 bundle 根；目录名**带空格**（模拟 云同步 缓存）
   let regDir
   let prevReg
 

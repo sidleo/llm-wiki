@@ -12,21 +12,16 @@
  *   wiki lint [--dataDir DIR]
  *   wiki ingest SOURCE [--dataDir DIR] [--ref-dir DIR]
  *   wiki deprecate DIR [--dataDir DIR]
+ *   wiki status [--dataDir DIR]        # 一屏健康摘要（概念/目录、OKF、体检计数、在线同步）
  *   wiki rules [DIR] [--dataDir DIR]   # 不带 DIR = 载入全部 APPEND 规则（本应被注入的全文）
+ *   wiki local <list|search|get|rules|create|update|validate> [--root DIR] [--path P] [--query Q]
+ *   # 项目/工作区 Wiki：落点 <root>/.llm-wiki/workspace/（与 DSH 工作区同一布局，首次写入时创建）
  *   wiki prompt [--raw] [--full]      # 生成「宿主常驻要求」文本（贴进宿主的自定义指令/系统提示词）
  *   wiki dirs [--dataDir DIR]
- *   wiki use NAME [--global] [--dataDir DIR]
+ *   wiki use NAME [--local] [--dataDir DIR]   # 缺省写全局默认；--local 写当前项目指针
  *   wiki sync [status|pull|push] [--message M] [--dataDir DIR] [--wiki NAME]
  *   wiki sync init --remote URL [--branch B] [--name N] [--use]          # 本地目录 → Git 远端
- *   wiki sync init --folder-token URL|TOKEN [--name N] [--cache-dir D] [--use]   # 飞书云盘库
- *   wiki sync init --new-folder 名称 --name N [--cache-dir D] [--use]    # 飞书新建文件夹
  *   wiki sync clone URL DIR [--name N] [--use]
- *   wiki sync delete <路径...> [--apply]     # 真删除（飞书后端；默认预演）
- *
- * 飞书库的身份：--identity auto|user|bot（缺省 auto = user 优先，不可用回退 bot）
- *   wiki sync autosync [status|on|off] [--interval MIN] [--identity I] [--name N]
- *   # 定时同步的开关/间隔（每台机器一份 ~/.agents/wiki-autosync.json）；
- *   # 定时器由 DSH 插件在宿主内跑，CLI 只读写这份设置。
  *
  * 环境变量 WIKI_DATA_DIR 可覆盖默认数据目录 ~/.agents/wiki。
  * 多目录（命名 bundle）：注册表 ~/.agents/wiki-registry.json（env WIKI_REGISTRY_FILE 覆盖）；
@@ -34,8 +29,9 @@
  */
 
 import { readFileSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, dirname } from 'node:path'
+import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -95,11 +91,35 @@ function dirOfId(id) {
 
 /** 解析数据目录：--wiki NAME 指定命名 bundle；显式 --dataDir/WIKI_DATA_DIR 为路径覆盖；
  *  两者都缺省时跟随注册表 active（或 default ~/.agents/wiki）。 */
+/** 项目级默认库文件：<cwd>/.llm-wiki/bundle（一行库名）。CLI 宿主没有会话态，用项目目录当作用域。 */
+function projectBundleFile(cwd = process.cwd()) {
+  return join(cwd, '.llm-wiki', 'bundle')
+}
+
+function projectBundleName(cwd = process.cwd()) {
+  try {
+    const first = readFileSync(projectBundleFile(cwd), 'utf8').trim().split('\n')[0].trim()
+    return first || ''
+  } catch {
+    return ''
+  }
+}
+
 async function resolveDataDir(argv, core) {
   const name = arg(argv, '--wiki')
   const explicit = argv.includes('--dataDir') || !!process.env.WIKI_DATA_DIR
   if (name) return core.resolveBundleRoot({ dataDir: dataDirFromArgs(argv) }, { name })
   if (explicit) return { name: 'default', path: dataDirFromArgs(argv) }
+  // 项目级默认（豆包一个任务=一个项目文件夹）
+  const local = projectBundleName()
+  if (local) {
+    try {
+      // 注意：resolveBundleRoot 是 async，必须 await，否则 rejected promise 不会进 catch
+      return await core.resolveBundleRoot({ dataDir: dataDirFromArgs(argv) }, { name: local })
+    } catch {
+      console.error(`提示：${projectBundleFile()} 指向的库「${local}」不存在，已回退全局默认。用 wiki use <名字> --local 重新指定。`)
+    }
+  }
   return core.resolveBundleRoot({}, {})
 }
 
@@ -140,65 +160,6 @@ function bodyFrom(p) {
   return p
 }
 
-/** 飞书在线库：写后上线（返回追加说明，本地 bundle 为空串）。 */
-async function onlineFlush(core, dir) {
-  try {
-    const r = await core.feishuFlush(dir)
-    if (!r || (r.ok && r.nothingToPush)) return ''
-    return r.ok ? `\n[在线库] 已同步上线：推送 ${(r.pushed || []).length} 个文件` : `\n[在线库] 尚未上线：${r.error}`
-  } catch (e) {
-    return `\n[在线库] 尚未上线：${e && e.message ? e.message : String(e)}`
-  }
-}
-
-/** 飞书在线库：写前冲突闸门（返回引导文本或 null）。 */
-async function onlineGuard(core, dir, paths) {
-  try {
-    const g = await core.feishuWriteGuard(dir, { paths })
-    return g && g.blocked ? g.text : null
-  } catch {
-    return null
-  }
-}
-
-/** 飞书同步结果文本化。 */
-function printFeishu(action, r) {
-  if (action === 'status') {
-    if (!r.ok) {
-      console.log(`在线库状态：不可用\n- ${r.error}${r.next ? `\n- 下一步：${r.next}` : ''}`)
-      return
-    }
-    const c = r.counts || {}
-    console.log(`在线库状态：待推送 ${c.push} / 待拉取 ${c.pull} / 冲突 ${c.conflict}｜本地 ${c.local} 个 .md，远端 ${c.remote} 个 .md`)
-    if (r.push.length) console.log(`- 待推送：${r.push.map((x) => x.rel).slice(0, 8).join('、')}${r.push.length > 8 ? ' …' : ''}`)
-    if (r.pull.length) console.log(`- 待拉取：${r.pull.map((x) => x.rel).slice(0, 8).join('、')}${r.pull.length > 8 ? ' …' : ''}`)
-    if (r.conflict.length) console.log(`- 冲突（两侧都改）：${r.conflict.map((x) => x.rel).join('、')}`)
-    if (r.remoteDeleted.length) console.log(`- 远端已删（本地保留）：${r.remoteDeleted.join('、')}`)
-    if (r.duplicates && r.duplicates.length) console.log(`- ⚠ 远端同名重复（飞书允许重名，工具不替你挑）：${r.duplicates.map((d) => d.rel).join('、')}——建议在飞书里删掉多余的那个，否则涉及该目录的推送会停下报错。`)
-    if (r.ignored && r.ignored.length) console.log(`- 已忽略的非 .md 资源：${r.ignored.slice(0, 5).join('、')}`)
-    return
-  }
-  if (r.ok) {
-    if (action === 'init') {
-      console.log(`飞书在线库初始化完成：${r.name} → ${r.url}`)
-      console.log(`- 本地缓存：${r.cacheDir}`)
-      console.log('（接着执行 wiki sync 会把本地内容推上去）')
-      return
-    }
-    console.log(`${action === 'pull' ? '拉取完成' : action === 'push' ? '推送完成' : '同步完成'}${r.bundle ? `：${r.bundle.name}` : ''}`)
-    if (r.pushed && r.pushed.length) console.log(`- 推送 ${r.pushed.length} 个文件（新增 ${(r.created || []).length}）`)
-    if (r.pulled && r.pulled.length) console.log(`- 拉取 ${r.pulled.length} 个文件`)
-    if (r.after) console.log(`- 现在：待推送 ${r.after.push} / 待拉取 ${r.after.pull} / 冲突 ${r.after.conflict}`)
-    for (const s of r.steps || []) console.log(`  · ${s}`)
-    if (r.backups && r.backups.length) console.log(`- 覆盖前备份：${r.backups.slice(0, 3).join('、')}`)
-    return
-  }
-  console.error(`${action}失败（${r.step || 'unknown'}）：${r.error || '未知错误'}`)
-  if (r.conflicts && r.conflicts.length) console.error(`- 冲突文件：${r.conflicts.join('、')}`)
-  if (r.failed && r.failed.length) console.error(`- 失败文件：${r.failed.slice(0, 5).map((f) => f.rel).join('、')}`)
-  if (r.next) console.error(`- 下一步：${r.next}`)
-}
-
 /** wiki sync 结果文本化（与 DSH/pi 形态语义一致）。 */
 function printSync(action, r) {
   if (action === 'status') {
@@ -232,14 +193,48 @@ function printSync(action, r) {
   if (r.next) console.error(`- 下一步：${r.next}`)
 }
 
+/** 项目/工作区 Wiki 的可用动作（core local-wiki 语义）。 */
+const LOCAL_ACTIONS = ['list', 'search', 'get', 'rules', 'create', 'update', 'validate']
+
+/**
+ * wiki local —— 读写 <root>/.llm-wiki/workspace/（DSH 工作区同一布局）。
+ * 宿主没有会话态时由调用方显式给 --root（缺省 = 当前目录）；范围完全由这个目录决定，
+ * 不接受 bundle 相对路径逃逸（core 的 local-wiki 已校验）。
+ */
+async function runLocal(core, rest) {
+  const pos = positional(rest)
+  const action = pos[0] || arg(rest, '--action') || ''
+  if (!LOCAL_ACTIONS.includes(action)) {
+    console.error(`usage: wiki local <${LOCAL_ACTIONS.join('|')}> [--root DIR] [--path P] [--query Q] [--type T] [--title T] [--description D] [--body TEXT|@FILE]`)
+    process.exit(1)
+  }
+  const target = pos.slice(1).join(' ') || arg(rest, '--path') || arg(rest, '--query') || ''
+  const root = resolve(arg(rest, '--root') || process.cwd())
+  const params = { action }
+  if (action === 'search') params.query = target
+  else if (action !== 'list' && action !== 'validate') params.path = target
+  for (const key of ['type', 'title', 'description']) {
+    const v = arg(rest, `--${key}`)
+    if (v !== undefined) params[key] = v
+  }
+  const body = arg(rest, '--body')
+  if (body !== undefined) params.body = bodyFrom(body)
+  const text = await core.runLocalWiki(root, params, { producer: 'wiki-cli', version: CLI_VERSION })
+  console.log(core.truncateByLine(text, MAX_OUT_CHARS))
+}
+
 async function main() {
   const core = await loadCore()
   const args = process.argv.slice(2)
   const cmd = args[0]
   const rest = args.slice(1)
+  // local 用显式 --root，不读全局注册表：先于 bundle 解析处理，注册表坏了也能跑
+  if (cmd === 'local') {
+    await runLocal(core, rest)
+    return
+  }
   const resolvedBundle = await resolveDataDir(args, core)
   const dataDir = resolvedBundle.path
-  const isFeishu = resolvedBundle.kind === 'feishu'
   const resolved = resolvedBundle
 
   const fmtTitle = (c) => `${core.formatConceptRef(dataDir, c, { typePrefix: c.strong ? '★' : '' })}\n    ${c.description || ''}`
@@ -310,7 +305,7 @@ async function main() {
         opts: { confirmed: has(rest, '--confirmed'), user: process.env.WIKI_USER, producer: 'wiki-cli', version: CLI_VERSION },
       })
       const abs = core.conceptLinkTarget(dataDir, out.id)
-      console.log(`created ${out.id}${abs ? `  ->  ${abs}` : ''}${await onlineFlush(core, dataDir)}`)
+      console.log(`created ${out.id}${abs ? `  ->  ${abs}` : ''}${core.formatLinkReport(out.linkReport)}`)
       console.log(await rulesAppendix(core, dataDir, dirOfId(out.id)))
       break
     }
@@ -324,12 +319,32 @@ async function main() {
       const tag = arg(rest, '--tags'); if (tag !== undefined) patch.tags = tag.split(',').map((x) => x.trim()).filter(Boolean)
       const type = arg(rest, '--type'); if (type !== undefined) patch.type = type
       const b = arg(rest, '--body'); if (b !== undefined) patch.body = bodyFrom(b)
-      const blocked = await onlineGuard(core, dataDir, [`${id}.md`])
-      if (blocked) { console.error(blocked); process.exit(2) }
-      await core.updateConcept(dataDir, id, patch)
+      const updatedRes = await core.updateConcept(dataDir, id, patch)
       const updatedAbs = core.conceptLinkTarget(dataDir, id)
-      console.log(`updated ${id}${updatedAbs ? `  ->  ${updatedAbs}` : ''}${await onlineFlush(core, dataDir)}`)
+      console.log(`updated ${id}${updatedAbs ? `  ->  ${updatedAbs}` : ''}${core.formatLinkReport(updatedRes.linkReport)}`)
       console.log(await rulesAppendix(core, dataDir, dirOfId(id)))
+      break
+    }
+    case 'status': {
+      // 一句话健康摘要：对齐 DSH 插件的体检面板（validate + lint + 同步）
+      const v = await core.validateBundle(dataDir)
+      const l = await core.lintBundle(dataDir)
+      const tree = await core.listBundle(dataDir)
+      const dirCount = tree.filter((t) => t.dir !== '').length
+      const lines = []
+      lines.push(`库：${resolvedBundle.name || 'default'}（${dataDir}）｜本地目录`)
+      lines.push(`概念 ${l.summary.concepts} 个 ｜ 目录 ${dirCount} 个`)
+      lines.push(`OKF：${v.ok ? '合规 ✓' : `不合规（${v.errors.length} 错 / ${v.warnings.length} 警）`}`)
+      lines.push(`体检：断链 ${l.summary.broken} ｜ 模糊链接 ${l.summary.fuzzy ?? 0} ｜ 孤儿 ${l.summary.orphans} ｜ 过期 ${l.summary.stale} ｜ 问题合计 ${l.issues.length}`)
+      try {
+        const st = await core.gitStatus(dataDir)
+        if (!st.ok) lines.push(`在线同步：未配置远端（wiki sync init --remote URL）`)
+        else if (!st.remote) lines.push('在线同步：未配置远端（wiki sync init --remote URL）')
+        else lines.push(`在线同步：${st.branch || '?'} → ${st.remote} ｜ 领先 ${st.ahead ?? 0} ｜ 落后 ${st.behind ?? 0}${st.dirty && st.dirty.length ? ` ｜ 未提交 ${st.dirty.length}` : ''}`)
+      } catch (e) {
+        lines.push(`在线同步：读取失败（${e instanceof Error ? e.message : String(e)}）`)
+      }
+      console.log(lines.join('\n'))
       break
     }
     case 'validate': {
@@ -340,9 +355,12 @@ async function main() {
       break
     }
     case 'lint': {
+      // fix 先跑，再体检——摘要与清单反映的是改后状态
+      const fixed = has(rest, '--fix') ? await core.relinkBundle(dataDir, { apply: has(rest, '--apply') }) : null
       const l = await core.lintBundle(dataDir)
       if (!l.issues.length) console.log('lint clean ✓')
       for (const i of l.issues) console.log(`${i.sev === 'warn' ? 'WARN' : i.sev === 'info' ? 'info' : 'ERROR'}  [${i.kind}] ${i.msg}`)
+      if (fixed) console.log(core.formatRelinkReport(fixed))
       console.log(`summary: ${JSON.stringify(l.summary)}`)
       break
     }
@@ -350,15 +368,13 @@ async function main() {
       const src = positional(rest).join(' ')
       if (!src) { console.error('usage: wiki ingest SOURCE'); process.exit(1) }
       const out = await core.ingestSource(dataDir, { source: src, refDir: arg(rest, '--ref-dir') }, { producer: 'wiki-cli', version: CLI_VERSION })
-      console.log(`ingested → ${out.refPath}${out.existed ? ' (existed)' : ''}${await onlineFlush(core, dataDir)}`)
+      console.log(`ingested → ${out.refPath}${out.existed ? ' (existed)' : ''}`)
       break
     }
     case 'deprecate': {
       const dir = positional(rest).join(' ') || ''
-      const blocked = await onlineGuard(core, dataDir, [])
-      if (blocked) { console.error(blocked); process.exit(2) }
       const out = await core.deprecateDir(dataDir, dir)
-      console.log(`deprecated ${out.deprecated}/${out.total} concepts${await onlineFlush(core, dataDir)}`)
+      console.log(`deprecated ${out.deprecated}/${out.total} concepts`)
       break
     }
     case 'rules': {
@@ -377,58 +393,10 @@ async function main() {
     }
     case 'sync': {
       const pos = positional(rest)
-      const sub = ['status', 'sync', 'pull', 'push', 'init', 'clone', 'autosync', 'delete'].includes(pos[0]) ? pos[0] : 'sync'
-
-      // 真删除（飞书后端）：v1 不同步删除，只删一侧必复活，故这里两侧一起删 + 清账本
-      if (sub === 'delete') {
-        if (!isFeishu) {
-          console.error('delete 只支持飞书云盘库（本地目录 bundle 的删除请直接用 git / 文件系统）')
-          process.exit(1)
-        }
-        const paths = positional(rest).slice(1)
-        const r = await core.feishuDelete(resolved, { paths, apply: has(rest, '--apply'), identity: arg(rest, '--identity') || 'auto' })
-        if (r.dryRun) {
-          console.log(`预演：将删除 ${r.willDelete.length} 个文件（未删任何东西）`)
-          for (const p of r.willDelete) console.log(`  - ${p}`)
-          if (r.missing && r.missing.length) console.log(`已经不存在的：${r.missing.join('、')}`)
-          console.log(`下一步：${r.next}`)
-        } else if (r.ok) {
-          console.log(`已删除 ${r.deleted.length} 个文件（本地 + 飞书 + 账本）`)
-          for (const p of r.deleted) console.log(`  - ${p}`)
-          if (r.missing && r.missing.length) console.log(`本来就不存在（跳过）：${r.missing.join('、')}`)
-        } else {
-          console.error(`删除失败：${r.error || '未知错误'}`)
-          for (const b of r.blocked || []) console.error(`  - 拒删 ${b.rel}：${b.reason}`)
-          for (const f of r.failed || []) console.error(`  - 失败 ${f.rel}（${f.step}）：${f.error}`)
-          if (r.deleted && r.deleted.length) console.error(`  - 已删（不可逆）：${r.deleted.join('、')}`)
-          if (r.next) console.error(`  - 下一步：${r.next}`)
-          process.exit(1)
-        }
-        break
-      }
-
-      // 定时同步：只读写「每台机器一份」的设置文件；常驻定时器在 DSH 插件里跑（CLI 不做常驻）
-      if (sub === 'autosync') {
-        const name = arg(rest, '--name') || (resolved && resolved.name) || ''
-        if (!name) {
-          console.error('usage: wiki sync autosync [status|on|off] [--interval 分钟] [--identity auto|user|bot] [--name 库名]')
-          process.exit(1)
-        }
-        const action = ['status', 'on', 'off'].includes(pos[1]) ? pos[1] : 'status'
-        if (action !== 'status') {
-          const patch = { enabled: action === 'on' }
-          const iv = arg(rest, '--interval')
-          if (iv !== undefined) patch.intervalMinutes = Number(iv)
-          const id = arg(rest, '--identity')
-          if (id !== undefined) patch.identity = id
-          await core.setAutosyncSettings(name, patch)
-        }
-        const s = await core.autosyncSettingsFor(name)
-        console.log(`定时自动同步「${name}」：${s.enabled ? '已开启' : '已关闭'}｜间隔 ${s.intervalMinutes} 分钟｜身份 ${s.identity}`)
-        if (s.lastRunAt) console.log(`上次运行：${s.lastRunAt}｜${s.lastResult && s.lastResult.ok ? `推送 ${s.lastResult.pushed}，拉取 ${s.lastResult.pulled}` : `失败：${(s.lastResult && s.lastResult.error) || '未知'}`}`)
-        console.log(`设置文件：${core.autosyncFile()}（每台机器各自一份）`)
-        if (action === 'on') console.log('定时器由 DSH 插件在宿主进程内执行；DSH 未运行时不会同步。')
-        break
+      const sub = pos[0] || 'sync'
+      if (!['status', 'sync', 'pull', 'push', 'init', 'clone'].includes(sub)) {
+        console.error(`未知 sync 子命令「${pos[0]}」：可用 status | sync | pull | push | init | clone。`)
+        process.exit(1)
       }
 
       if (sub === 'clone') {
@@ -444,26 +412,6 @@ async function main() {
         break
       }
 
-      const folderToken = arg(rest, '--folder-token')
-      const newFolder = arg(rest, '--new-folder')
-      const identity = arg(rest, '--identity') || 'auto'
-
-      if (sub === 'init' && (folderToken || newFolder)) {
-        const r = await core.feishuInit(
-          {
-            name: arg(rest, '--name'),
-            folderToken,
-            newFolder,
-            cacheDir: arg(rest, '--cache-dir'),
-            use: has(rest, '--use'),
-          },
-          { identity },
-        )
-        printFeishu('init', r)
-        if (!r.ok) process.exit(1)
-        break
-      }
-
       if (sub === 'init') {
         const r = await core.gitInit(dataDir, {
           remote: arg(rest, '--remote'),
@@ -472,37 +420,6 @@ async function main() {
           use: has(rest, '--use'),
         })
         printSync('init', { ...r, bundle: { name: '', path: dataDir } })
-        if (!r.ok) process.exit(1)
-        break
-      }
-
-      // 其余动作：按 bundle 后端分派
-      if (isFeishu) {
-        if (sub === 'status') {
-          const r = await core.feishuStatus(resolved, { identity })
-          printFeishu('status', r)
-          if (!r.ok) process.exit(1)
-          break
-        }
-        if (sub === 'pull' || sub === 'push') {
-          const before = await core.feishuStatus(resolved, { identity })
-          if (!before.ok) {
-            printFeishu(sub, before)
-            process.exit(1)
-          }
-          if (sub === 'push' && before.conflict.length) {
-            printFeishu('push', { ok: false, step: 'conflict', conflicts: before.conflict.map((x) => x.rel), error: `${before.conflict.length} 个文件两侧都改过`, next: '请先人工处理冲突（飞书或本地任选一侧）再重跑。' })
-            process.exit(1)
-          }
-          const r = sub === 'pull'
-            ? await core.feishuPull(resolved, { paths: before.pull.map((x) => x.rel), identity })
-            : await core.feishuPush(resolved, { paths: before.push.map((x) => x.rel), identity })
-          printFeishu(sub, { ...r, bundle: resolved })
-          if (!r.ok) process.exit(1)
-          break
-        }
-        const r = await core.feishuSync(resolved, { adopt: arg(rest, '--adopt'), identity })
-        printFeishu('sync', { ...r, bundle: resolved })
         if (!r.ok) process.exit(1)
         break
       }
@@ -527,22 +444,24 @@ async function main() {
     case 'dirs': {
       const rows = await core.listBundles({ dataDir: dataDirFromArgs(args) })
       for (const r of rows) {
-        const kind = r.kind === 'feishu' ? '飞书 ' : ''
         console.log(`${r.active ? '*' : ' '} ${kind}[${r.name}] ${r.path}${r.active ? '  ← 全局默认' : ''}`)
       }
       console.log(`\n当前生效目录：${dataDir}`)
-      console.log('\n切换：wiki use <name> [--global]；注册新目录：编辑 ~/.agents/wiki-registry.json（详见 wiki help bundle）')
+      console.log('\n切换：wiki use <name>（全局默认）或用 --local 写当前项目指针；注册新目录：编辑 ~/.agents/wiki-registry.json（详见 wiki help bundle）')
       break
     }
     case 'use': {
       const name = positional(rest).join(' ') || arg(rest, '--name')
-      if (!name) { console.error('usage: wiki use NAME [--global]'); process.exit(1) }
+      if (!name) { console.error('usage: wiki use NAME [--local]'); process.exit(1) }
       const resolved = await core.resolveBundleRoot({ dataDir: dataDirFromArgs(args) }, { name })
-      if (has(rest, '--global')) {
-        await core.writeRegistryActive(resolved.name)
-        console.log(`[${resolved.name}] ${resolved.path}（已持久化为全局默认）`)
+      if (has(rest, '--local')) {
+        // 项目级默认：只影响本目录及其子目录里的命令，不写全局注册表
+        await mkdir(dirname(projectBundleFile()), { recursive: true })
+        await writeFile(projectBundleFile(), `${resolved.name}\n`)
+        console.log(`[${resolved.name}] ${resolved.path}（已写进 ${projectBundleFile()}，本项目内的命令都用它）`)
       } else {
-        console.log(`[${resolved.name}] ${resolved.path}（校验通过；CLI 无会话态，加 --global 才持久化）`)
+        await core.writeRegistryActive(resolved.name)
+        console.log(`[${resolved.name}] ${resolved.path}（已设为全局默认，所有形态与新会话生效）`)
       }
       break
     }
@@ -574,14 +493,14 @@ async function main() {
     }
     default:
       console.log(`wiki CLI — llm-wiki core 工具
-用法: wiki <list|search|get|create|update|validate|lint|ingest|deprecate|rules|prompt|index|dirs|use|sync|help> [args] [--dataDir DIR] [--wiki NAME]
+用法: wiki <status|list|search|get|create|update|validate|lint|ingest|deprecate|rules|prompt|index|dirs|use|sync|local|help> [args] [--dataDir DIR] [--wiki NAME]
        wiki sync [status|pull|push] [--message M] | wiki sync init --remote URL
        wiki sync init --folder-token URL|TOKEN [--name N] | wiki sync init --new-folder 名称 --name N
        wiki sync clone URL DIR [--name N] [--use]
-       wiki sync autosync [status|on|off] [--interval 分钟] [--identity auto|user|bot] [--name N]
-       wiki sync delete <bundle 内路径...> [--apply]   # 飞书后端真删除（缺省预演）
        wiki prompt [--raw] [--full]   # 生成「宿主常驻要求」文本（贴进宿主的自定义指令/系统提示词）
-主题: wiki help [quickstart|files|agents|append|frontmatter|gate|bundle|sync|feishu|prompt]`)
+       wiki local <list|search|get|rules|create|update|validate> [--root DIR] [--path P] [--query Q]
+       # 项目/工作区 Wiki：落点 <root>/.llm-wiki/workspace/（缺省 root = 当前目录）
+主题: wiki help [quickstart|files|agents|append|frontmatter|gate|bundle|sync|prompt]`)
       process.exit(cmd ? 1 : 0)
   }
 }

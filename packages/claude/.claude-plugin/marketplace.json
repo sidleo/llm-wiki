@@ -1,0 +1,20 @@
+{
+  "name": "llm-wiki",
+  "owner": {
+    "name": "sidleo"
+  },
+  "description": "Local marketplace for the llm-wiki Claude Code plugin (packages/claude is both the marketplace root and the plugin root).",
+  "plugins": [
+    {
+      "name": "llm-wiki",
+      "source": "./",
+      "description": "LLM Wiki for Claude Code: bundled skill, 15 wiki tools over MCP (14 wiki_* plus workspace wiki_local), and SessionStart/UserPromptSubmit context hooks.",
+      "category": "productivity",
+      "tags": [
+        "knowledge-base",
+        "wiki",
+        "mcp"
+      ]
+    }
+  ]
+}

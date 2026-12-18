@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { buildConfig, DEFAULTS } from '../lib/config.mjs'
 import { loadCore } from '../lib/core.mjs'
-import { buildContextText } from '../lib/instructions.mjs'
+import { buildInstructions } from '../lib/instructions.mjs'
 import { projectWikiCommand, resolveProjectWiki } from '../lib/project-wiki.mjs'
 
 async function readStdin() {
@@ -54,7 +54,7 @@ async function main() {
 
   try {
     const active = await core.resolveBundleRoot(config, {})
-    sections.push(await buildContextText({ core, active, maxChars: DEFAULTS.maxContextChars }))
+    sections.push(await buildInstructions({ core, active, maxChars: DEFAULTS.maxContextChars }))
   } catch {
     // 全局 bundle 不可用时仍保留项目 Wiki 的上下文。
   }

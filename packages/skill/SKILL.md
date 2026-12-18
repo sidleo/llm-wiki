@@ -19,7 +19,7 @@ metadata:
   cliHelp: "wiki --help"
   bundle-format: "OKF v0.2 (https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md)"
   data-dir-default: "~/.agents/wiki（可用 --dataDir 或 WIKI_DATA_DIR 覆盖）"
-  multi-bundle: "命名 bundle：注册表 ~/.agents/wiki-registry.json；wiki dirs 查看、wiki use NAME [--global] 切换、--wiki NAME 指定"
+  multi-bundle: "命名 bundle：注册表 ~/.agents/wiki-registry.json；wiki dirs 查看、wiki use NAME（全局默认）/ --local（项目）切换、--wiki NAME 指定"
 ---
 
 # llm-wiki Skill
@@ -66,7 +66,7 @@ metadata:
 - 用户提到「知识库」「表口径」「这个表怎么查」「踩过的坑」等，且存在 `~/.agents/wiki`（或 `WIKI_DATA_DIR`）bundle
 - 需要把新的源资料/经验写入知识库（create / ingest）
 - 需要体检知识库（validate / lint）或停用整块知识（deprecate）
-- 需要多机/多人共享同一份知识库（`wiki sync`，Git 远端或飞书云盘库）
+- 需要多机/多人共享同一份知识库（`wiki sync`，Git 远端）
 
 ## 2. 前置条件
 
@@ -74,7 +74,7 @@ metadata:
    **若宿主找不到 `wiki`**（GUI 应用的 PATH 常常没有 /usr/local/bin）：用绝对路径
    `node "$HOME/.agents/skills/wiki/scripts/wiki.mjs" <子命令>`，或让用户把 /usr/local/bin 加进宿主 PATH。
 2. 默认数据目录 `~/.agents/wiki`；其他路径用 `--dataDir DIR` 或 `WIKI_DATA_DIR`。
-3. 多目录：命名 bundle 注册在 `~/.agents/wiki-registry.json`（`{ "bundles": { "名字": "/path" }, "active": "名字" }`）；`wiki dirs` 查看分支、`wiki use NAME [--global]` 切换、命令加 `--wiki NAME` 指定。
+3. 多目录：命名 bundle 注册在 `~/.agents/wiki-registry.json`（`{ "bundles": { "名字": "/path" }, "active": "名字" }`）；`wiki dirs` 查看分支、`wiki use NAME`（全局默认）或 `--local`（项目指针）切换、命令加 `--wiki NAME` 指定。
 4. 若目录不存在或为空，可用 demo bundle 参考结构：仓库 `examples/demo-bundle/`。
 
 ## 3. 标准链路（渐进披露）
@@ -99,18 +99,16 @@ metadata:
 | `wiki create PATH --type TYPE [--title T] [--description D] [--body @file] [--tags a,b]` | 新增概念 |
 | `wiki update ID [--title T] [--description D] [--body @file] [--status S]` | 更新概念 |
 | `wiki validate` | OKF v0.2 合规校验 |
-| `wiki lint` | 体检：断链/孤儿/过期/缺 index |
+| `wiki lint [--fix [--apply]]` | 体检：断链/模糊链接/孤儿/过期/缺 index；`--fix` 把失效路径改写成规范 `/id.md`（缺省干跑，`--apply` 才落盘） |
+| `wiki status` | 一屏健康摘要：概念/目录数、OKF、体检计数、在线同步 |
 | `wiki ingest SOURCE [--ref-dir DIR]` | 登记外部源文件进 bundle（copy 不改源） |
 | `wiki deprecate DIR` | 目录级批量标 `status: deprecated` |
 | `wiki rules [DIR]` | **载入规则**：不带 DIR = 本 bundle 全部 `APPEND_SYSTEM_PROMPT.md` 正文（= 本应被注入的全文）+ 根 AGENTS.md；带 DIR = 该目录生效的 APPEND 链 + AGENTS.md 门控链 |
 | `wiki prompt [--raw] [--full] [--mcp]` | 生成「宿主常驻要求」文本（贴进宿主的自定义指令/系统提示词）；`--mcp` 输出 MCP 工具版文案，见 `wiki help prompt` |
 | `wiki index [DIR]` | 重生成目录 index.md（写操作已自动维护，手工修复时用） |
-| `wiki sync [status\|pull\|push]` | 在线同步（按 bundle 后端分派）：Git 远端或飞书云盘库；`status` 只读 |
+| `wiki sync [status\|pull\|push]` | 在线同步：Git 远端；`status` 只读 |
 | `wiki sync init --remote URL [--name N] [--use]` | 本地 bundle 挂 Git 远端并首推 |
-| `wiki sync init --new-folder 名称 --name N [--cache-dir D] [--use]` | 在飞书「我的空间」新建文件夹并注册为在线库（原生 .md） |
-| `wiki sync init --folder-token URL\|TOKEN --name N` | 挂载已有飞书文件夹（另一台机器/多人共享） |
 | `wiki sync clone URL DIR [--name N] [--use]` | 克隆 Git 远端知识库到本地并注册 |
-| `wiki sync autosync [status\|on\|off] [--interval 分钟] [--identity auto\|user\|bot] [--name N]` | 定时自动同步的开关/间隔（默认 5 分钟）与飞书身份；只读写每台机器一份的 `~/.agents/wiki-autosync.json`，**常驻定时器由 DSH 插件跑**（CLI 不做常驻） |
 | `wiki help [主题]` | 查机制文档：quickstart｜files｜agents（怎么写 AGENTS.md）｜append（怎么写 APPEND_SYSTEM_PROMPT.md）｜frontmatter｜gate｜bundle｜sync（在线同步与冲突策略） |
 
 想给某分类加行为规则 → 在该目录新建 `APPEND_SYSTEM_PROMPT.md`（正文即追加进 system prompt 的行为引导，写法见 `wiki help append`）；想定写门控 → 在该目录 AGENTS.md 写「## 门控」节（写法见 `wiki help agents`）。

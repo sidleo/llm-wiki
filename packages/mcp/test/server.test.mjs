@@ -3,7 +3,7 @@
  *
  * 覆盖：initialize/instructions（恒定引导 + bundle/目录/APPEND 规则）、tools/list（14 个）、
  * 检索类工具输出、写入门控（无 confirmed → 需确认；带 confirmed → human verified）、
- * wiki_use 进程态切换与 global 持久化、wiki_sync 在非 git bundle 上的可读报错、
+ * wiki_use 直接切换全局默认、wiki_sync 在非 git bundle 上的可读报错、
  * 跨形态读回（MCP 写 → CLI 读）、以及 stdout 只含 JSON-RPC。
  */
 
@@ -147,27 +147,25 @@ describe('MCP server 端到端（stdio）', () => {
     assert.match(raw, /human:tester/)
   })
 
-  test('wiki_dirs / wiki_use：进程级切换 + global 持久化', async () => {
+  test('wiki_dirs / wiki_use：直接切换全局默认', async () => {
     const before = await call('wiki_dirs')
     assert.match(before.text, /\[其他\]/)
     assert.match(before.text, new RegExp(`当前生效目录：${tmp.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))
 
     const used = await call('wiki_use', { name: '其他' })
     assert.match(used.text, /已切换到 其他/)
-    assert.match(used.text, /进程级/)
+    assert.match(used.text, /已设为全局默认/)
     // instructions 不会自动更新：切库后的规则随本次结果送达
     assert.match(used.text, /当前知识库：其他/)
 
+    const reg = JSON.parse(await readFile(regFile, 'utf8'))
+    assert.equal(reg.active, '其他')
+
     const after = await call('wiki_dirs')
-    assert.match(after.text, /← 当前进程/)
+    assert.match(after.text, /← 全局默认/)
 
     const listNow = await call('wiki_list')
     assert.match(listNow.text, /\d+ 个目录 \/ 11 个概念/) // 已切到 tmp2（同为 demo 副本）
-
-    const global = await call('wiki_use', { name: '其他', global: true })
-    assert.match(global.text, /已持久化为全局默认/)
-    const reg = JSON.parse(await readFile(regFile, 'utf8'))
-    assert.equal(reg.active, '其他')
 
     const unknown = await call('wiki_use', { name: '不存在的库' })
     assert.match(unknown.text, /错误：未知 bundle/)

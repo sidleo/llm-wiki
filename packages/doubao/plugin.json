@@ -1,0 +1,19 @@
+{
+  "name": "llm-wiki",
+  "version": "0.8.0",
+  "description": "Use a local OKF v0.2 llm-wiki knowledge bundle from Doubao Work: search tables, metric definitions, playbooks and pitfalls, record verified findings, and maintain a per-project wiki. Self-contained skill with its own CLI; no external service or API key required.",
+  "extensions": {
+    "com.doubao": {
+      "displayName": {
+        "zh": "llm-wiki 知识库",
+        "en": "LLM Wiki"
+      },
+      "displayDescription": {
+        "zh": "检索与沉淀可复用的工作知识（表结构、指标口径、流程规范、踩坑）。自带命令行，零外部依赖：先查库再回答，把确认过的结论写回库。",
+        "en": "Search and record reusable work knowledge (schemas, metric definitions, workflows, pitfalls). Ships its own CLI with no external service: consult the wiki before acting, write verified findings back."
+      },
+      "icon": "./com.doubao/assets/plugin-icon.png",
+      "chatIcon": "./com.doubao/assets/plugin-icon.png"
+    }
+  }
+}

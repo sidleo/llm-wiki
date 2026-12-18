@@ -21,7 +21,7 @@
 #       contextOrder: 130
 #       maxContextChars: 12000
 # 多目录（命名 bundle）：config.dataDirs 声明，与注册表 ~/.agents/wiki-registry.json 合并
-# （同名配置优先）；wiki_dirs 查看，wiki_use <name> [global:true] 切换（会话级/持久化全局默认）。
+# （同名配置优先）；wiki_dirs 查看，wiki_use <name> 切换全局默认。
 # 详见 wiki_help bundle。
 #   config:
 #     dataDirs:

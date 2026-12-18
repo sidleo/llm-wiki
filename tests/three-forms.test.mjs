@@ -110,7 +110,7 @@ describe("three forms consistency", () => {
     dshMod.apply(ctx, {});
     const got = await tools.get("wiki_get").execute({ id: "tables/three_probe" });
     assert.match(got.text, /Three Probe/);
-    const use = await tools.get("wiki_use").execute({ name: "probe", global: true }, { agent: {} });
+    const use = await tools.get("wiki_use").execute({ name: "probe" }, { agent: {} });
     assert.match(use.text, /已切换到 probe/);
   });
 });

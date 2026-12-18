@@ -174,10 +174,10 @@ describe('DSH 配置页（jsdom 渲染冒烟）', { skip }, () => {
     assert.equal(container.querySelector('li.dwCard'), null, '旧折叠卡片外壳应已移除')
   })
 
-  test('四个区都渲染，并读了 /state、/sync、/autosync', async () => {
+  test('三个区都渲染，并读了 /state、/sync', async () => {
     await new Promise((r) => setTimeout(r, 40))
     const text = container.textContent
-    for (const title of ['命名目录（bundle）', '在线同步', '定时自动同步', '体检与索引']) {
+    for (const title of ['命名目录（bundle）', '在线同步', '体检与索引']) {
       assert.ok(text.includes(title), `缺少区块：${title}\n${text.slice(0, 400)}`)
     }
     assert.equal(text.includes('运行参数'), false, '运行参数区应已删除')
@@ -187,56 +187,9 @@ describe('DSH 配置页（jsdom 渲染冒烟）', { skip }, () => {
     assert.ok(text.includes('/tmp/wiki-registry.json'), '注册表路径未渲染')
     assert.ok(calls.some((u) => u.includes('/api/dsh-wiki/state')), '未读取 /state')
     assert.ok(calls.some((u) => u.includes('/api/dsh-wiki/sync')), '未读取 /sync')
-    assert.ok(calls.some((u) => u.includes('/api/dsh-wiki/autosync')), '未读取 /autosync')
     assert.equal(calls.some((u) => u.includes('/api/dsh-wiki/config')), false, '不应再调用 /config')
-    // 新增表单支持两种后端
-    assert.ok(text.includes('本地目录') && text.includes('飞书云盘库'), '缺少新增类型切换（本地/飞书）')
-  })
-
-  test('飞书后端：派生文件的冲突与概念冲突分开显示（前者同步会自动处理）', async () => {
-    const React = (await import(pathToFileURL(join(PKG, 'node_modules', 'react', 'index.js')).href)).default
-    const { createRoot } = await import(pathToFileURL(join(PKG, 'node_modules', 'react-dom', 'client.js')).href)
-    const act = React.act || React.unstable_act
-    const prevFetch = global.fetch
-    global.fetch = async (url) => {
-      const u = String(url)
-      const body = u.includes('/sync')
-        ? {
-            ok: true,
-            backend: 'feishu',
-            feishu: {
-              ok: true,
-              counts: { push: 0, pull: 0, conflict: 4, local: 10, remote: 10 },
-              conflict: [{ rel: 'index.md' }, { rel: 'docs/index.md' }, { rel: 'log.md' }, { rel: 'tables/orders.md' }],
-            },
-          }
-        : {
-            ok: true,
-            active: { name: '工作', path: '/tmp/wiki' },
-            registryPath: '/tmp/wiki-registry.json',
-            entries: [{ name: '工作', path: '/tmp/wiki', kind: 'feishu', folderToken: 'fldX', folderUrl: 'https://feishu.cn/drive/folder/fldX', cacheDir: '/tmp/wiki', source: 'registry', active: true, exists: true, isDir: true, isBundle: true }],
-            git: { ok: true },
-          }
-      return { ok: true, status: 200, json: async () => body }
-    }
-    const host = document.createElement('div')
-    document.body.appendChild(host)
-    const root = createRoot(host)
-    await act(async () => {
-      root.render(React.createElement(registrations[0].Comp))
-      await new Promise((r) => setTimeout(r, 60))
-    })
-    const text = host.textContent
-    const human = text.slice(text.indexOf('冲突（两侧都改'), text.indexOf('派生文件两侧都变'))
-    assert.ok(human.includes('tables/orders.md'), '概念冲突要列出来：' + human)
-    assert.equal(human.includes('index.md'), false, '派生文件不该混进「需人工处理」：' + human)
-    assert.ok(/派生文件两侧都变[^]{0,200}index\.md/.test(text), '派生文件应另行说明会自动处理')
-    assert.match(text, /log\.md/)
-    teardown.push(() => act(() => root.unmount()))
-    teardown.push(() => host.remove())
-    teardown.push(() => {
-      global.fetch = prevFetch
-    })
+    assert.equal(text.includes('定时自动同步'), false, '定时同步区应已删除')
+    assert.equal(text.includes('飞书云盘库'), false, '飞书库界面应已删除')
   })
 
   test('bundle 页面入口不再重复画标题（宿主已画标题与包名）', async () => {
