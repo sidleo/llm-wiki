@@ -26,5 +26,10 @@
     "test": "node --test test/*.test.mjs && node --test ../codex/test/*.test.mjs",
     "test:compat": "node --test test/compat.test.mjs",
     "test:live": "node --test test/traecli.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sidleo/llm-wiki.git",
+    "directory": "packages/trae"
   }
 }

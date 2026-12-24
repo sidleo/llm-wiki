@@ -29,5 +29,10 @@
   "publishConfig": {
     "access": "public"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sidleo/llm-wiki.git",
+    "directory": "packages/mcp"
+  }
 }

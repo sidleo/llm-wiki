@@ -34,5 +34,10 @@
     "check": "node --check bin/wiki-mcp.mjs && node --check bin/project-wiki.mjs && node --check hooks/inject-context.mjs && node --check scripts/sync-upstream.mjs",
     "test": "node --test test/*.test.mjs && node --test ../../tests/vendor-sync.test.mjs",
     "prepack": "npm run sync-upstream"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sidleo/llm-wiki.git",
+    "directory": "packages/codex"
   }
 }

@@ -39,5 +39,10 @@
   },
   "dependencies": {
     "@opencode/plugin": "2.6.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sidleo/llm-wiki.git",
+    "directory": "packages/opencode"
   }
 }

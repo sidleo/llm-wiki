@@ -53,5 +53,10 @@
     "typecheck": "tsc --noEmit",
     "prepack": "npm run build",
     "sync-vendor": "node scripts/sync-vendor.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sidleo/llm-wiki.git",
+    "directory": "packages/dsh"
   }
 }
