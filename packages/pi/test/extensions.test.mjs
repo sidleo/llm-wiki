@@ -153,6 +153,14 @@ describe("pi-wiki extension", () => {
     }
   });
 
+  test("wiki_local schema 与 core 对齐，包含可选 root", () => {
+    const schema = tool("wiki_local").parameters;
+    assert.deepEqual(Object.keys(schema.properties), ["action", "root", "path", "query", "type", "title", "description", "body"]);
+    assert.equal(schema.properties.root.type, "string");
+    assert.match(schema.properties.root.description, /primary/);
+    assert.deepEqual(schema.required, ["action"]);
+  });
+
   test("before_agent_start 注入当前工作区 Wiki 提示", async () => {
     const ws = await mkdtemp(join(tmpdir(), "pi-wiki-context-"));
     try {

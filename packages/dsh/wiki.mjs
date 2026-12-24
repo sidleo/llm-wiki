@@ -40,7 +40,7 @@ export const name = 'wiki-registry'
 export const inject = ['systemPrompt', 'tools']
 
 /** 插件版本（写入门控的 producer 版本、配置页状态展示共用）。 */
-const PLUGIN_VERSION = '0.9.0'
+const PLUGIN_VERSION = '0.9.1'
 
 // core 加载：优先同包 vendor-core（自包含安装），回退本仓库 packages/core（开发态）
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -524,26 +524,49 @@ export function apply(ctx, config) {
         const workspace = await registry.resolveBySession(header.id)
         if (!workspace) return null
         const environments = registry.environments
+        let main = null
         if (workspace.defaultEnvironmentId && typeof environments?.mainDirectory === 'function') {
-          const main = environments.mainDirectory(workspace.defaultEnvironmentId)
-          if (!main) return null
-          const dirs = [main]
-          let environment
           try {
-            environment = typeof environments.require === 'function'
-              ? environments.require(workspace.defaultEnvironmentId)
-              : environments.get?.(workspace.defaultEnvironmentId)
+            main = environments.mainDirectory(workspace.defaultEnvironmentId)
           } catch {
-            environment = undefined
+            main = null
           }
-          for (const resource of environment?.resources || []) {
-            if (resource?.kind === 'dir' && typeof resource.path === 'string' && resource.path && !dirs.includes(resource.path)) {
-              dirs.push(resource.path)
+        }
+        let environment
+        if (workspace.defaultEnvironmentId) {
+          if (typeof environments?.require === 'function') {
+            try {
+              environment = environments.require(workspace.defaultEnvironmentId)
+            } catch {
+              environment = undefined
             }
           }
-          return dirs
+          if (!environment && typeof environments?.get === 'function') {
+            try {
+              environment = environments.get(workspace.defaultEnvironmentId)
+            } catch {
+              environment = undefined
+            }
+          }
         }
-        return typeof workspace.path === 'string' && workspace.path ? [workspace.path] : null
+        const exists = async (value) => {
+          if (typeof value !== 'string' || !value) return false
+          try {
+            return (await stat(value)).isDirectory()
+          } catch {
+            return false
+          }
+        }
+        let primary = await exists(main) ? main : null
+        if (!primary && await exists(workspace.path)) primary = workspace.path
+        if (!primary) return null
+        const dirs = [primary]
+        for (const resource of environment?.resources || []) {
+          if (resource?.kind === 'dir' && typeof resource.path === 'string' && resource.path && !dirs.includes(resource.path)) {
+            dirs.push(resource.path)
+          }
+        }
+        return dirs
       }
       // DSH < 0.4.0：按会话目录找主目录等于该目录的工作区，再确认会话在其账目中。
       if (!header.cwd) return null

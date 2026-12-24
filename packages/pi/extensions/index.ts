@@ -17,7 +17,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /** 扩展版本（写入门控的 producer 版本；随 package.json 同步）。 */
-const PI_VERSION = "0.9.0";
+const PI_VERSION = "0.9.1";
 
 // 加载 core：优先同包 vendor-core（复制安装/自包含），回退本仓库 packages/core（开发态）
 let corePromise: Promise<any> | null = null;
@@ -605,11 +605,12 @@ function registerTools(pi: ExtensionAPI, config: Record<string, unknown>): void 
   pi.registerTool({
     name: "wiki_local",
     label: "Wiki Local",
-    description: "读写当前工作区或项目的 Wiki（<工作区>/.llm-wiki/workspace/）。先 list 或 search，再用 get 读全文。写入前用 rules 读取目标目录的 AGENTS.md，随后直接 create 或 update。",
+    description: "读写当前工作区或项目的 Wiki（可含主库和已有知识库的次要目录）。先 list 或 search，再用 get 读全文。写入前用 rules 读取目标库的 AGENTS.md，随后直接 create 或 update。默认写主库；次要目录已有知识库时可用 root 指定。",
     promptSnippet: "知识库工作区：读写当前项目 .llm-wiki/workspace 的 Wiki",
     promptGuidelines: guidelines(),
     parameters: Type.Object({
       action: Type.String({ description: "list | search | get | rules | create | update | validate", enum: ["list", "search", "get", "rules", "create", "update", "validate"] }),
+      root: Type.Optional(Type.String({ description: "目标库所在的工作区/项目目录（见 list 输出的库目录）；省略、空串或 primary = 主库。读操作省略时合并所有已有知识库；写操作指定次要目录时，该目录必须已有知识库。" })),
       path: Type.Optional(Type.String({ description: "get/create/update 用概念 ID；rules 用概念所在的相对目录" })),
       query: Type.Optional(Type.String({ description: "search 的关键词" })),
       type: Type.Optional(Type.String({ description: "OKF type，create 时必填" })),

@@ -27,6 +27,9 @@ jobs:
       - name: Install DSH build dependencies
         run: npm install --prefix packages/dsh --ignore-scripts --no-save --no-package-lock
 
+      - name: Verify vendored cores and package file lists
+        run: node --test tests/vendor-sync.test.mjs
+
       - name: Publish unpublished package versions
         shell: bash
         run: |

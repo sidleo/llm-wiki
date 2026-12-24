@@ -54,7 +54,7 @@ async function loadCore() {
 }
 
 /** CLI 版本（写入门控的 producer 版本；随 package.json 同步）。 */
-const CLI_VERSION = '0.9.0'
+const CLI_VERSION = '0.9.1'
 
 /**
  * 输出字符上限（与 dsh 插件 maxGetChars 同值）。CLI 无宿主上限，这里只为防

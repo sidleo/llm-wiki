@@ -1,6 +1,6 @@
 import { test, describe, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { access, mkdir, mkdtemp, cp, rm, writeFile, readFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, cp, rm, symlink, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -43,9 +43,9 @@ describe('Codex hook 规则注入', () => {
     await rm(codexHome, { recursive: true, force: true })
   })
 
-  function runHook(event) {
+  function runHook(event, overrides = {}) {
     return spawnSync(process.execPath, [HOOK], {
-      env,
+      env: { ...env, ...overrides },
       input: JSON.stringify(event),
       encoding: 'utf8',
     })
@@ -239,5 +239,108 @@ describe('Codex hook 规则注入', () => {
     assert.match(second.stdout, /写入：副库/)
     await access(join(secondary, '.llm-wiki', 'projects', 'legacy-project', 'secondary-state.md'))
     assert.ok(location(runHook(event).stdout).includes(`副库（可写）：${secondary} → ${join(secondary, '.llm-wiki', 'projects', 'legacy-project')}`))
+  })
+
+  test('跳过无效项目根后选择第一个有效根，去重符号链接别名，并在单根时自动注入项目规则', async (t) => {
+    const home = await mkdtemp(join(tmpdir(), 'codex-project-roots-'))
+    t.after(() => rm(home, { recursive: true, force: true }))
+    const member = 'abcdef01-1234-1234-1234-123456789abc'
+    const observer = 'abcdef01-1234-1234-1234-123456789abd'
+    const primary = join(home, 'primary')
+    const secondary = join(home, 'secondary')
+    const alias = join(home, 'alias')
+    const worktree = join(home, 'worktree')
+    await Promise.all([mkdir(primary), mkdir(secondary), mkdir(worktree)])
+    await symlink(primary, alias, 'dir')
+    const state = {
+      'thread-project-assignments': {
+        [member]: { projectKind: 'local', projectId: 'pnew' },
+        [observer]: { projectKind: 'local', projectId: 'pnew' },
+      },
+      'local-projects': {
+        pnew: { name: 'Root fallback project', rootPaths: [join(home, 'missing'), primary, alias, primary, secondary, null, 42] },
+      },
+    }
+    await writeFile(join(home, '.codex-global-state.json'), JSON.stringify(state))
+    const localEnv = {
+      ...env,
+      CODEX_HOME: home,
+      CODEX_SQLITE_HOME: home,
+      PLUGIN_DATA: join(home, 'plugin-data'),
+    }
+
+    const started = runHook(
+      { hook_event_name: 'SessionStart', session_id: member, cwd: worktree },
+      localEnv,
+    )
+    assert.equal(started.status, 0, started.stderr)
+    const { additionalContext } = JSON.parse(started.stdout).hookSpecificOutput
+    assert.ok(additionalContext.startsWith('【当前项目 Wiki】'))
+    assert.equal((additionalContext.match(/主库（默认写入）：/g) || []).length, 1)
+    assert.ok(additionalContext.includes(`主库（默认写入）：${primary} → ${join(primary, '.llm-wiki', 'projects', 'pnew')}`))
+    assert.ok(!additionalContext.includes(alias))
+    assert.ok(!additionalContext.includes(join(home, 'missing')))
+
+    const args = { action: 'create', path: 'single-fact', type: 'Reference', body: 'A single-root fact.' }
+    const written = spawnSync(process.execPath, [PROJECT_WIKI, JSON.stringify(args)], {
+      cwd: worktree,
+      env: { ...localEnv, CODEX_THREAD_ID: member },
+      encoding: 'utf8',
+    })
+    assert.equal(written.status, 0, written.stderr)
+    const wikiRoot = join(primary, '.llm-wiki', 'projects', 'pnew')
+    assert.match(await readFile(join(wikiRoot, 'single-fact.md'), 'utf8'), /A single-root fact/)
+
+    await writeFile(join(wikiRoot, 'AGENTS.md'), '# Project rule\nUse the project rule.\n')
+    state['local-projects'].pnew.rootPaths = [primary]
+    await writeFile(join(home, '.codex-global-state.json'), JSON.stringify(state))
+    const observed = runHook(
+      { hook_event_name: 'SessionStart', session_id: observer, cwd: worktree },
+      localEnv,
+    )
+    assert.equal(observed.status, 0, observed.stderr)
+    const observedContext = JSON.parse(observed.stdout).hookSpecificOutput.additionalContext
+    assert.ok(observedContext.startsWith(`【当前项目 Wiki】${wikiRoot}`))
+    assert.match(observedContext, /Use the project rule/)
+  })
+
+  test('node:sqlite 不可用时用 sqlite3 CLI 解析项目并写入主目录', async (t) => {
+    const sqliteCheck = spawnSync('sqlite3', ['-version'])
+    if (sqliteCheck.error?.code === 'ENOENT') return t.skip('需要 sqlite3 CLI')
+    const { DatabaseSync } = process.getBuiltinModule?.('node:sqlite') || {}
+    if (!DatabaseSync) return t.skip('需要 node:sqlite 创建测试数据库')
+    const home = await mkdtemp(join(tmpdir(), 'codex-sqlite-cli-'))
+    t.after(() => rm(home, { recursive: true, force: true }))
+    const member = 'fedcba98-1234-1234-1234-123456789abc'
+    const primary = join(home, 'cli-primary')
+    await mkdir(primary)
+    const database = new DatabaseSync(join(home, 'state_5.sqlite'))
+    try {
+      database.exec(`
+        create table threads (id text, project_id text);
+        create table projects (id text, name text);
+        create table project_roots (project_id text, position int, path text);
+        insert into projects values ('pcli', 'CLI fallback project');
+        insert into project_roots values ('pcli', 0, '${primary.replaceAll("'", "''")}');
+        insert into threads values ('${member}', 'pcli');
+      `)
+    } finally {
+      database.close()
+    }
+    const hideSqlite = join(home, 'hide-sqlite.cjs')
+    await writeFile(hideSqlite, "Object.defineProperty(process, 'getBuiltinModule', { value: undefined, configurable: true });\n")
+    const written = spawnSync(process.execPath, [
+      '--require', hideSqlite, PROJECT_WIKI,
+      JSON.stringify({ action: 'create', path: 'cli-fact', type: 'Reference', body: 'Via the sqlite3 CLI.' }),
+    ], {
+      cwd: home,
+      env: { ...env, CODEX_HOME: home, CODEX_SQLITE_HOME: home, CODEX_THREAD_ID: member },
+      encoding: 'utf8',
+    })
+    assert.equal(written.status, 0, written.stderr)
+    assert.match(
+      await readFile(join(primary, '.llm-wiki', 'projects', 'pcli', 'cli-fact.md'), 'utf8'),
+      /Via the sqlite3 CLI/,
+    )
   })
 })

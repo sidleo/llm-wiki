@@ -18,7 +18,7 @@ dsh plugin --profile web add link:/path/to/packages/dsh
 
 ## 兼容性（DSH 版本）
 
-已核对版本：**0.1.7-rc.2**（开发基线）、**0.2.0-rc.1** 与 **0.2.1-rc.2**（复核，桌面版实测加载：14 个 `wiki_*` 工具可用、system prompt 注入可见、`/api/dsh-wiki/state` 与 `/health` 返回 200）。
+已核对版本：**0.1.7-rc.2**（开发基线）、**0.2.0-rc.1** 与 **0.2.1-rc.2**（复核，桌面版实测加载：14 个 `wiki_*` 工具可用、system prompt 注入可见、`/api/dsh-wiki/state` 与 `/health` 返回 200）；**0.4.0-alpha.1**（复核宿主工作区 API：`resolveBySession`、环境主目录与 `resources`，由 `tests/local-wiki.test.mjs` 的 mock 契约固定）。
 
 **客户端契约**（0.1.7-rc.2 / 0.2.0-rc.1 / 0.2.1-rc.2 一致）：
 
@@ -38,7 +38,7 @@ dsh plugin --profile web add link:/path/to/packages/dsh
 ## 能力
 
 - **工作区 Wiki**：工作区服务已加载时，成员会话自动收到本工作区 Wiki 的使用提示，可用
-  `wiki_local` 检索和记录可复用知识。0.4.0 起按 `resolveBySession` 找会话所属工作区，
+  `wiki_local` 检索和记录可复用知识。DSH 宿主 **0.4.0 起**（核对到 0.4.0-alpha.1）按 `resolveBySession` 找会话所属工作区，
   目录列表取默认环境的 `resources`（`environments.mainDirectory` 是主目录），
   每个目录的库在 `<目录>/.llm-wiki/workspace/`。读操作默认合并所有已有知识库（结果按库标注），
   写操作默认写主目录；可用 `root` 指定已建库的次要目录，副库没有知识库时不能新建。

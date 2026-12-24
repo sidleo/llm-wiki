@@ -1,6 +1,6 @@
 {
   "name": "@sidleo3/trae-wiki",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Trae CLI 2.0 adapter for the llm-wiki knowledge base: installs the existing Codex plugin (.codex-plugin) unchanged — 14 wiki_* MCP tools, bundled skill, and SessionStart/UserPromptSubmit context injection.",
   "author": "sidleo",
   "license": "MIT",

@@ -42,7 +42,7 @@ describe("豆包插件包构建", () => {
       const report = JSON.parse(r.stdout);
       assert.equal(report.ok, true);
       assert.equal(report.plugin, "llm-wiki");
-      assert.equal(report.version, "0.9.0");
+      assert.equal(report.version, "0.9.1");
       assert.ok((await stat(out)).size < 16 * 1024 * 1024);
 
       const entries = readZip(await readFile(out));

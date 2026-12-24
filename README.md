@@ -92,7 +92,7 @@ llm-wiki/
 
 ### Capability matrix
 
-Last reviewed: 2026-12-17. Host SDKs change quickly — re-check current docs per `AGENTS.md` before changing a form.
+Last reviewed: 2026-12-24 (DSH 0.4.0-alpha.1 and the local multi-folder Wiki); other hosts: 2026-12-17. Host SDKs change quickly — re-check current docs per `AGENTS.md` before changing a form.
 
 | Capability | DSH plugin | Codex plugin | Trae CLI 2.0 | Claude Code plugin | OpenCode plugin | pi extension | MiMo Code plugin | MCP server | skill + CLI | Doubao Work plugin |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
@@ -102,6 +102,7 @@ Last reviewed: 2026-12-17. Host SDKs change quickly — re-check current docs pe
 | Rule edits take effect automatically | ✓² | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — |
 | Named bundles (`wiki_dirs` / `wiki_use`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Workspace / project Wiki (`wiki_local` / `local`) | ✓ | ✓ | — | ✓ | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| Multi-folder workspace / project Wiki (`root`) | ✓ | ✓ | — | — | — | — | — | — | — | — |
 | Git remote sync | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Directory rules attached to read/write responses | — | — | — | — | — | — | — | — | ✓ | ✓ |
 | Graphical settings page (bundles / sync / health) | ✓ | — | — | — | — | — | — | — | — | — |
@@ -110,6 +111,8 @@ Last reviewed: 2026-12-17. Host SDKs change quickly — re-check current docs pe
 ² DSH's runtime-context snapshot is cached for 30 seconds, so rule edits land in the next turn within ~30s.  
 ³ Claude Code injects through `SessionStart` / `UserPromptSubmit` `additionalContext` (a system-reminder, not a system prompt); OpenCode injects through the V2 `ctx.session.hook("context")` on every model step, including tool follow-ups. Trae CLI 2.0 gets its capabilities from the unmodified Codex plugin (14 `wiki_*` tools + hooks); it has no workspace `wiki_local`, and the Trae CN GUI 3.4.22 was not verified.  
 ⁴ WorkBuddy 5.13.1's local third-party plugin hooks were verified in both its bundled CLI and the desktop UI (`additionalContext` reached the model request). The MCP connector works in the CLI (15 tools), but desktop sessions enable `strictMcpConfig`, which skips plugin MCP servers, so plugin tools are unavailable in the desktop UI. There is no llm-wiki form package yet.  
+Multi-folder support is a host capability: DSH exposes ordered workspace environment resources, and Codex exposes ordered project roots. Other hosts give each session one workspace/project root, so their `wiki_local` / `local` reads and writes a single library (still accepts `root` for an explicit path or `primary`).
+
 Workspace Wiki: `wiki_local` tool on DSH, Claude Code, OpenCode, pi and MiMo (DSH resolves a registered workspace; Claude Code uses `CLAUDE_PROJECT_DIR`; OpenCode uses the session `location.directory`; pi uses the session cwd; MiMo uses `input.directory`); a hook-provided project command on Codex; `wiki local` on skill / Doubao. `wiki_use` has the same meaning in every form: it writes the registry `active` and switches the global default (CLI also has `--local` for a project pointer). Trae CLI 2.0 reuses the Codex plugin and has no workspace `wiki_local`.
 
 All forms read and write **the same bundle** with identical behavior — they reuse `packages/core`, no duplicated implementation.
@@ -188,27 +191,27 @@ node packages/skill/bin/wiki.mjs get tables/orders --dataDir examples/demo-bundl
 ## Testing
 
 ```bash
-node --test                               # whole suite, 242 checks — do not use a `tests/*.test.mjs` glob: it silently skips the `*-test.mjs` DSH files
+node --test                               # whole suite, 269 checks — do not use a `tests/*.test.mjs` glob: it silently skips the `*-test.mjs` DSH files
 node scripts/smoke-test.mjs              # 36 checks: core tool chain + registry + ingest/lint end-to-end
 node tests/dsh-mock-test.mjs             # 35 checks: DSH plugin (mock host) tools + injection layers + gates + multi-bundle + sync
 node --test tests/dsh-config-test.mjs    # 9 checks: configuration page host half (/api/dsh-wiki/* routes, incl. handler execution)
 node --test tests/git-sync.test.mjs      # 8 checks: Git remote sync (sequential writes / concurrent log / index / concept conflicts)
 node --test tests/dsh-client-bundle-test.mjs   # 8 checks: config page bundle contract (both slots) + jsdom render smoke
 node --test tests/dsh-020-contract-test.mjs    # 9 checks: DSH 0.2.0 contract pinned offline (baseline modules / peer gate / both slots / host tools + routes)
-(cd packages/pi && npm install --legacy-peer-deps && npm test)   # 19 checks: pi extension (mock pi)
-(cd packages/mcp && npm install && npm test)   # 17 checks: MCP form (SDK stdio client end-to-end + tool/output parity with the DSH plugin + stdout purity)
-(cd packages/codex && npm test)               # 12 checks: Codex plugin (manifest/hook, project scope, zero-dependency MCP + tool-contract parity)
+(cd packages/pi && npm install --legacy-peer-deps && npm test)   # 20 + 8 checks: pi extension (mock pi) + vendor-sync
+(cd packages/mcp && npm install && npm test)   # 17 + 8 checks: MCP form (SDK stdio client end-to-end + tool/output parity with the DSH plugin + stdout purity) + vendor-sync
+(cd packages/codex && npm test)               # 14 + 8 checks: Codex plugin (manifest/hook, project scope, zero-dependency MCP + tool-contract parity) + vendor-sync
 (cd packages/claude && npm test)              # 25 checks: Claude Code plugin (hooks, 15-tool MCP, workspace wiki, vendor parity)
-(cd packages/opencode && npm install && npm test)  # 12 + 7 checks: OpenCode V2 plugin (context hook, 15 JSON-Schema tools, session workspace) + vendor-sync
-(cd packages/trae && npm test)               # 4 + 12 checks: Trae CLI 2.0 Codex-compatible adapter + Codex plugin tests
-(cd packages/mimo && npm install && npm test)   # 9 checks: MiMo Code plugin (mock host: tools, zod args, per-call prompt injection, global default switch)
-(cd packages/doubao && npm test)              # 21 checks: Doubao Work plugin package (build/ZIP/plugin.json/icon/validation/skill CLI parity) + vendor-sync guard
-node --test tests/local-wiki.test.mjs    # 4 checks: workspace scope, local OKF writes, and concurrent index/log updates
+(cd packages/opencode && npm install && npm test)  # 12 + 8 checks: OpenCode V2 plugin (context hook, 15 JSON-Schema tools, session workspace) + vendor-sync
+(cd packages/trae && npm test)               # 4 + 14 checks: Trae CLI 2.0 Codex-compatible adapter + Codex plugin tests
+(cd packages/mimo && npm install && npm test)   # 9 + 8 checks: MiMo Code plugin (mock host: tools, zod args, per-call prompt injection, global default switch) + vendor-sync
+(cd packages/doubao && npm test)              # 16 + 8 checks: Doubao Work plugin package (build/ZIP/plugin.json/icon/validation/skill CLI parity) + vendor-sync guard
+node --test tests/local-wiki.test.mjs    # 13 checks: workspace scope, local OKF writes, multi-root root/alias selection, primary-skeleton ordering, DSH 0.4 fallbacks, and concurrent updates
 node --test tests/three-forms.test.mjs   # 5 checks: all three forms read/write the same bundle consistently
 node --test tests/ref-abs-path.test.mjs  # 19 checks: concept refs carry a real absolute path (angle-bracketed), id semantics intact, cwd-mismatch dead link locked out
 node --test tests/overview.test.mjs      # 24 checks: wiki_list full inventory (every title listed, no absolute paths, no silent truncation, no split lines)
 node --test tests/new-forms.test.mjs      # 18 checks: independent acceptance tests for Claude Code / OpenCode / Trae / WorkBuddy probe
-node --test tests/vendor-sync.test.mjs   # 7 checks: vendor-core snapshots (dsh/mcp/pi/codex/claude/opencode/doubao/mimo) byte-identical to packages/core + tool-layer copies (codex, mimo, claude, opencode) + doubao vendor-skill ≡ packages/skill (guards the "edited core, forgot vendor" false-green)
+node --test tests/vendor-sync.test.mjs   # 8 checks: vendor-core snapshots (dsh/mcp/pi/codex/claude/opencode/doubao/mimo + skill bin/wiki-core) byte-identical to packages/core + tool-layer copies (codex, mimo, claude, opencode) + doubao vendor-skill ≡ packages/skill + skill npm file list (guards the "edited core, forgot vendor" false-green)
 #   ^ also appended to packages/{mcp,pi,codex,doubao,mimo} test scripts (claude and opencode include equivalent package-local vendor/tool-layer checks; OpenCode's npm test also runs this root gate): those load vendor-core first, so a
 #     stale snapshot makes them silently run old logic — the guard has to run where they do.
 ```
@@ -217,7 +220,7 @@ node --test tests/vendor-sync.test.mjs   # 7 checks: vendor-core snapshots (dsh/
 
 npm packages are published by the **Publish npm packages** GitHub Actions workflow using npm Trusted Publishing (OIDC): no per-publish 2FA and no npm token. Push a `v*` tag or run the workflow manually; existing versions and `private` packages are skipped.
 
-One-time setup: configure a Trusted Publisher for every public package with repository `sidleo/llm-wiki`, workflow filename `publish.yml`, and `npm publish` allowed. This can be done with `npm trust github <package> --file publish.yml --repository sidleo/llm-wiki --allow-publish` (one interactive 2FA; subsequent packages can share the 5-minute skip window). `@sidleo3/trae-wiki` is private and is not published.
+The ten public packages already have a validated Trusted Publisher, so a normal version bump needs no npm login, no 2FA and no republishing setup. Configure a new package (or re-create the connection if the repository or workflow filename changes) with `npm trust github <package> --file publish.yml --repository sidleo/llm-wiki --allow-publish` (one interactive 2FA; subsequent packages can share the 5-minute skip window). `@sidleo3/trae-wiki` is private and is not published.
 
 ## License
 

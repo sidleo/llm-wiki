@@ -122,7 +122,7 @@ test('入口默认导出 Plugin.define 的 V2 插件；包元数据符合 npm / 
   const pkg = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'))
   assert.equal(pkg.name, '@sidleo3/opencode-wiki')
   assert.equal(pkg.type, 'module')
-  assert.equal(pkg.version, '0.9.0')
+  assert.equal(pkg.version, '0.9.1')
   assert.equal(pkg.main, 'index.mjs')
   assert.equal(pkg.exports['.'], './index.mjs')
   assert.equal(pkg.exports['./server'], './index.mjs')

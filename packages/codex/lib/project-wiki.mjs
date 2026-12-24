@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -96,14 +96,17 @@ export async function resolveProjectWiki(sessionId, env = process.env) {
   const project = row
     ? { id: legacyProjectId(state, home, row.id), paths: rows.filter((candidate) => candidate?.id === row.id).map((candidate) => candidate.path) }
     : desktopProject(state, sessionId)
-  if (typeof project?.paths?.[0] !== 'string' || !isAbsolute(project.paths[0]) ||
-    !(await stat(project.paths[0]).catch(() => null))?.isDirectory()) return null
-  const paths = [project.paths[0]]
-  for (const candidate of project.paths.slice(1)) {
-    if (typeof candidate !== 'string' || !isAbsolute(candidate) || paths.includes(candidate)) continue
+  const paths = []
+  const seen = new Set()
+  for (const candidate of project?.paths || []) {
+    if (typeof candidate !== 'string' || !isAbsolute(candidate)) continue
     if (!(await stat(candidate).catch(() => null))?.isDirectory()) continue
+    const canonical = await realpath(candidate).catch(() => resolve(candidate))
+    if (seen.has(canonical)) continue
+    seen.add(canonical)
     paths.push(candidate)
   }
+  if (!paths.length) return null
   return { id: project.id, path: paths[0], paths }
 }
 

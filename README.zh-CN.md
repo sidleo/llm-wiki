@@ -91,7 +91,7 @@ llm-wiki/
 
 ### 能力对照
 
-最后核对：2026-12-17。宿主 SDK 更新快，改动形态前先按 `AGENTS.md` 复查最新文档。
+最后核对：2026-12-24（DSH 0.4.0-alpha.1 与本地多目录 Wiki）；其余形态：2026-12-17。宿主 SDK 更新快，改动形态前先按 `AGENTS.md` 复查最新文档。
 
 | 能力 | DSH 插件 | Codex 插件 | Trae CLI 2.0 | Claude Code 插件 | OpenCode 插件 | pi 扩展 | MiMo Code 插件 | MCP 服务端 | skill + CLI | 豆包工作插件 |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
@@ -101,6 +101,7 @@ llm-wiki/
 | 规则改动下一轮自动生效 | ✓² | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — |
 | 命名多库（`wiki_dirs` / `wiki_use`） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 工作区/项目 Wiki（`wiki_local` / `local`） | ✓ | ✓ | — | ✓ | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| 多目录工作区/项目 Wiki（`root`） | ✓ | ✓ | — | — | — | — | — | — | — | — |
 | Git 远端同步 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 读取/写入响应自动附带目录规则 | — | — | — | — | — | — | — | — | ✓ | ✓ |
 | 图形化配置页（多库/同步/体检） | ✓ | — | — | — | — | — | — | — | — | — |
@@ -109,6 +110,8 @@ llm-wiki/
 ² DSH 的运行时上下文快照有 30 秒缓存，规则改动最迟约 30 秒进入下一轮。  
 ³ Claude Code 插件通过 `SessionStart` / `UserPromptSubmit` 的 `additionalContext` 注入（system-reminder，非 system prompt）；OpenCode 插件通过 V2 `ctx.session.hook("context")` 在每个模型步骤注入（含工具续跑）。Trae CLI 2.0 的能力来自未修改的 Codex 插件（14 个 `wiki_*` 工具 + hooks）；没有工作区 `wiki_local`，Trae CN GUI 3.4.22 未验证。  
 ⁴ WorkBuddy 5.13.1 的本地第三方插件 hooks 已在自带 CLI 和桌面 UI 验证（`additionalContext` 进入模型请求）；MCP connector 在 CLI 可用（15 工具），但桌面会话启用 `strictMcpConfig` 会跳过插件 MCP，桌面 UI 中不可调用；目前没有 llm-wiki 形态包。  
+多目录能力取决于宿主：DSH 提供有序的工作区环境资源，Codex 提供有序的项目根目录；其余宿主每个会话只有一个工作区/项目根，因此其 `wiki_local` / `local` 只读写一个库（仍接受 `root` 显式路径或 `primary`）。
+
 工作区 Wiki：DSH、Claude Code、OpenCode、pi、MiMo 是 `wiki_local` 工具（DSH 按工作区注册；Claude Code 用 `CLAUDE_PROJECT_DIR`；OpenCode 用会话 `location.directory`；pi 用会话 `cwd`；MiMo 用 `input.directory`）；Codex 是 hook 告知的项目命令；skill / 豆包是 `wiki local`。`wiki_use` 在所有形态都是同一语义：写注册表 `active`，切换全局默认（CLI 另可用 `--local` 写当前项目指针）。Trae CLI 2.0 复用 Codex 插件，没有工作区 `wiki_local`。
 
 所有形态读写**同一份 bundle**、行为一致——都复用 `packages/core`，无重复实现。
@@ -187,26 +190,27 @@ node packages/skill/bin/wiki.mjs get tables/orders --dataDir examples/demo-bundl
 ## 测试
 
 ```bash
-node --test                               # 全量 242 项 —— 不要用 `tests/*.test.mjs` 通配符：会静默跳过 `*-test.mjs` 的 DSH 测试文件
+node --test                               # 全量 269 项 —— 不要用 `tests/*.test.mjs` 通配符：会静默跳过 `*-test.mjs` 的 DSH 测试文件
 node scripts/smoke-test.mjs              # 36 项：core 工具链 + 注册表 + ingest/lint 端到端
 node tests/dsh-mock-test.mjs             # 35 项：DSH 插件（mock 宿主）工具注册 + 注入分层 + 门控 + 多目录 + 同步诊断
 node --test tests/dsh-config-test.mjs    # 9 项：配置页宿主半（/api/dsh-wiki/* 路由）
 node --test tests/git-sync.test.mjs      # 8 项：Git 远端同步（顺序写/并发 log/index 冲突/概念冲突/错误路径）
 node --test tests/dsh-client-bundle-test.mjs   # 8 项：配置页产物契约（两个 slot）+ jsdom 渲染冒烟
 node --test tests/dsh-020-contract-test.mjs    # 9 项：DSH 0.2.0 契约离线固化（基线模块 / peer 门 / 两个 slot / 宿主半工具与路由）
-(cd packages/pi && npm install --legacy-peer-deps && npm test)   # 19 项：pi 扩展（mock pi）
-(cd packages/mcp && npm install && npm test)   # 17 项：MCP 形态（SDK stdio 客户端端到端 + 与 DSH 插件工具/输出对拍 + stdout 纯净）
-(cd packages/codex && npm test)               # 12 项：Codex 插件（manifest/hook、项目归属、零依赖 MCP 与工具契约对拍）
+(cd packages/pi && npm install --legacy-peer-deps && npm test)   # 20 + 8 项：pi 扩展（mock pi）+ vendor-sync
+(cd packages/mcp && npm install && npm test)   # 17 + 8 项：MCP 形态（SDK stdio 客户端端到端 + 与 DSH 插件工具/输出对拍 + stdout 纯净）+ vendor-sync
+(cd packages/codex && npm test)               # 14 + 8 项：Codex 插件（manifest/hook、项目归属、零依赖 MCP 与工具契约对拍）+ vendor-sync
 (cd packages/claude && npm test)              # 25 项：Claude Code 插件（hooks、15 工具 MCP、工作区 Wiki、vendor 对拍）
-(cd packages/opencode && npm install && npm test)  # 12 + 7 项：OpenCode V2 插件（context hook、15 个 JSON-Schema 工具、会话工作区）+ vendor-sync
-(cd packages/trae && npm test)               # 4 + 12 项：Trae CLI 2.0 Codex 兼容适配 + Codex 插件测试
-(cd packages/mimo && npm install && npm test)   # 9 项：MiMo Code 插件（mock 宿主：工具注册/参数校验/每轮注入/全局默认切换）
-node --test tests/local-wiki.test.mjs    # 4 项：工作区隔离、OKF 写入和并发索引与日志
+(cd packages/opencode && npm install && npm test)  # 12 + 8 项：OpenCode V2 插件（context hook、15 个 JSON-Schema 工具、会话工作区）+ vendor-sync
+(cd packages/trae && npm test)               # 4 + 14 项：Trae CLI 2.0 Codex 兼容适配 + Codex 插件测试
+(cd packages/mimo && npm install && npm test)   # 9 + 8 项：MiMo Code 插件（mock 宿主：工具注册/参数校验/每轮注入/全局默认切换）+ vendor-sync
+(cd packages/doubao && npm test)              # 16 + 8 项：豆包工作插件包（构建/ZIP/plugin.json/图标/校验/skill CLI 对拍）+ vendor-sync
+node --test tests/local-wiki.test.mjs    # 13 项：工作区隔离、OKF 写入、多目录 root/别名选择、主库骨架写入顺序、DSH 0.4 回退和并发日志
 node --test tests/three-forms.test.mjs   # 5 项：三形态读写同一 bundle 一致性
 node --test tests/ref-abs-path.test.mjs  # 19 项：概念引用带真实绝对路径（尖括号包裹）、id 语义未被污染、cwd 相对解析死链锁死
 node --test tests/overview.test.mjs      # 24 项：wiki_list 全量清单（每条标题都列出、不带绝对路径、不静默截断、不切断半行）
 node --test tests/new-forms.test.mjs      # 18 项：Claude Code / OpenCode / Trae / WorkBuddy 探针的独立验收测试
-node --test tests/vendor-sync.test.mjs   # 7 项：vendor-core 快照与 packages/core 逐字节一致（dsh/mcp/pi/codex/claude/opencode/doubao/mimo；守「改 core 忘同步 vendor」的假绿）
+node --test tests/vendor-sync.test.mjs   # 8 项：vendor-core 快照与 packages/core 逐字节一致（dsh/mcp/pi/codex/claude/opencode/doubao/mimo + skill bin/wiki-core）+ 工具层对拍 + skill npm 文件清单（守「改 core 忘同步 vendor」的假绿）
 #   ^ 同时追加进 packages/{mcp,pi,codex,mimo,doubao} 的 test script（claude / opencode 也有等价的包内 vendor/工具层对拍；OpenCode 的 npm test 还会跑本闸门）：这些形态优先加载 vendor-core，
 #     快照落后就会静默跑旧逻辑 —— 闸门必须跑在它们跑的地方，否则形同虚设。
 ```
@@ -215,7 +219,7 @@ node --test tests/vendor-sync.test.mjs   # 7 项：vendor-core 快照与 package
 
 npm 包通过 GitHub Actions 的 **Publish npm packages** workflow 发布（npm Trusted Publishing / OIDC，无需每次 2FA，也不需要 npm token）。推送 `v*` tag 或手动触发 workflow 即可；已存在或 `private` 的包会跳过。
 
-首次需在 npm 为每个公开包配置 Trusted Publisher：仓库 `sidleo/llm-wiki`，workflow 文件名 `publish.yml`，允许 `npm publish`。可用 `npm trust github <package> --file publish.yml --repository sidleo/llm-wiki --allow-publish`（需要一次性交互式 2FA；同一 5 分钟窗口内可批量配置）。`@sidleo3/trae-wiki` 是私有适配包，不发布。
+10 个公开包已配置并通过首次发布验证的 Trusted Publisher，正常升级版本不需要 npm 登录、2FA 或重新配置。新增包（或仓库名、workflow 文件名变化后重建连接）时用 `npm trust github <package> --file publish.yml --repository sidleo/llm-wiki --allow-publish`（需要一次性交互式 2FA；同一 5 分钟窗口内可批量配置）。`@sidleo3/trae-wiki` 是私有适配包，不发布。
 
 ## 许可
 

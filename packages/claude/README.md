@@ -78,7 +78,7 @@ CLAUDE_PROJECT_DIR="$PWD" node packages/claude/server/wiki-mcp.mjs --check
 
 - 14 个 `wiki_*` 与 DSH / Codex / MCP 形态同名、同参、同输出（来自同步的 `packages/mcp/lib/tools.mjs`）。
 - `wiki_local` 参数逐字沿用 `core.LOCAL_WIKI_TOOL`：`action`（`list` / `search` / `get` / `rules` /
-  `create` / `update` / `validate`）、`path`、`query`、`type`、`title`、`description`、`body`。
+  `create` / `update` / `validate`）、`root`（目标库目录或 `primary`；省略时读全部已有库、写主库）、`path`、`query`、`type`、`title`、`description`、`body`。
 - `.mcp.json` 设了 `"alwaysLoad": true`，15 个工具定义随会话直接加载，不依赖 tool search
   才发现（已在 2.1.326 的请求体中验证：15 个工具无 `defer_loading`）。
 - 手动调用 skill：`/llm-wiki:wiki`；skill 也会按 `description` 自动触发。

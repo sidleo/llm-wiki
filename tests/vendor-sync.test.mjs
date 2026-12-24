@@ -25,10 +25,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(__dirname, '..')
 const CORE = join(ROOT, 'packages', 'core')
 
-/** 含 vendor-core 的形态；skill 形态用 `bin/wiki-core`（自包含产物，见 build-standalone）。 */
-const VENDOR_FORMS = ['dsh', 'mcp', 'pi', 'codex', 'doubao', 'mimo', 'claude', 'opencode']
+/** 含 vendor-core 的形态；skill 形态用 `bin/wiki-core`（随 npm 包发布的自包含产物）。 */
+const VENDOR_FORMS = ['dsh', 'mcp', 'pi', 'codex', 'doubao', 'mimo', 'claude', 'opencode', 'skill']
 
-const vendorDir = (form) => join(ROOT, 'packages', form, 'vendor-core')
+const vendorDir = (form) => join(ROOT, 'packages', form, ...(form === 'skill' ? ['bin', 'wiki-core'] : ['vendor-core']))
 
 /** core 的 index.mjs + lib/*.mjs 是 vendor 的全部内容。 */
 async function coreFiles() {
@@ -44,9 +44,21 @@ describe('vendor-core 快照一致性（防「改 core 忘同步 vendor」的假
         const p = join(vendorDir(form), rel)
         await assert.doesNotReject(
           () => readFile(p),
-          `${form}/vendor-core/${rel} 缺失——vendor 落后于 core，该形态会在运行时静默跑旧逻辑。修复：node packages/${form}/scripts/sync-vendor.mjs`,
+          `${form}/${form === 'skill' ? 'bin/wiki-core' : 'vendor-core'}/${rel} 缺失——vendor 落后于 core，该形态会在运行时静默跑旧逻辑。修复：node packages/${form}/scripts/sync-vendor.mjs`,
         )
       }
+    }
+  })
+
+  test('skill npm 包的文件清单带上内置 core', async () => {
+    const pkg = JSON.parse(await readFile(join(ROOT, 'packages', 'skill', 'package.json'), 'utf8'))
+    assert.ok(
+      pkg.files.includes('bin/') || pkg.files.includes('bin/wiki-core/'),
+      'packages/skill/package.json 的 files 必须包含 bin/（或 bin/wiki-core/），否则 npm 安装后 wiki CLI 找不到 core',
+    )
+    const files = await coreFiles()
+    for (const rel of files) {
+      await assert.doesNotReject(() => readFile(join(ROOT, 'packages', 'skill', 'bin', 'wiki-core', rel)))
     }
   })
 
@@ -60,17 +72,17 @@ describe('vendor-core 快照一致性（防「改 core 忘同步 vendor」的假
         try {
           vendorBuf = await readFile(join(vendorDir(form), rel))
         } catch {
-          drifted.push(`${form}/${rel}: 缺失`)
+          drifted.push(`${form}/${form === 'skill' ? 'bin/wiki-core' : 'vendor-core'}/${rel}: 缺失`)
           continue
         }
-        if (!coreBuf.equals(vendorBuf)) drifted.push(`${form}/${rel}: 内容不一致`)
+        if (!coreBuf.equals(vendorBuf)) drifted.push(`${form}/${form === 'skill' ? 'bin/wiki-core' : 'vendor-core'}/${rel}: 内容不一致`)
       }
     }
     assert.deepStrictEqual(
       drifted,
       [],
       `vendor-core 与 core 已漂移（这会让集成路径静默跑旧逻辑，而单测可能仍绿）：\n  ${drifted.join('\n  ')}\n` +
-        `修复：逐个跑 node packages/{dsh,mcp,pi,doubao,mimo,claude,opencode}/scripts/sync-vendor.mjs 与 node packages/codex/scripts/sync-upstream.mjs`,
+        `修复：逐个跑 node packages/{dsh,mcp,pi,doubao,mimo,claude,opencode,skill}/scripts/sync-vendor.mjs 与 node packages/codex/scripts/sync-upstream.mjs`,
     )
   })
 
@@ -168,7 +180,7 @@ describe('vendor-core 快照一致性（防「改 core 忘同步 vendor」的假
       for (const rel of ['lib/ref.mjs', 'lib/overview.mjs']) {
         const src = await readFile(join(CORE, rel))
         const dst = await readFile(join(vendorDir(form), rel))
-        assert.ok(src.equals(dst), `${form}/vendor-core/${rel} 与 core 不一致`)
+        assert.ok(src.equals(dst), `${form}/${form === 'skill' ? 'bin/wiki-core' : 'vendor-core'}/${rel} 与 core 不一致`)
       }
     }
   })

@@ -43,6 +43,17 @@ node packages/skill/bin/wiki.mjs list
 
 验证：`wiki list --dataDir examples/demo-bundle`
 
+## 方式 C：从 npm 安装（自包含 CLI）
+
+```bash
+npm install -g @sidleo3/llm-wiki-skill
+wiki list --dataDir examples/demo-bundle
+```
+
+npm 包自带 `SKILL.md`、`bin/wiki.mjs` 和内置 core（`bin/wiki-core/`），无需另装
+`@sidleo3/llm-wiki-core`。需要放进宿主 skills 目录时，把包内的 `SKILL.md` 复制过去，
+并把 `wiki` 命令装到 PATH（上面的全局安装即可）。
+
 ## 3. 数据目录
 
 - 默认 `~/.agents/wiki`

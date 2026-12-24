@@ -80,7 +80,7 @@ describe('Claude Code MCP 服务端（stdio）', () => {
       encoding: 'utf8',
     })
     assert.equal(r.status, 0, r.stderr)
-    assert.match(r.stdout, /llm-wiki Claude Code MCP 服务端 0\.9\.0/)
+    assert.match(r.stdout, /llm-wiki Claude Code MCP 服务端 0\.9\.1/)
     assert.match(r.stdout, /--- tools（15）---/)
     assert.match(r.stdout, /wiki_local\s+\(action, root, path, query, type, title, description, body\)/)
     assert.match(r.stdout, new RegExp(`工作区 Wiki：${escapeRe(join(ws, '.llm-wiki', 'workspace'))}`))
@@ -97,7 +97,7 @@ describe('Claude Code MCP 服务端（stdio）', () => {
       assert.equal(init.protocolVersion, '2025-06-18')
       assert.equal(init.serverInfo.name, 'claude-wiki')
       assert.equal(init.serverInfo.title, 'LLM Wiki for Claude Code')
-      assert.equal(init.serverInfo.version, '0.9.0')
+      assert.equal(init.serverInfo.version, '0.9.1')
       assert.deepEqual(init.capabilities.tools, {})
       assert.match(init.instructions, /^## 通用知识库（llm-wiki · OKF v0\.2）/)
       assert.ok(init.instructions.length <= 4000, `server instructions 必须自截到 4000，实际 ${init.instructions.length}`)

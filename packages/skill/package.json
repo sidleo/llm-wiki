@@ -1,6 +1,6 @@
 {
   "name": "@sidleo3/llm-wiki-skill",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "llm-wiki skill bundle: SKILL.md instructions + wiki CLI (mirrors @sidleo3/llm-wiki-core tools) for any agent harness that loads Agent Skills.",
   "type": "module",
   "bin": {
@@ -14,6 +14,9 @@
     "node": ">=18.0.0"
   },
   "license": "MIT",
+  "scripts": {
+    "sync-vendor": "node scripts/sync-vendor.mjs"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/sidleo/llm-wiki.git",
