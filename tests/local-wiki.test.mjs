@@ -138,3 +138,153 @@ test('DSH injects and writes only for an actual workspace member using the sessi
     await assert.rejects(access(join(other, '.llm-wiki')), { code: 'ENOENT' })
   }
 })
+
+test('DSH 0.4.0 locates the project Wiki by session membership and the default environment main directory', async (t) => {
+  const parent = await fixture(t)
+  const main = join(parent, 'main')
+  const secondary = join(parent, 'secondary')
+  await Promise.all([mkdir(main), mkdir(secondary)])
+  await runLocalWiki(secondary, { action: 'create', path: 'sec-fact', type: 'Reference', title: 'Secondary fact', body: 'Secondary only.' })
+  const workspace = { defaultEnvironmentId: 'env-1', sessionIds: ['member'], title: 'multi-folder' }
+  const resources = [{ kind: 'dir', path: main }, { kind: 'dir', path: secondary }]
+  const environments = {
+    mainDirectory(id) {
+      assert.equal(id, 'env-1')
+      return main
+    },
+    require(id) {
+      assert.equal(id, 'env-1')
+      return { resources }
+    },
+  }
+  const registry = {
+    resolveBySession(id) { return id === 'member' ? workspace : undefined },
+    async resolveByPath() { throw new Error('0.4.0 不应按 cwd 反查工作区') },
+    environments,
+  }
+  const tools = new Map()
+  const handlers = new Map()
+  const ctx = {
+    get: (name) => name === 'workspaceRegistry' ? registry : undefined,
+    tools: { register(definition, options) { tools.set(definition.name, { definition, options }) } },
+    on(event, handler) { handlers.set(event, handler) },
+    inject(deps, callback) { if (deps.includes('workspaceRegistry')) callback(ctx) },
+  }
+  apply(ctx, { dataDir: join(parent, 'global') })
+  const agent = (id, cwd) => ({ ctx, session: { header: { id, cwd } } })
+  const member = agent('member', secondary)
+  const outsider = agent('outsider', main)
+  const local = tools.get('wiki_local')
+  assert.equal(await local.options.when({ agent: member }), true)
+  assert.equal(await local.options.when({ agent: outsider }), false)
+  async function assemble(agent) {
+    const assembly = { sections: [], contexts: [] }
+    await handlers.get('system-prompt/assemble')(assembly, { agent }, async () => assembly)
+    return assembly
+  }
+  const active = await assemble(member)
+  const inactive = await assemble(outsider)
+  assert.deepEqual(active.sections, inactive.sections)
+  const context = active.contexts.find((item) => item.name === 'wiki-registry:workspace')
+  assert.equal(context.interpolate, false)
+  assert.ok(context.text.includes(`主库（默认写入）：${main} → ${join(main, '.llm-wiki', 'workspace')}`))
+  assert.ok(context.text.includes(`副库（可写）：${secondary} → ${join(secondary, '.llm-wiki', 'workspace')}`))
+  assert.match(context.text, /拿不准就写主库/)
+  assert.ok(!inactive.contexts.some((item) => item.name === 'wiki-registry:workspace'))
+  const input = { action: 'create', path: 'workspace-fact', type: 'Reference', body: 'Only this workspace.' }
+  assert.match((await local.definition.execute(input, { agent: outsider })).text, /未加入/)
+  await assert.rejects(access(join(main, '.llm-wiki')), { code: 'ENOENT' })
+  const created = await local.definition.execute(input, { agent: member })
+  assert.match(created.text, /已创建/)
+  assert.ok(created.text.includes('写入：主库'))
+  assert.ok(created.text.includes(main))
+  await access(join(main, '.llm-wiki', 'workspace', 'workspace-fact.md'))
+  await assert.rejects(access(join(secondary, '.llm-wiki', 'workspace', 'workspace-fact.md')), { code: 'ENOENT' })
+  const toSecondary = await local.definition.execute(
+    { action: 'create', path: 'sec-new', type: 'Reference', body: 'Only secondary.', root: secondary },
+    { agent: member },
+  )
+  assert.match(toSecondary.text, /已创建/)
+  assert.ok(toSecondary.text.includes('写入：副库'))
+  await access(join(secondary, '.llm-wiki', 'workspace', 'sec-new.md'))
+  const listed = await local.definition.execute({ action: 'list' }, { agent: member })
+  assert.ok(listed.text.includes(`【主库（默认写入）】${main}`))
+  assert.ok(listed.text.includes(`【副库（可写）】${secondary}`))
+  assert.match(listed.text, /sec-fact/)
+  assert.match(listed.text, /workspace-fact/)
+  const onlySecondary = await local.definition.execute({ action: 'list', root: secondary }, { agent: member })
+  assert.match(onlySecondary.text, /sec-fact/)
+  assert.doesNotMatch(onlySecondary.text, /workspace-fact/)
+})
+
+test('multi-root local Wiki reads existing libraries, writes primary by default, and only writes existing secondaries by root', async (t) => {
+  const main = await fixture(t)
+  const secondary = await fixture(t)
+  const missing = await fixture(t)
+  const mainWiki = join(main, '.llm-wiki', 'workspace')
+  const secWiki = join(secondary, '.llm-wiki', 'workspace')
+  await runLocalWiki(secondary, { action: 'create', path: 'sec-fact', type: 'Reference', title: 'Secondary fact', body: 'Only in secondary.' })
+  await writeFile(join(secWiki, 'AGENTS.md'), '# Secondary rules\nSecondary rule.\n')
+
+  assert.match(await runLocalWiki([main, secondary, missing], { action: 'list' }), new RegExp(`【主库（默认写入）】${main}`))
+  const context = await buildLocalWikiContext([main, secondary, missing], { label: '当前项目', commands: 'wiki_local' })
+  assert.ok(context.includes(`主库（默认写入）：${main} → ${mainWiki}`))
+  assert.ok(context.includes(`副库（可写）：${secondary} → ${secWiki}`))
+  assert.ok(!context.includes(missing))
+  assert.match(context, /拿不准就写主库/)
+  await assert.rejects(access(mainWiki), { code: 'ENOENT' })
+
+  const searched = await runLocalWiki([main, secondary], { action: 'search', query: 'Secondary' })
+  assert.ok(searched.includes(`【副库（可写）】${secondary}`))
+  assert.match(searched, /sec-fact/)
+  const got = await runLocalWiki([main, secondary], { action: 'get', path: 'sec-fact' })
+  assert.ok(got.includes(`【副库（可写）】${secondary}`))
+  assert.match(got, /Only in secondary/)
+
+  assert.match(await runLocalWiki([main, secondary], { action: 'rules' }), /Secondary rule/)
+  const secRules = await runLocalWiki([main, secondary], { action: 'rules', root: secondary })
+  assert.match(secRules, /Secondary rule/)
+  assert.doesNotMatch(secRules, /Main rule/)
+
+  await assert.rejects(
+    runLocalWiki([main, secondary], { action: 'update', path: 'sec-fact', body: 'wrong root' }),
+    (error) => /概念不存在/.test(error.message) && /root/.test(error.message) && error.message.includes(secondary),
+  )
+  await assert.rejects(
+    runLocalWiki([main, secondary, missing], { action: 'create', path: 'nope', type: 'Reference', body: 'x', root: missing }),
+    /次要目录尚未建立知识库/,
+  )
+  await assert.rejects(access(join(missing, '.llm-wiki')), { code: 'ENOENT' })
+
+  const updated = await runLocalWiki([main, secondary], { action: 'update', path: 'sec-fact', body: 'Updated in secondary.', root: secondary })
+  assert.match(updated, /已更新/)
+  assert.match(updated, /写入：副库/)
+  assert.match(await readFile(join(secWiki, 'sec-fact.md'), 'utf8'), /Updated in secondary/)
+  await access(join(mainWiki, 'index.md'))
+  await access(join(mainWiki, 'log.md'))
+  assert.match(await runLocalWiki(main, { action: 'validate' }), /OKF v0\.2 合规/)
+  await writeFile(join(mainWiki, 'AGENTS.md'), '# Main rules\nMain rule.\n')
+  const allRules = await runLocalWiki([main, secondary], { action: 'rules' })
+  assert.ok(allRules.includes(`【主库（默认写入）】${main}`))
+  assert.ok(allRules.includes(`【副库（可写）】${secondary}`))
+  assert.match(allRules, /Main rule/)
+  assert.match(allRules, /Secondary rule/)
+
+  const created = await runLocalWiki([main, secondary], { action: 'create', path: 'main-fact', type: 'Reference', body: 'Main only.' })
+  assert.match(created, /已创建/)
+  assert.match(created, /写入：主库/)
+  await access(join(mainWiki, 'main-fact.md'))
+  await assert.rejects(access(join(secWiki, 'main-fact.md')), { code: 'ENOENT' })
+  const createdSec = await runLocalWiki([main, secondary], { action: 'create', path: 'sec-new', type: 'Reference', body: 'Second.', root: secondary })
+  assert.match(createdSec, /写入：副库/)
+  await access(join(secWiki, 'sec-new.md'))
+  await assert.rejects(access(join(mainWiki, 'sec-new.md')), { code: 'ENOENT' })
+
+  await runLocalWiki([main, secondary], { action: 'create', path: 'shared', type: 'Reference', body: 'Primary copy.' })
+  await runLocalWiki([main, secondary], { action: 'create', path: 'shared', type: 'Reference', body: 'Secondary copy.', root: secondary })
+  const both = await runLocalWiki([main, secondary], { action: 'get', path: 'shared' })
+  assert.ok(both.includes(`【主库（默认写入）】${main}`))
+  assert.ok(both.includes(`【副库（可写）】${secondary}`))
+  assert.match(both, /Primary copy/)
+  assert.match(both, /Secondary copy/)
+})

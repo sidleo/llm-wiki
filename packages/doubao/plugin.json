@@ -1,6 +1,6 @@
 {
   "name": "llm-wiki",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Use a local OKF v0.2 llm-wiki knowledge bundle from Doubao Work: search tables, metric definitions, playbooks and pitfalls, record verified findings, and maintain a per-project wiki. Self-contained skill with its own CLI; no external service or API key required.",
   "extensions": {
     "com.doubao": {

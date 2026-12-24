@@ -5,8 +5,9 @@ Codex 形态把 llm-wiki 接进 Codex 插件体系，目标是尽量对齐最完
 - **内置 skill**：`skills/wiki/SKILL.md` 负责“何时必须查库、怎么检索、何时主动记录”。
 - **14 个 `wiki_*` MCP 工具**：与 DSH / Pi / MCP / Skill 形态同名、同参、同输出。
 - **会话规则注入**：`UserPromptSubmit` / `SessionStart` hook 注入恒定引导 + 当前 bundle/目录 + 各目录 `APPEND_SYSTEM_PROMPT.md`，规则变化后下一轮自动刷新；内容未变不重复注入。
-- **项目 Wiki**：ChatGPT Work / Codex 本地项目会话使用主目录下的 `.llm-wiki/projects/<项目 ID>/`，
-  查阅和主动记录提示由 hook 注入。首次写入时建库。
+- **项目 Wiki**：ChatGPT Work / Codex 本地项目会话按项目配置的目录读取各自已有的
+  `.llm-wiki/projects/<项目 ID>/`，默认写入主目录（Primary）下的那份；副库已有知识库时才可用
+  `root` 写入。查阅和主动记录提示由 hook 注入。
 - **同一份数据与注册表**：默认 `~/.agents/wiki`，多目录走
   `~/.agents/wiki-registry.json`；写入门控、trust、Git 同步仍然只由 `packages/core` 实现。
 - **自包含**：插件内嵌 `vendor-core` 与 MCP 工具层，自带轻量 stdio transport。
@@ -66,10 +67,12 @@ codex plugin add codex@personal
 
 ## 项目 Wiki
 
-插件根据当前会话 ID 查询宿主保存的项目归属，使用已配置的第一个项目目录（Primary）。
-同一项目里的次要目录和 worktree 共用这个落点。共享主目录的项目按 ID 各自保存知识。
-普通会话、没有可访问主目录的项目会话
-以及无法解析项目归属的会话不启用此功能。
+插件根据当前会话 ID 查询宿主保存的项目归属，读取项目根目录列表（`project_roots` 按 position
+排序，第一项是主目录/Primary）。每个根目录下已有的 `.llm-wiki/projects/<项目 ID>/` 都是该项目的
+知识库：读操作默认合并所有已有知识库并标注来源，写操作默认写主目录；可用 `root` 指定已建库的
+次要目录，没有知识库的次要目录不能写入。首次写副库时会自动建好主目录的库骨架。
+worktree 与会话 `cwd` 不参与定位；共享主目录的不同项目按项目 ID 各自保存知识。
+普通会话、没有可访问主目录的项目会话以及无法解析项目归属的会话不启用此功能。
 
 插件只读本地项目状态，按 `config.toml` 中的 `sqlite_home`、`CODEX_SQLITE_HOME`、
 `CODEX_HOME` 的顺序定位状态库。通过环境变量指定其他目录时，请用绝对路径，便于切换工作目录后仍能找到状态库。

@@ -24,7 +24,7 @@
 
 ## 工作区与项目 Wiki
 
-DSH 按会话所属工作区定位；pi 用会话 `cwd`、MiMo Code 用 `PluginInput.directory`、Claude Code 用 `CLAUDE_PROJECT_DIR`、OpenCode 用会话 `location.directory` 作工作区根——它们都使用 `<工作区>/.llm-wiki/workspace/`。ChatGPT Work / Codex 使用 `<主目录>/.llm-wiki/projects/<项目 ID>/`。Trae CLI 2.0 复用 Codex 插件，没有工作区 `wiki_local`。共用主目录的不同项目各有自己的 Wiki。切换命令目录或添加次要目录后，同一项目仍使用同一份 Wiki。项目需要有本地运行时可访问的主目录。
+DSH 按会话所属工作区定位；pi 用会话 `cwd`、MiMo Code 用 `PluginInput.directory`、Claude Code 用 `CLAUDE_PROJECT_DIR`、OpenCode 用会话 `location.directory` 作工作区根——它们都使用 `<工作区>/.llm-wiki/workspace/`。ChatGPT Work / Codex 使用 `<主目录>/.llm-wiki/projects/<项目 ID>/`；共享主目录的不同项目按项目 ID 各有自己的 Wiki。Trae CLI 2.0 复用 Codex 插件，没有工作区 `wiki_local`。DSH 与 Codex 可配置多个目录：每个目录下已有的知识库默认都会被读取并标注来源，写入默认进主目录那份，次要目录只有已经建好知识库时才能用 `root` 写入；首次写副库时自动建好主目录的库骨架，拿不准就写主目录。其余形态仍只有一个工作区根。切换命令目录不改变落点；项目需要有本地运行时可访问的主目录。
 
 符合条件的会话自动收到查阅和记录知识的提示，首次实际写入时建库。用户可在 Wiki 根目录及其子目录添加 `AGENTS.md`，约定知识内容和目录分工。项目内写入无需 Wiki 确认，使用 agent 来源标记。规则来源是内置提示和用户创建的 `AGENTS.md`。
 

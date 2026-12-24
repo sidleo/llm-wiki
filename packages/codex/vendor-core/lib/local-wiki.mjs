@@ -1,5 +1,5 @@
 import { lstat, mkdir, mkdtemp, readdir, rename, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { buildGraph, RESERVED } from './bundle.mjs'
 import { resolveRules } from './rules.mjs'
@@ -7,6 +7,7 @@ import { getConcept, searchGraph } from './search.mjs'
 import { formatConceptRef } from './ref.mjs'
 import { createConcept, updateConcept } from './write.mjs'
 import { validateBundle } from './validate.mjs'
+import { appendLog, updateIndex } from './indexlog.mjs'
 
 const DIRECTORY = '.llm-wiki'
 const OPERATIONS = ['list', 'search', 'get', 'rules', 'create', 'update', 'validate']
@@ -14,12 +15,13 @@ const RESERVED_NAMES = new Set([...RESERVED].map((name) => name.toLowerCase().re
 
 export const LOCAL_WIKI_TOOL = {
   name: 'wiki_local',
-  description: '读写当前工作区或项目的 Wiki。先 list 或 search，再用 get 读全文。写入前用 rules 读取目标目录的 AGENTS.md，随后直接 create 或 update。',
+  description: '读写当前工作区或项目的 Wiki（可含主库和已有知识库的次要目录）。先 list 或 search，再用 get 读全文。写入前用 rules 读取目标库的 AGENTS.md，随后直接 create 或 update。默认写主库；次要目录已有知识库时可用 root 指定。',
   parameters: {
     type: 'object',
     additionalProperties: false,
     properties: {
       action: { type: 'string', enum: OPERATIONS },
+      root: { type: 'string', description: '目标库所在的工作区/项目目录（见 list 输出的库目录）；省略或 primary = 主库。读操作省略时合并所有已有知识库；写操作指定次要目录时，该目录必须已有知识库。' },
       path: { type: 'string', description: 'get/create/update 用概念 ID。rules 用概念所在的相对目录，省略则读根规则。' },
       query: { type: 'string', description: 'search 的关键词' },
       type: { type: 'string', description: 'OKF type，create 时必填' },
@@ -75,6 +77,56 @@ async function wikiRoot(scopeRoot, projectId) {
   return root
 }
 
+function scopeList(scopeRoot) {
+  return Array.isArray(scopeRoot) ? scopeRoot : [scopeRoot]
+}
+
+async function wikiExists(root) {
+  try {
+    return (await lstat(root)).isDirectory()
+  } catch (error) {
+    if (error.code === 'ENOENT') return false
+    throw error
+  }
+}
+
+async function resolveLibraries(scopeRoots, projectId) {
+  const scopes = scopeList(scopeRoots)
+  if (!scopes.length) throw new Error('当前会话没有可用的工作区或项目主目录')
+  const libraries = []
+  for (let i = 0; i < scopes.length; i++) {
+    let root
+    let exists = false
+    try {
+      root = await wikiRoot(scopes[i], projectId)
+      exists = await wikiExists(root)
+    } catch (error) {
+      if (i === 0) throw error
+      continue
+    }
+    libraries.push({
+      scope: scopes[i],
+      root,
+      primary: libraries.length === 0,
+      exists,
+    })
+  }
+  return libraries
+}
+
+function librarySection(library, text) {
+  return `【${library.primary ? '主库（默认写入）' : '副库（可写）'}】${library.scope}\n${text}`
+}
+
+function selectLibrary(libraries, root) {
+  if (root === undefined || root === null || root === '' || root === 'primary') return libraries[0]
+  if (typeof root !== 'string') throw new Error('root 必须是目录路径或 primary')
+  const target = libraries.find((lib) =>
+    resolve(lib.scope) === resolve(root) || resolve(lib.root) === resolve(root))
+  if (!target) throw new Error(`未找到指定的知识库：${root}（可用目录：${libraries.map((lib) => lib.scope).join('、')}）`)
+  return target
+}
+
 async function localRules(root, parts) {
   let dir = root
   await assertPath(join(dir, 'AGENTS.md'), false)
@@ -110,7 +162,31 @@ function withoutGateSection(text) {
 }
 
 export async function buildLocalWikiContext(scopeRoot, { label, commands, maxChars = 4000, projectId }) {
-  const root = join(scopeRoot, ...wikiDirectories(projectId))
+  const scopes = scopeList(scopeRoot)
+  if (scopes.length > 1) {
+    let readable = []
+    let failure = ''
+    try {
+      const libraries = await resolveLibraries(scopes, projectId)
+      readable = libraries.filter((lib) => lib.primary || lib.exists)
+    } catch (error) {
+      failure = error.message
+    }
+    const lines = [
+      `【${label} Wiki】多目录：主库默认写入，副库已有知识库才可写`,
+      ...readable.map((lib) => `- ${lib.primary ? '主库（默认写入）' : '副库（可写）'}：${lib.scope} → ${lib.root}`),
+      `用 ${commands} 读写本 Wiki。需要本范围的既有知识时先用 list 或 search，再用 get 阅读条目；读操作省略 root 时合并所有已有知识库（结果按库标注），也可用 root 指定某一个库。`,
+      `写操作省略 root 写主库；只有内容明确只属于某个次要目录，且该目录已有知识库时，才把 root 设为该目录写入；副库没有知识库时不能新建。拿不准就写主库。写入结果会回显实际目录。`,
+      `每轮结束前，主动把本轮得到的、可复用且已核实的本范围知识写入这里。包括事实、约定、操作方法和踩坑结论。先检索，已有条目就 update，否则 create。`,
+      `写前用 rules 读目标库的 AGENTS.md 并遵守其内容约定（副库要带 root）。这里的写入直接执行，无需确认。只记录本范围内的知识，排除密钥、完整对话、临时过程和其他项目的内容。`,
+      `AGENTS.md 由用户维护。`,
+    ]
+    if (failure) lines.push('', `读取 Wiki 目录失败：${failure}`)
+    const text = lines.join('\n')
+    return text.length <= maxChars ? text : text.slice(0, maxChars) + '\n…（用 rules 查看完整规则）'
+  }
+  const scope = scopes[0]
+  const root = join(scope, ...wikiDirectories(projectId))
   const lines = [
     `【${label} Wiki】${root}`,
     `用 ${commands} 读写本 Wiki。需要本范围的既有知识时先用 list 或 search，再用 get 阅读条目。`,
@@ -119,7 +195,7 @@ export async function buildLocalWikiContext(scopeRoot, { label, commands, maxCha
     '把记录保存在本 Wiki。首次写入时建立目录。AGENTS.md 由用户维护。',
   ]
   try {
-    await wikiRoot(scopeRoot, projectId)
+    await wikiRoot(scope, projectId)
     const rules = await localRules(root, [])
     for (const rule of rules) lines.push('', `### ${rule.path}`, rule.content)
   } catch (error) {
@@ -221,39 +297,106 @@ async function writeConcept(root, { action, path, type, title, description, body
   })
 }
 
+async function ensurePrimaryWiki(root) {
+  await withWriteLock(root, async () => {
+    if (!await assertPath(join(root, 'index.md'), false)) await updateIndex(root, { okfVersion: '0.2' })
+    if (!await assertPath(join(root, 'log.md'), false)) await appendLog(root, 'Creation', '初始化默认知识库')
+  })
+}
+
 export async function runLocalWiki(scopeRoot, args, { projectId, producer, version } = {}) {
-  const root = await wikiRoot(scopeRoot, projectId)
-  switch (args.action) {
+  const scopes = scopeList(scopeRoot)
+  const multi = scopes.length > 1
+  const libraries = await resolveLibraries(scopes, projectId)
+  const primary = libraries[0]
+  const action = args.action
+
+  if (action === 'create' || action === 'update') {
+    const target = selectLibrary(libraries, args.root)
+    if (!target.primary && !target.exists) {
+      throw new Error(`次要目录尚未建立知识库，不能写入：${target.scope}（请写主库）`)
+    }
+    let result
+    try {
+      result = await writeConcept(target.root, args, { producer, version })
+    } catch (error) {
+      if (action === 'update' && /^概念不存在/.test(error.message || '')) {
+        const elsewhere = []
+        for (const lib of libraries) {
+          if (lib === target || !lib.exists) continue
+          const concept = await getConcept(lib.root, args.path).catch(() => null)
+          if (concept) elsewhere.push(lib.scope)
+        }
+        if (elsewhere.length) throw new Error(`${error.message}；该概念在：${elsewhere.join('、')}（更新请用 root 指定）`)
+      }
+      throw error
+    }
+    if (!target.primary) await ensurePrimaryWiki(primary.root)
+    return multi ? `${result}（写入：${target.primary ? '主库' : '副库'} ${target.scope}）` : result
+  }
+
+  let targets
+  if (args.root === undefined || args.root === null || args.root === '') {
+    targets = multi ? libraries.filter((lib) => lib.primary || lib.exists) : [primary]
+  } else {
+    const target = selectLibrary(libraries, args.root)
+    if (multi && !target.primary && !target.exists) return `该知识库尚未建立：${target.scope}`
+    targets = [target]
+  }
+  const section = (lib, text) => multi ? librarySection(lib, text) : text
+
+  switch (action) {
     case 'list': {
-      const { nodes } = await buildGraph(root)
-      const lines = [...nodes.values()].map((concept) => formatConceptRef(root, concept))
-      return lines.join('\n') || '（当前 Wiki 暂无条目）'
+      const out = []
+      for (const lib of targets) {
+        const { nodes } = await buildGraph(lib.root)
+        const lines = [...nodes.values()].map((concept) => formatConceptRef(lib.root, concept))
+        out.push(section(lib, lines.join('\n') || '（当前 Wiki 暂无条目）'))
+      }
+      return out.join('\n\n')
     }
     case 'search': {
       if (!args.query?.trim()) throw new Error('请提供关键词')
-      const results = searchGraph(await buildGraph(root), args.query)
-      return results.map((concept) => formatConceptRef(root, concept)).join('\n') || '（无匹配）'
+      const out = []
+      for (const lib of targets) {
+        const results = searchGraph(await buildGraph(lib.root), args.query)
+        if (!results.length) continue
+        out.push(section(lib, results.map((concept) => formatConceptRef(lib.root, concept)).join('\n')))
+      }
+      return out.join('\n\n') || '（无匹配）'
     }
     case 'get': {
       relativeParts(args.path)
-      const concept = await getConcept(root, args.path)
-      if (!concept) return `未找到：${args.path}`
-      if (concept.ambiguous) return `请指定概念 ID：${concept.candidates.join('、')}`
-      const backlinks = concept.backlinks.map((entry) => formatConceptRef(root, entry))
-      return [formatConceptRef(root, concept), concept.desc, concept.body.trim(), ...backlinks.map((entry) => `入链：${entry}`)].filter(Boolean).join('\n\n')
+      const out = []
+      for (const lib of targets) {
+        const concept = await getConcept(lib.root, args.path)
+        if (!concept) continue
+        if (concept.ambiguous) {
+          out.push(section(lib, `请指定概念 ID：${concept.candidates.join('、')}`))
+          continue
+        }
+        const backlinks = concept.backlinks.map((entry) => formatConceptRef(lib.root, entry))
+        out.push(section(lib, [formatConceptRef(lib.root, concept), concept.desc, concept.body.trim(), ...backlinks.map((entry) => `入链：${entry}`)].filter(Boolean).join('\n\n')))
+      }
+      return out.join('\n\n') || `未找到：${args.path}`
     }
     case 'rules': {
       const parts = args.path ? relativeParts(args.path) : []
-      const rules = await localRules(root, parts)
-      if (!rules.length) return '（当前目录没有 AGENTS.md 规则）'
-      return ['【AGENTS.md】（根→近，后者优先）', ...rules.map(({ path, content }) => `### ${path}\n${content}`)].join('\n\n')
+      const out = []
+      for (const lib of targets) {
+        const rules = await localRules(lib.root, parts)
+        if (!rules.length) continue
+        out.push(section(lib, ['【AGENTS.md】（根→近，后者优先）', ...rules.map(({ path, content }) => `### ${path}\n${content}`)].join('\n\n')))
+      }
+      return out.join('\n\n') || '（当前目录没有 AGENTS.md 规则）'
     }
-    case 'create':
-    case 'update':
-      return writeConcept(root, args, { producer, version })
     case 'validate': {
-      const { ok, errors, warnings } = await validateBundle(root)
-      return [ok ? 'OKF v0.2 合规 ✓' : '不合规', ...errors, ...warnings].join('\n')
+      const out = []
+      for (const lib of targets) {
+        const { ok, errors, warnings } = await validateBundle(lib.root)
+        out.push(section(lib, [ok ? 'OKF v0.2 合规 ✓' : '不合规', ...errors, ...warnings].join('\n')))
+      }
+      return out.join('\n\n')
     }
     default:
       throw new Error(`可用操作：${OPERATIONS.join('、')}`)

@@ -40,7 +40,7 @@ export const name = 'wiki-registry'
 export const inject = ['systemPrompt', 'tools']
 
 /** 插件版本（写入门控的 producer 版本、配置页状态展示共用）。 */
-const PLUGIN_VERSION = '0.8.0'
+const PLUGIN_VERSION = '0.9.0'
 
 // core 加载：优先同包 vendor-core（自包含安装），回退本仓库 packages/core（开发态）
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -513,12 +513,42 @@ export function apply(ctx, config) {
     return text
   }
 
-  async function workspaceRoot(agent) {
+  async function workspaceDirs(agent) {
     const header = agent?.session?.header
-    if (!header?.id || !header.cwd) return null
+    if (!header?.id) return null
     try {
-      const workspace = await agent.ctx?.get('workspaceRegistry')?.resolveByPath(header.cwd)
-      return workspace?.sessionIds.includes(header.id) ? workspace.path : null
+      const registry = agent.ctx?.get('workspaceRegistry')
+      if (!registry) return null
+      // DSH 0.4.0+：会话归属看 workspace 账目里的 sessionIds；主目录是默认环境的第一个目录。
+      if (typeof registry.resolveBySession === 'function') {
+        const workspace = await registry.resolveBySession(header.id)
+        if (!workspace) return null
+        const environments = registry.environments
+        if (workspace.defaultEnvironmentId && typeof environments?.mainDirectory === 'function') {
+          const main = environments.mainDirectory(workspace.defaultEnvironmentId)
+          if (!main) return null
+          const dirs = [main]
+          let environment
+          try {
+            environment = typeof environments.require === 'function'
+              ? environments.require(workspace.defaultEnvironmentId)
+              : environments.get?.(workspace.defaultEnvironmentId)
+          } catch {
+            environment = undefined
+          }
+          for (const resource of environment?.resources || []) {
+            if (resource?.kind === 'dir' && typeof resource.path === 'string' && resource.path && !dirs.includes(resource.path)) {
+              dirs.push(resource.path)
+            }
+          }
+          return dirs
+        }
+        return typeof workspace.path === 'string' && workspace.path ? [workspace.path] : null
+      }
+      // DSH < 0.4.0：按会话目录找主目录等于该目录的工作区，再确认会话在其账目中。
+      if (!header.cwd) return null
+      const workspace = await registry.resolveByPath(header.cwd)
+      return workspace?.sessionIds.includes(header.id) && typeof workspace.path === 'string' && workspace.path ? [workspace.path] : null
     } catch {
       return null
     }
@@ -551,11 +581,11 @@ export function apply(ctx, config) {
     }
     try {
       if (Array.isArray(assembly?.contexts)) {
-        const root = await workspaceRoot(assembleContext?.agent || assembleContext?.scope)
+        const dirs = await workspaceDirs(assembleContext?.agent || assembleContext?.scope)
         const existing = assembly.contexts.findIndex((c) => c?.name === WORKSPACE_CONTEXT_NAME)
-        if (root) {
+        if (dirs) {
           const c = await loadCore()
-          const text = await c.buildLocalWikiContext(root, { label: '当前工作区', commands: '`wiki_local`' })
+          const text = await c.buildLocalWikiContext(dirs, { label: '当前工作区', commands: '`wiki_local`' })
           const context = { name: WORKSPACE_CONTEXT_NAME, order: effectiveConfig().contextOrder + 1, text, interpolate: false }
           if (existing >= 0) assembly.contexts[existing] = context
           else assembly.contexts.push(context)
@@ -577,16 +607,16 @@ export function apply(ctx, config) {
       output: out,
       async execute(args, exec) {
         try {
-          const root = await workspaceRoot(exec?.agent)
-          if (!root) return { text: '当前会话未加入 DSH 工作区' }
+          const dirs = await workspaceDirs(exec?.agent)
+          if (!dirs) return { text: '当前会话未加入 DSH 工作区' }
           const c = await loadCore()
-          const text = await c.runLocalWiki(root, args, { producer: 'dsh-wiki', version: PLUGIN_VERSION })
+          const text = await c.runLocalWiki(dirs, args, { producer: 'dsh-wiki', version: PLUGIN_VERSION })
           return { text: c.truncateByLine(text, effectiveConfig().maxGetChars) }
         } catch (error) {
           return strErr(error)
         }
       },
-    }, { when: async ({ agent }) => Boolean(await workspaceRoot(agent)) })
+    }, { when: async ({ agent }) => Boolean(await workspaceDirs(agent)) })
   })
   const needConfirmed = (reason) => ({
     text: `该写入需用户确认（AGENTS.md 门控规则：${reason || '内容需 human 确认'}）。请先向用户展示拟改动内容并获得明确同意，同意后以 confirmed: true 重新调用（写入将带 verified: {by: human:<user>}）。`,

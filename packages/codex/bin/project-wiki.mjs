@@ -15,7 +15,7 @@ async function main() {
   }
   const args = JSON.parse(text)
   const core = await loadCore()
-  const result = await core.runLocalWiki(project.path, args, { projectId: project.id, producer: PRODUCER, version: MCP_VERSION })
+  const result = await core.runLocalWiki(project.paths, args, { projectId: project.id, producer: PRODUCER, version: MCP_VERSION })
   process.stdout.write(core.truncateByLine(result, DEFAULTS.maxGetChars) + '\n')
 }
 

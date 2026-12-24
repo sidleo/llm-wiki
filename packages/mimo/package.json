@@ -1,6 +1,6 @@
 {
   "name": "@sidleo3/mimo-wiki",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "MiMo Code server plugin for the llm-wiki knowledge base: OKF v0.2-conformant markdown bundle. Registers the 14 wiki_* tools with zod tool args and injects the bundle + per-directory APPEND_SYSTEM_PROMPT.md rules into the system prompt on every LLM call, replacing the context-heavy MCP route. Session-scoped wiki_use, shared registry/data bundle with the other forms, self-contained (vendor-core embedded).",
   "type": "module",
   "main": "index.mjs",

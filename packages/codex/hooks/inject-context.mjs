@@ -48,8 +48,8 @@ async function main() {
   const project = await resolveProjectWiki(event.session_id)
   const sections = []
   if (project) {
-    const commands = `命令 \`${projectWikiCommand()}\`。参数是一个 JSON 对象。search 用 query；get、rules、create、update 用相对 path；create 另需 type 与 Markdown body。长正文可经标准输入传 JSON`
-    sections.push(await core.buildLocalWikiContext(project.path, { projectId: project.id, label: '当前项目', commands }))
+    const commands = `命令 \`${projectWikiCommand()}\`。参数是一个 JSON 对象。search 用 query；get、rules、create、update 用相对 path；create 另需 type 与 Markdown body；多目录时可用 root 指定目标库（取上下文列出的目录，写入默认主库）。长正文可经标准输入传 JSON`
+    sections.push(await core.buildLocalWikiContext(project.paths, { projectId: project.id, label: '当前项目', commands }))
   }
 
   try {

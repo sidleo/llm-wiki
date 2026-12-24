@@ -1,6 +1,6 @@
 {
   "name": "@sidleo3/doubao-wiki",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Doubao Work (豆包工作) plugin package for the llm-wiki knowledge base: builds an uploadable ZIP with plugin.json, a self-contained skill and its bundled CLI, and a 512×512 icon. Same bundle and core as the DSH / Codex / Pi / MCP / Skill forms.",
   "author": "sidleo",
   "license": "MIT",
