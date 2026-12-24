@@ -27,6 +27,9 @@ jobs:
       - name: Install DSH build dependencies
         run: npm install --prefix packages/dsh --ignore-scripts --no-save --no-package-lock
 
+      - name: Show OIDC availability
+        run: node -e "console.log('id-token-url', Boolean(process.env.ACTIONS_ID_TOKEN_REQUEST_URL), 'id-token-token', Boolean(process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN))"
+
       - name: Publish unpublished package versions
         shell: bash
         run: |
@@ -45,5 +48,5 @@ jobs:
               continue
             fi
             echo "publish $name@$version"
-            (cd "$dir" && npm publish --access public)
+            (cd "$dir" && npm publish --access public --loglevel verbose)
           done
