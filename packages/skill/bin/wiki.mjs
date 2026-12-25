@@ -32,7 +32,7 @@ import { readFileSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -41,12 +41,12 @@ async function loadCore() {
   const bundledCore = join(__dirname, 'wiki-core', 'index.mjs')
   try {
     readFileSync(bundledCore)
-    return await import(bundledCore + '?t=' + Date.now())
+    return await import(pathToFileURL(bundledCore).href + '?t=' + Date.now())
   } catch {
     const devCore = join(__dirname, '..', '..', 'core', 'index.mjs')
     try {
       readFileSync(devCore)
-      return await import(devCore + '?t=' + Date.now())
+      return await import(pathToFileURL(devCore).href + '?t=' + Date.now())
     } catch {
       return await import('@sidleo3/llm-wiki-core')
     }
@@ -54,7 +54,7 @@ async function loadCore() {
 }
 
 /** CLI 版本（写入门控的 producer 版本；随 package.json 同步）。 */
-const CLI_VERSION = '0.9.1'
+const CLI_VERSION = '0.9.2'
 
 /**
  * 输出字符上限（与 dsh 插件 maxGetChars 同值）。CLI 无宿主上限，这里只为防

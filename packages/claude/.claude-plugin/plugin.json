@@ -1,7 +1,7 @@
 {
   "name": "llm-wiki",
   "displayName": "LLM Wiki for Claude Code",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Use the llm-wiki OKF v0.2 knowledge base in Claude Code: a bundled skill, 14 wiki_* MCP tools, the workspace wiki_local tool, and session hooks that inject the current bundle, directory rules and workspace context.",
   "author": {
     "name": "sidleo"

@@ -33,14 +33,14 @@
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { homedir } from 'node:os'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { LOCAL_WIKI_TOOL } from './vendor-core/lib/local-wiki.mjs'
 
 export const name = 'wiki-registry'
 export const inject = ['systemPrompt', 'tools']
 
 /** 插件版本（写入门控的 producer 版本、配置页状态展示共用）。 */
-const PLUGIN_VERSION = '0.9.1'
+const PLUGIN_VERSION = '0.9.2'
 
 // core 加载：优先同包 vendor-core（自包含安装），回退本仓库 packages/core（开发态）
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -50,12 +50,12 @@ async function loadCore() {
   const vendor = join(__dirname, 'vendor-core', 'index.mjs')
   try {
     await import('node:fs/promises').then((fs) => fs.access(vendor))
-    core = await import(vendor + '?t=' + Date.now())
+    core = await import(pathToFileURL(vendor).href + '?t=' + Date.now())
   } catch {
     const dev = join(__dirname, '..', 'core', 'index.mjs')
     try {
       await import('node:fs/promises').then((fs) => fs.access(dev))
-      core = await import(dev + '?t=' + Date.now())
+      core = await import(pathToFileURL(dev).href + '?t=' + Date.now())
     } catch {
       throw new Error('llm-wiki-core 未找到：请运行 packages/dsh/scripts/sync-vendor.mjs 同步 vendor-core')
     }

@@ -1,6 +1,6 @@
 {
   "name": "codex",
-  "version": "0.9.1+codex.20261224195214",
+  "version": "0.9.2+codex.20261225182945",
   "description": "Use the local OKF v0.2 llm-wiki knowledge bundle in Codex through 14 wiki tools, a bundled skill, and fresh directory-rule injection.",
   "author": {
     "name": "sidleo"
