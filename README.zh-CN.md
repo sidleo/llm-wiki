@@ -1,8 +1,91 @@
-# llm-wiki —— 纯 OKF v0.2 Markdown 的通用 Agent 知识库
+# llm-wiki
+
+**给 AI agent 共用的 Markdown 知识库。**
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-一个开源、通用、agent-first 的知识库项目：**格式层严格遵守 [Open Knowledge Format v0.2](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md)**，运维层采用 [Karpathy 的 llm-wiki 范式](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)（ingest / query / lint + index / log），交付多种消费形态（宿主插件与扩展、MCP、skill/CLI、可上传的豆包工作插件包），共用同一核心库与同一份数据 bundle。
+每个新会话，agent 都从零开始：上次弄明白的表结构、踩过的 SQL 坑、定下的口径，换一个会话或换一个工具就没了。llm-wiki 给 agent 一份本地、持久的纯 Markdown 知识库——一个 agent 把学到的写下来，其他 agent 之后都能查到；你自己也能用 Obsidian 打开、用 Git 管理，或者换一个工具继续用。
+
+格式层严格遵循 **[Open Knowledge Format v0.2](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md)**，维护方式沿用 [Karpathy 的 llm-wiki 范式](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)（ingest / query / lint + index / log）。十种宿主形态——DSH、Claude Code、Codex、OpenCode、pi、MiMo Code、豆包工作、Trae CLI、MCP 服务端、skill/CLI——共用同一个核心库，读写同一份 bundle。
+
+![llm-wiki CLI 演示：list、search，以及自动附带 backlinks 的 get](docs/assets/demo.gif)
+
+## 为什么用 llm-wiki
+
+- **知识不跟着工具走。** bundle 就是一组 Markdown 文件。换 agent、换编辑器、换机器，知识都还在；需要多人多机就用 Git 同步。
+- **为 agent 的使用方式而设计。** 渐进披露（`list → search → get`）、带自动 backlinks 的交叉链接、目录级规则（`AGENTS.md`、`APPEND_SYSTEM_PROMPT.md`）——通过各宿主支持的通道下发（有钩子的自动注入，没有的随 CLI 响应附带）。agent 不用每次重新交代，就知道去哪查、该怎么记。
+- **知识库保持健康。** `wiki_validate` 校验 OKF 合规；`wiki_lint` 报断链、孤儿页、过期和缺 index；`index.md` / `log.md` 自动维护；`AGENTS.md` 写入门控和 `verified` 来源标记记录哪些内容经过人工确认。
+- **零锁定、零魔法。** 严格 OKF v0.2，零自定义 frontmatter 字段。所有形态共用同一套核心实现，工具与规则处处一致。
+
+## 快速开始
+
+不用安装，只要有 Node，就能跑自带的 demo bundle：
+
+```bash
+git clone https://github.com/sidleo/llm-wiki.git
+cd llm-wiki
+export WIKI_DATA_DIR=examples/demo-bundle
+node packages/skill/bin/wiki.mjs list                      # 先看全貌
+node packages/skill/bin/wiki.mjs search revenue            # 再检索
+node packages/skill/bin/wiki.mjs get computations/revenue  # 读明细，自动带 backlinks
+```
+
+接入你的 agent：在下方 [消费形态](#消费形态) 表格里选你的宿主。
+
+## 消费形态
+
+| 形态 | 安装 |
+|------|------|
+| DSH 插件 | `dsh plugin --profile web add @sidleo3/dsh-wiki` |
+| Codex 插件 | `codex plugin add codex@personal`（见 packages/codex/README.md） |
+| Claude Code 插件 | `claude --plugin-dir /path/to/packages/claude`，或从本地 marketplace 安装（见 packages/claude/README.md） |
+| OpenCode 插件 | OpenCode 2.6.0+；把 `/path/to/packages/opencode` 加到 `~/.config/opencode/opencode.jsonc` 的 `plugins`（见 packages/opencode/README.md） |
+| Trae CLI 2.0（复用 Codex 插件） | `traecli plugin install /path/to/packages/codex --name llm-wiki --yes`；仅 CLI（见 packages/trae/README.md） |
+| pi 扩展 | `pi install npm:@sidleo3/pi-wiki` |
+| MiMo Code 插件 | CLI：`~/.config/mimocode/mimocode.jsonc`；桌面端：`…/Xiaomi MiMo/engine-config/mimocode.jsonc` 的 `plugin` 加 `@sidleo3/mimo-wiki` 或本地路径（见 packages/mimo/README.md） |
+| MCP 服务端 | 见 packages/mcp/README.md（宿主 MCP 配置里写绝对 node 路径） |
+| skill + CLI | `~/.agents/skills/wiki/`（见 packages/skill/INSTALL.md） |
+| 豆包工作插件 | `npx @sidleo3/doubao-wiki build` 出 ZIP，再在 豆包工作 → 市场/管理 → 添加 → 上传插件（见 packages/doubao/README.md） |
+
+### 能力对照
+
+最后核对：2026-12-24（DSH 0.4.0-alpha.1 与本地多目录 Wiki）；其余形态：2026-12-17。宿主 SDK 更新快，改动形态前先按 `AGENTS.md` 复查最新文档。
+
+| 能力 | DSH 插件 | Codex 插件 | Trae CLI 2.0 | Claude Code 插件 | OpenCode 插件 | pi 扩展 | MiMo Code 插件 | MCP 服务端 | skill + CLI | 豆包工作插件 |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| 14 个核心动作（list…sync） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 原生工具调用（不经 shell） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — |
+| 自动注入目录规则（`APPEND_SYSTEM_PROMPT`） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓¹ | — | — |
+| 规则改动下一轮自动生效 | ✓² | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — |
+| 命名多库（`wiki_dirs` / `wiki_use`） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 工作区/项目 Wiki（`wiki_local` / `local`） | ✓ | ✓ | — | ✓ | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| 多目录工作区/项目 Wiki（`root`） | ✓ | ✓ | — | — | — | — | — | — | — | — |
+| Git 远端同步 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 读取/写入响应自动附带目录规则 | — | — | — | — | — | — | — | — | ✓ | ✓ |
+| 图形化配置页（多库/同步/体检） | ✓ | — | — | — | — | — | — | — | — | — |
+
+¹ MCP 只在 `initialize` 的 `instructions` 里下发一次（恒定引导 + 当前 bundle/目录/APPEND 规则），改动后要重连或调 `wiki_rules`。  
+² DSH 的运行时上下文快照有 30 秒缓存，规则改动最迟约 30 秒进入下一轮。  
+³ Claude Code 插件通过 `SessionStart` / `UserPromptSubmit` 的 `additionalContext` 注入（system-reminder，非 system prompt）；OpenCode 插件通过 V2 `ctx.session.hook("context")` 在每个模型步骤注入（含工具续跑）。Trae CLI 2.0 的能力来自未修改的 Codex 插件（14 个 `wiki_*` 工具 + hooks）；没有工作区 `wiki_local`，Trae CN GUI 3.4.22 未验证。  
+⁴ WorkBuddy 5.13.1 的本地第三方插件 hooks 已在自带 CLI 和桌面 UI 验证（`additionalContext` 进入模型请求）；MCP connector 在 CLI 可用（15 工具），但桌面会话启用 `strictMcpConfig` 会跳过插件 MCP，桌面 UI 中不可调用；目前没有 llm-wiki 形态包。  
+多目录能力取决于宿主：DSH 提供有序的工作区环境资源，Codex 提供有序的项目根目录；其余宿主每个会话只有一个工作区/项目根，因此其 `wiki_local` / `local` 只读写一个库（仍接受 `root` 显式路径或 `primary`）。
+
+工作区 Wiki：DSH、Claude Code、OpenCode、pi、MiMo 是 `wiki_local` 工具（DSH 按工作区注册；Claude Code 用 `CLAUDE_PROJECT_DIR`；OpenCode 用会话 `location.directory`；pi 用会话 `cwd`；MiMo 用 `input.directory`）；Codex 是 hook 告知的项目命令；skill / 豆包是 `wiki local`。`wiki_use` 在所有形态都是同一语义：写注册表 `active`，切换全局默认（CLI 另可用 `--local` 写当前项目指针）。Trae CLI 2.0 复用 Codex 插件，没有工作区 `wiki_local`。
+
+所有形态读写**同一份 bundle**、行为一致——都复用 `packages/core`，无重复实现。
+
+## 工作方式
+
+```mermaid
+flowchart LR
+    A["DSH · Codex · Claude Code"] --> CORE["packages/core"]
+    B["OpenCode · pi · MiMo Code · Trae CLI"] --> CORE
+    C["MCP 客户端 · skill/CLI · 豆包工作"] --> CORE
+    CORE --> BUNDLE["OKF v0.2 bundle<br/>Markdown + Git"]
+    BUNDLE --> E["Obsidian · 编辑器 · Git 远端"]
+```
+
+所有 agent 通过同一组 14 个核心工具（`wiki_list`、`wiki_search`、`wiki_get`、`wiki_create` …）读写概念；部分宿主另有 `wiki_local` 管工作区或项目 Wiki。`index.md` 提供目录全貌，链接构成图，读取概念时自动显示 backlinks；`AGENTS.md` / `APPEND_SYSTEM_PROMPT.md` 约定每个目录该怎么维护。
 
 ## 设计原则
 
@@ -74,48 +157,6 @@ llm-wiki/
 └── obsidian/               # Obsidian 模板 / Dataview 查询示例
 ```
 
-## 消费形态
-
-| 形态 | 安装 |
-|------|------|
-| DSH 插件 | `dsh plugin --profile web add @sidleo3/dsh-wiki` |
-| Codex 插件 | `codex plugin add codex@personal`（见 packages/codex/README.md） |
-| Claude Code 插件 | `claude --plugin-dir /path/to/packages/claude`，或从本地 marketplace 安装（见 packages/claude/README.md） |
-| OpenCode 插件 | OpenCode 2.6.0+；把 `/path/to/packages/opencode` 加到 `~/.config/opencode/opencode.jsonc` 的 `plugins`（见 packages/opencode/README.md） |
-| Trae CLI 2.0（复用 Codex 插件） | `traecli plugin install /path/to/packages/codex --name llm-wiki --yes`；仅 CLI（见 packages/trae/README.md） |
-| pi 扩展 | `pi install npm:@sidleo3/pi-wiki` |
-| MiMo Code 插件 | CLI：`~/.config/mimocode/mimocode.jsonc`；桌面端：`…/Xiaomi MiMo/engine-config/mimocode.jsonc` 的 `plugin` 加 `@sidleo3/mimo-wiki` 或本地路径（见 packages/mimo/README.md） |
-| MCP 服务端 | 见 packages/mcp/README.md（宿主 MCP 配置里写绝对 node 路径） |
-| skill + CLI | `~/.agents/skills/wiki/`（见 packages/skill/INSTALL.md） |
-| 豆包工作插件 | `npx @sidleo3/doubao-wiki build` 出 ZIP，再在 豆包工作 → 市场/管理 → 添加 → 上传插件（见 packages/doubao/README.md） |
-
-### 能力对照
-
-最后核对：2026-12-24（DSH 0.4.0-alpha.1 与本地多目录 Wiki）；其余形态：2026-12-17。宿主 SDK 更新快，改动形态前先按 `AGENTS.md` 复查最新文档。
-
-| 能力 | DSH 插件 | Codex 插件 | Trae CLI 2.0 | Claude Code 插件 | OpenCode 插件 | pi 扩展 | MiMo Code 插件 | MCP 服务端 | skill + CLI | 豆包工作插件 |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| 14 个核心动作（list…sync） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 原生工具调用（不经 shell） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — |
-| 自动注入目录规则（`APPEND_SYSTEM_PROMPT`） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓¹ | — | — |
-| 规则改动下一轮自动生效 | ✓² | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — |
-| 命名多库（`wiki_dirs` / `wiki_use`） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 工作区/项目 Wiki（`wiki_local` / `local`） | ✓ | ✓ | — | ✓ | ✓ | ✓ | ✓ | — | ✓ | ✓ |
-| 多目录工作区/项目 Wiki（`root`） | ✓ | ✓ | — | — | — | — | — | — | — | — |
-| Git 远端同步 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 读取/写入响应自动附带目录规则 | — | — | — | — | — | — | — | — | ✓ | ✓ |
-| 图形化配置页（多库/同步/体检） | ✓ | — | — | — | — | — | — | — | — | — |
-
-¹ MCP 只在 `initialize` 的 `instructions` 里下发一次（恒定引导 + 当前 bundle/目录/APPEND 规则），改动后要重连或调 `wiki_rules`。  
-² DSH 的运行时上下文快照有 30 秒缓存，规则改动最迟约 30 秒进入下一轮。  
-³ Claude Code 插件通过 `SessionStart` / `UserPromptSubmit` 的 `additionalContext` 注入（system-reminder，非 system prompt）；OpenCode 插件通过 V2 `ctx.session.hook("context")` 在每个模型步骤注入（含工具续跑）。Trae CLI 2.0 的能力来自未修改的 Codex 插件（14 个 `wiki_*` 工具 + hooks）；没有工作区 `wiki_local`，Trae CN GUI 3.4.22 未验证。  
-⁴ WorkBuddy 5.13.1 的本地第三方插件 hooks 已在自带 CLI 和桌面 UI 验证（`additionalContext` 进入模型请求）；MCP connector 在 CLI 可用（15 工具），但桌面会话启用 `strictMcpConfig` 会跳过插件 MCP，桌面 UI 中不可调用；目前没有 llm-wiki 形态包。  
-多目录能力取决于宿主：DSH 提供有序的工作区环境资源，Codex 提供有序的项目根目录；其余宿主每个会话只有一个工作区/项目根，因此其 `wiki_local` / `local` 只读写一个库（仍接受 `root` 显式路径或 `primary`）。
-
-工作区 Wiki：DSH、Claude Code、OpenCode、pi、MiMo 是 `wiki_local` 工具（DSH 按工作区注册；Claude Code 用 `CLAUDE_PROJECT_DIR`；OpenCode 用会话 `location.directory`；pi 用会话 `cwd`；MiMo 用 `input.directory`）；Codex 是 hook 告知的项目命令；skill / 豆包是 `wiki local`。`wiki_use` 在所有形态都是同一语义：写注册表 `active`，切换全局默认（CLI 另可用 `--local` 写当前项目指针）。Trae CLI 2.0 复用 Codex 插件，没有工作区 `wiki_local`。
-
-所有形态读写**同一份 bundle**、行为一致——都复用 `packages/core`，无重复实现。
-
 ## 工具（14 个）
 
 `wiki_list` · `wiki_search` · `wiki_get`（附 backlinks）· `wiki_create` · `wiki_update` · `wiki_validate` · `wiki_lint` · `wiki_ingest` · `wiki_deprecate` · `wiki_rules` · `wiki_help` · `wiki_dirs` · `wiki_use` · `wiki_sync`
@@ -170,22 +211,6 @@ wiki sync --message "口径补充"
 
 - **切换**——`wiki_use <name>`：写注册表 `active`，切换全局默认（影响所有形态与新会话）。`wiki_dirs` 查看分支。CLI 用 `wiki dirs` / `wiki use NAME`（`--local` 写当前项目指针），每条命令可 `--wiki NAME` 指定。
 - 解析顺序（无显式 name）：注册表 `active`（若为已知名字）→ `default`（`dataDir` 兜底）。详见 `wiki help bundle`。
-
-## 快速开始
-
-```bash
-# 1. 查看 demo bundle
-node packages/skill/bin/wiki.mjs list --dataDir examples/demo-bundle
-
-# 2. 校验 OKF 合规
-node packages/skill/bin/wiki.mjs validate --dataDir examples/demo-bundle
-
-# 3. 检索 + 读明细（backlinks 自动显示引用它的坑点/概念）
-node packages/skill/bin/wiki.mjs search 活跃用户 --dataDir examples/demo-bundle
-node packages/skill/bin/wiki.mjs get tables/orders --dataDir examples/demo-bundle
-
-# 4. 用 Obsidian 打开 examples/demo-bundle 看 graph view 与 Dataview（见 obsidian/）
-```
 
 ## 测试
 

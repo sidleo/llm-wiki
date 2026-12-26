@@ -24,7 +24,10 @@
     "knowledge-base",
     "okf",
     "llm-wiki",
-    "plugin"
+    "plugin",
+    "agent-memory",
+    "ai-agents",
+    "knowledge-management"
   ],
   "license": "MIT",
   "engines": {

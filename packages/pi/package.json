@@ -13,7 +13,9 @@
     "okf",
     "llm-wiki",
     "markdown",
-    "progressive-disclosure"
+    "progressive-disclosure",
+    "agent-memory",
+    "ai-agents"
   ],
   "files": [
     "extensions/",

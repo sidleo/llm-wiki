@@ -1,8 +1,91 @@
-# llm-wiki — Agent Knowledge Base in Pure OKF v0.2 Markdown
+# llm-wiki
+
+**One Markdown knowledge base that every AI agent can share.**
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-An open-source, generic, agent-first knowledge base: **the format layer strictly follows the [Open Knowledge Format v0.2](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md)**, and the operations layer follows Karpathy's [llm-wiki pattern](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) (ingest / query / lint + index / log). It ships in multiple consumption forms that share one core library and one data bundle: host plugins/extensions, MCP, skill/CLI, and an uploadable Doubao Work plugin package.
+Every new session, your coding agent starts from zero: the schema quirks, the SQL traps, the decisions you already made — gone. llm-wiki gives your agents a persistent, local knowledge base in plain Markdown. One agent writes down what it learned; every other agent can find it later. You can open the same files in Obsidian, review them in Git, and carry them to another tool.
+
+The file layer follows the **[Open Knowledge Format v0.2](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md)**; the maintenance loop follows Karpathy's **[llm-wiki pattern](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)** (ingest / query / lint, with an index and a log). Ten host integrations — DSH, Claude Code, Codex, OpenCode, pi, MiMo Code, Doubao Work, Trae CLI, an MCP server, and a skill/CLI — share one core library and read/write the same bundle.
+
+![llm-wiki CLI demo: list, search, and get with automatic backlinks](docs/assets/demo.gif)
+
+## Why llm-wiki
+
+- **Knowledge outlives the tool.** The bundle is a folder of Markdown files. Switch agents, editors, or machines and the knowledge stays; sync it through Git when you want it shared.
+- **Built for agents to use.** Progressive disclosure (`list → search → get`), real cross-links with automatic backlinks, and directory-level rules (`AGENTS.md`, `APPEND_SYSTEM_PROMPT.md`) delivered through each host's supported channel — injected automatically where hooks exist, or attached to CLI responses.
+- **It stays healthy.** `wiki_validate` checks OKF compliance; `wiki_lint` reports broken links, orphans, stale entries, and missing indexes. `index.md` and `log.md` are maintained automatically, and `AGENTS.md` write gates plus `verified` provenance record what a human has confirmed.
+- **No lock-in, no magic.** Strictly OKF v0.2, zero custom frontmatter fields. Every form shares one core implementation, so the same tools and rules work everywhere.
+
+## Quick Start
+
+Try the bundled demo — no install, just Node:
+
+```bash
+git clone https://github.com/sidleo/llm-wiki.git
+cd llm-wiki
+export WIKI_DATA_DIR=examples/demo-bundle
+node packages/skill/bin/wiki.mjs list                      # the whole tree first
+node packages/skill/bin/wiki.mjs search revenue            # then search
+node packages/skill/bin/wiki.mjs get computations/revenue  # read it — backlinks included
+```
+
+Then wire it into your agent: pick the row for your host in [Consumption Forms](#consumption-forms) below.
+
+## Consumption Forms
+
+| Form | Install |
+|------|---------|
+| DSH plugin | `dsh plugin --profile web add @sidleo3/dsh-wiki` |
+| Codex plugin | `codex plugin add codex@personal` (see `packages/codex/README.md`) |
+| Claude Code plugin | `claude --plugin-dir /path/to/packages/claude` or install it from its local marketplace (see `packages/claude/README.md`) |
+| OpenCode plugin | OpenCode 2.6.0+; add the `/path/to/packages/opencode` directory to `plugins` in `~/.config/opencode/opencode.jsonc` (see `packages/opencode/README.md`) |
+| Trae CLI 2.0 (uses the Codex plugin) | `traecli plugin install /path/to/packages/codex --name llm-wiki --yes`; CLI only (see `packages/trae/README.md`) |
+| pi extension | `pi install npm:@sidleo3/pi-wiki` |
+| MiMo Code plugin | CLI: `plugin` in `~/.config/mimocode/mimocode.jsonc`; desktop: `…/Xiaomi MiMo/engine-config/mimocode.jsonc` with `@sidleo3/mimo-wiki` or a local path (see `packages/mimo/README.md`) |
+| MCP server | see `packages/mcp/README.md` (absolute node path in the host's MCP config) |
+| skill + CLI | `~/.agents/skills/wiki/` (see `packages/skill/INSTALL.md`) |
+| Doubao Work plugin | `npx @sidleo3/doubao-wiki build`, then upload the ZIP in 豆包工作 → 市场/管理 → 添加 → 上传插件 (see `packages/doubao/README.md`) |
+
+### Capability matrix
+
+Last reviewed: 2026-12-24 (DSH 0.4.0-alpha.1 and the local multi-folder Wiki); other hosts: 2026-12-17. Host SDKs change quickly — re-check current docs per `AGENTS.md` before changing a form.
+
+| Capability | DSH plugin | Codex plugin | Trae CLI 2.0 | Claude Code plugin | OpenCode plugin | pi extension | MiMo Code plugin | MCP server | skill + CLI | Doubao Work plugin |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| 14 core actions (list…sync) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Native tool calls (no shell) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — |
+| Automatic directory-rule injection (`APPEND_SYSTEM_PROMPT`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓¹ | — | — |
+| Rule edits take effect automatically | ✓² | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — |
+| Named bundles (`wiki_dirs` / `wiki_use`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Workspace / project Wiki (`wiki_local` / `local`) | ✓ | ✓ | — | ✓ | ✓ | ✓ | ✓ | — | ✓ | ✓ |
+| Multi-folder workspace / project Wiki (`root`) | ✓ | ✓ | — | — | — | — | — | — | — | — |
+| Git remote sync | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Directory rules attached to read/write responses | — | — | — | — | — | — | — | — | ✓ | ✓ |
+| Graphical settings page (bundles / sync / health) | ✓ | — | — | — | — | — | — | — | — | — |
+
+¹ MCP sends them once in the `initialize` `instructions` (constant guide + current bundle/directories/APPEND rules); reconnect or call `wiki_rules` after an edit.  
+² DSH's runtime-context snapshot is cached for 30 seconds, so rule edits land in the next turn within ~30s.  
+³ Claude Code injects through `SessionStart` / `UserPromptSubmit` `additionalContext` (a system-reminder, not a system prompt); OpenCode injects through the V2 `ctx.session.hook("context")` on every model step, including tool follow-ups. Trae CLI 2.0 gets its capabilities from the unmodified Codex plugin (14 `wiki_*` tools + hooks); it has no workspace `wiki_local`, and the Trae CN GUI 3.4.22 was not verified.  
+⁴ WorkBuddy 5.13.1's local third-party plugin hooks were verified in both its bundled CLI and the desktop UI (`additionalContext` reached the model request). The MCP connector works in the CLI (15 tools), but desktop sessions enable `strictMcpConfig`, which skips plugin MCP servers, so plugin tools are unavailable in the desktop UI. There is no llm-wiki form package yet.  
+Multi-folder support is a host capability: DSH exposes ordered workspace environment resources, and Codex exposes ordered project roots. Other hosts give each session one workspace/project root, so their `wiki_local` / `local` reads and writes a single library (still accepts `root` for an explicit path or `primary`).
+
+Workspace Wiki: `wiki_local` tool on DSH, Claude Code, OpenCode, pi and MiMo (DSH resolves a registered workspace; Claude Code uses `CLAUDE_PROJECT_DIR`; OpenCode uses the session `location.directory`; pi uses the session cwd; MiMo uses `input.directory`); a hook-provided project command on Codex; `wiki local` on skill / Doubao. `wiki_use` has the same meaning in every form: it writes the registry `active` and switches the global default (CLI also has `--local` for a project pointer). Trae CLI 2.0 reuses the Codex plugin and has no workspace `wiki_local`.
+
+All forms read and write **the same bundle** with identical behavior — they reuse `packages/core`, no duplicated implementation.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["DSH · Codex · Claude Code"] --> CORE["packages/core"]
+    B["OpenCode · pi · MiMo Code · Trae CLI"] --> CORE
+    C["MCP clients · skill/CLI · Doubao Work"] --> CORE
+    CORE --> BUNDLE["OKF v0.2 bundle<br/>plain Markdown + Git"]
+    BUNDLE --> E["Obsidian · editor · Git remote"]
+```
+
+Agents read and write concepts through the same 14 core tools (`wiki_list`, `wiki_search`, `wiki_get`, `wiki_create`, …); some hosts add `wiki_local` for a workspace or project wiki. `index.md` gives the directory overview, links form a graph that surfaces backlinks when a concept is read, and `AGENTS.md` / `APPEND_SYSTEM_PROMPT.md` tell each directory how it should be maintained.
 
 ## Design Principles
 
@@ -75,48 +158,6 @@ llm-wiki/
 └── obsidian/               # Obsidian templates / Dataview examples
 ```
 
-## Consumption Forms
-
-| Form | Install |
-|------|---------|
-| DSH plugin | `dsh plugin --profile web add @sidleo3/dsh-wiki` |
-| Codex plugin | `codex plugin add codex@personal` (see `packages/codex/README.md`) |
-| Claude Code plugin | `claude --plugin-dir /path/to/packages/claude` or install it from its local marketplace (see `packages/claude/README.md`) |
-| OpenCode plugin | OpenCode 2.6.0+; add the `/path/to/packages/opencode` directory to `plugins` in `~/.config/opencode/opencode.jsonc` (see `packages/opencode/README.md`) |
-| Trae CLI 2.0 (uses the Codex plugin) | `traecli plugin install /path/to/packages/codex --name llm-wiki --yes`; CLI only (see `packages/trae/README.md`) |
-| pi extension | `pi install npm:@sidleo3/pi-wiki` |
-| MiMo Code plugin | CLI: `plugin` in `~/.config/mimocode/mimocode.jsonc`; desktop: `…/Xiaomi MiMo/engine-config/mimocode.jsonc` with `@sidleo3/mimo-wiki` or a local path (see `packages/mimo/README.md`) |
-| MCP server | see `packages/mcp/README.md` (absolute node path in the host's MCP config) |
-| skill + CLI | `~/.agents/skills/wiki/` (see `packages/skill/INSTALL.md`) |
-| Doubao Work plugin | `npx @sidleo3/doubao-wiki build`, then upload the ZIP in 豆包工作 → 市场/管理 → 添加 → 上传插件 (see `packages/doubao/README.md`) |
-
-### Capability matrix
-
-Last reviewed: 2026-12-24 (DSH 0.4.0-alpha.1 and the local multi-folder Wiki); other hosts: 2026-12-17. Host SDKs change quickly — re-check current docs per `AGENTS.md` before changing a form.
-
-| Capability | DSH plugin | Codex plugin | Trae CLI 2.0 | Claude Code plugin | OpenCode plugin | pi extension | MiMo Code plugin | MCP server | skill + CLI | Doubao Work plugin |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| 14 core actions (list…sync) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Native tool calls (no shell) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — |
-| Automatic directory-rule injection (`APPEND_SYSTEM_PROMPT`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓¹ | — | — |
-| Rule edits take effect automatically | ✓² | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — |
-| Named bundles (`wiki_dirs` / `wiki_use`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Workspace / project Wiki (`wiki_local` / `local`) | ✓ | ✓ | — | ✓ | ✓ | ✓ | ✓ | — | ✓ | ✓ |
-| Multi-folder workspace / project Wiki (`root`) | ✓ | ✓ | — | — | — | — | — | — | — | — |
-| Git remote sync | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Directory rules attached to read/write responses | — | — | — | — | — | — | — | — | ✓ | ✓ |
-| Graphical settings page (bundles / sync / health) | ✓ | — | — | — | — | — | — | — | — | — |
-
-¹ MCP sends them once in the `initialize` `instructions` (constant guide + current bundle/directories/APPEND rules); reconnect or call `wiki_rules` after an edit.  
-² DSH's runtime-context snapshot is cached for 30 seconds, so rule edits land in the next turn within ~30s.  
-³ Claude Code injects through `SessionStart` / `UserPromptSubmit` `additionalContext` (a system-reminder, not a system prompt); OpenCode injects through the V2 `ctx.session.hook("context")` on every model step, including tool follow-ups. Trae CLI 2.0 gets its capabilities from the unmodified Codex plugin (14 `wiki_*` tools + hooks); it has no workspace `wiki_local`, and the Trae CN GUI 3.4.22 was not verified.  
-⁴ WorkBuddy 5.13.1's local third-party plugin hooks were verified in both its bundled CLI and the desktop UI (`additionalContext` reached the model request). The MCP connector works in the CLI (15 tools), but desktop sessions enable `strictMcpConfig`, which skips plugin MCP servers, so plugin tools are unavailable in the desktop UI. There is no llm-wiki form package yet.  
-Multi-folder support is a host capability: DSH exposes ordered workspace environment resources, and Codex exposes ordered project roots. Other hosts give each session one workspace/project root, so their `wiki_local` / `local` reads and writes a single library (still accepts `root` for an explicit path or `primary`).
-
-Workspace Wiki: `wiki_local` tool on DSH, Claude Code, OpenCode, pi and MiMo (DSH resolves a registered workspace; Claude Code uses `CLAUDE_PROJECT_DIR`; OpenCode uses the session `location.directory`; pi uses the session cwd; MiMo uses `input.directory`); a hook-provided project command on Codex; `wiki local` on skill / Doubao. `wiki_use` has the same meaning in every form: it writes the registry `active` and switches the global default (CLI also has `--local` for a project pointer). Trae CLI 2.0 reuses the Codex plugin and has no workspace `wiki_local`.
-
-All forms read and write **the same bundle** with identical behavior — they reuse `packages/core`, no duplicated implementation.
-
 ## Tools (14)
 
 `wiki_list` · `wiki_search` · `wiki_get` (with backlinks) · `wiki_create` · `wiki_update` · `wiki_validate` · `wiki_lint` · `wiki_ingest` · `wiki_deprecate` · `wiki_rules` · `wiki_help` · `wiki_dirs` · `wiki_use` · `wiki_sync`
@@ -171,22 +212,6 @@ The default data directory is `~/.agents/wiki`. To manage several wiki directori
 
 - **Switching** — `wiki_use <name>` writes the registry `active` and switches the global default (all forms and new sessions follow it). `wiki_dirs` lists the branches. The CLI uses `wiki dirs` / `wiki use NAME` (`--local` writes a project pointer), and any command accepts `--wiki NAME`.
 - Resolution order (no explicit name): registry `active` (if a known name) → `default` (`dataDir` fallback). See `wiki help bundle`.
-
-## Quick Start
-
-```bash
-# 1. Explore the demo bundle
-node packages/skill/bin/wiki.mjs list --dataDir examples/demo-bundle
-
-# 2. Validate OKF compliance
-node packages/skill/bin/wiki.mjs validate --dataDir examples/demo-bundle
-
-# 3. Search + read details (backlinks show the concepts/pitfalls that cite it)
-node packages/skill/bin/wiki.mjs search revenue --dataDir examples/demo-bundle
-node packages/skill/bin/wiki.mjs get tables/orders --dataDir examples/demo-bundle
-
-# 4. Open examples/demo-bundle in Obsidian to see graph view and Dataview (see obsidian/)
-```
 
 ## Testing
 

@@ -2,6 +2,21 @@
   "name": "@sidleo3/mcp-wiki",
   "version": "0.9.2",
   "description": "MCP server for the llm-wiki knowledge base: OKF v0.2-conformant markdown bundle exposed over stdio. Registers the same 14 wiki_* tools as the DSH and Codex plugins (list/search/get/create/update/validate/lint/ingest/deprecate/rules/help/dirs/use/sync) and delivers the bundle + per-directory APPEND_SYSTEM_PROMPT.md rules through the MCP `instructions` field, so any MCP-capable agent (Claude Code / Cursor / Codex …) gets plugin-like behaviour. Fully local, self-contained (vendor-core embedded).",
+  "keywords": [
+    "llm-wiki",
+    "knowledge-base",
+    "okf",
+    "markdown",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "claude-code",
+    "codex",
+    "cursor",
+    "agent-memory",
+    "ai-agents",
+    "progressive-disclosure"
+  ],
   "type": "module",
   "bin": {
     "wiki-mcp": "bin/wiki-mcp.mjs"

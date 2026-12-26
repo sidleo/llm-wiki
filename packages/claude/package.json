@@ -13,7 +13,10 @@
     "llm-wiki",
     "mcp",
     "markdown",
-    "progressive-disclosure"
+    "progressive-disclosure",
+    "agent-memory",
+    "ai-agents",
+    "knowledge-management"
   ],
   "files": [
     ".claude-plugin/",
