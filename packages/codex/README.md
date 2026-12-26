@@ -125,7 +125,7 @@ packages/codex/
 node packages/codex/scripts/sync-upstream.mjs
 npm --prefix packages/codex run check
 npm --prefix packages/codex test
-python3 /Users/alice/.codex/skills/.system/plugin-creator/scripts/validate_plugin.py packages/codex
+python3 ~/.codex/skills/.system/plugin-creator/scripts/validate_plugin.py packages/codex
 ```
 
 修改 `packages/core` 或 `packages/mcp/lib` 后，重新运行 `sync-upstream.mjs`，确保
