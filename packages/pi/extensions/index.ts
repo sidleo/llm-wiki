@@ -170,7 +170,7 @@ function formatRef(core: any, root: string, concept: any, opts?: { typePrefix?: 
 /**
  * 概念 id → 附加在 `# title  (id)` 行尾的绝对路径后缀；拿不到就返回空串（旧输出）。
  * 用 core 的 conceptLinkTarget（含尖括号、内部已含 `?`/控制字符降级）——
- * 尖括号必加：真实 bundle 形如 `.../My Documents/sync-folder/...` 含空格，
+ * 尖括号必加：bundle 路径可能含空格（如 `.../My Documents/my wiki/...`），
  * 不加 `<>` 会被 CommonMark 在第一个空格处截断。形态由 core 统一，避免五形态漂移。
  */
 function absSuffix(core: any, root: string, id: string): string {

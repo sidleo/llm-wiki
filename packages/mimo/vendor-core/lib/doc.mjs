@@ -77,7 +77,7 @@ function isExternal(t) {
  * 链接目标归一化为 bundle 相对 ID（无前导 /、无 .md）。
  *
  * 接受的写法（按出现频次）：
- * - `/团队/sql/tables/x.md`：bundle 根相对（OKF 推荐）
+ * - `/tables/x.md`：bundle 根相对（OKF 推荐）
  * - `x.md`：相对**当前概念所在目录**
  * - `[[x]]`：始终按 bundle 根解析（不含 / 的最短名不叠加 baseDir——与 Obsidian 一致）
  * - `<路径>`：CommonMark 尖括号包裹（工具输出里的绝对路径就是这么引用的）

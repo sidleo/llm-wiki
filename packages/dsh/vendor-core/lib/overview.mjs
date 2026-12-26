@@ -64,7 +64,7 @@ export function renderOverview(tree, { scopeNote = '' } = {}) {
  * 按**整行**截断到 maxChars 以内，绝不切断某一行。
  *
  * 兜底用：概览通常远低于上限，但目录/示例极多时仍可能超。字符级 `slice` 会切出半条
- * 路径（实测过 `</Users/alice/Librar` 这种废行），按行截断则保证：
+ * 路径（例如在路径中间截出半行），按行截断则保证：
  * ① 输出的每一条都是完整可用的；② 明确告知被省略，不静默。
  *
  * @returns {string} 截断后的文本（含省略提示）

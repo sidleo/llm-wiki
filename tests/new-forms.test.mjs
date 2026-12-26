@@ -1,9 +1,8 @@
 /**
- * tests/new-forms.test.mjs —— 新增形态的独立验收测试（qa-tests）。
+ * tests/new-forms.test.mjs —— 新增形态的独立验收测试。
  *
  * 覆盖：
- *   1. packages/claude / packages/opencode / packages/trae 的包结构与导出形状，
- *      packages/workbuddy 不存在实现包（只有探针）。
+ *   1. packages/claude / packages/opencode / packages/trae 的包结构与导出形状。
  *   2. Claude Code hooks：hookSpecificOutput.additionalContext JSON、9,500 字符截断、
  *      错误静默、SessionStart 重注、UserPromptSubmit 去重与规则刷新。
  *   3. Claude Code MCP 服务端：15 个工具（14 wiki_* + wiki_local）与 schema 对拍，
@@ -16,8 +15,6 @@
  *   6. 真实 CLI 加载检查：Claude Code `plugin validate`（隔离 HOME）、
  *      OpenCode 2.6.0 `--standalone plugin list` 日志确认本地插件入口被加载
  *      （隔离 HOME/XDG，不读写用户配置）。
- *   7. WorkBuddy 探针证据与报告范围一致：CLI 实测存在，桌面 UI 未实测，
- *      不能把 CLI 结果当 GUI 端到端验证。
  *
  * 原则：不复用开发者测试断言；只读实现包，不改源码/用户配置；所有状态写到
  * mkdtemp 临时目录并在结束后清理。
@@ -1179,72 +1176,6 @@ describe("Trae CLI 2.0 兼容验收", () => {
     } finally {
       await rm(root, { recursive: true, force: true });
     }
-  });
-});
-
-// ────────────────────────────────────────────────────────────────────────────
-// WorkBuddy 探针证据与结论范围
-// ────────────────────────────────────────────────────────────────────────────
-
-describe("WorkBuddy 结论范围（探针证据，不是端到端桌面验证）", () => {
-  test("没有 packages/workbuddy 实现；探针报告与证据一致，明确桌面 UI 未实测", async () => {
-    assert.equal(existsSync(join(ROOT, "packages", "workbuddy")), false, "WorkBuddy 只有探针，不应有实现包");
-
-    const reportPath = join(ROOT, "docs", "probes", "workbuddy-hook-probe-2026-12-17.md");
-    const evidencePath = join(ROOT, "docs", "probes", "workbuddy-hook-probe-evidence-2026-12-17.json");
-    const report = await readFile(reportPath, "utf8");
-    const evidence = await readJson(evidencePath);
-
-    assert.equal(evidence.workBuddy.appVersion, "5.13.1");
-    assert.equal(evidence.workBuddy.cliVersion, "2.185.0");
-    assert.match(evidence.plugin.manifestFormat, /no top-level hooks field/);
-    assert.deepEqual([...evidence.plugin.hookEvents].sort(), ["SessionStart", "UserPromptSubmit"]);
-
-    // 探针源码：Agent Plugins 清单没有 hooks 字段，运行时从插件根 hooks/hooks.json 发现
-    const probeDir = join(ROOT, "docs", "probes", "workbuddy-hook-probe");
-    const manifest = await readJson(join(probeDir, ".codebuddy-plugin", "plugin.json"));
-    assert.equal(manifest.name, "llm-wiki-hook-probe");
-    assert.equal("hooks" in manifest, false);
-    const probeHooks = await readJson(join(probeDir, "hooks", "hooks.json"));
-    assert.deepEqual(Object.keys(probeHooks.hooks).sort(), ["SessionStart", "UserPromptSubmit"]);
-    assert.equal(await exists(join(probeDir, "hooks", "run.mjs")), true);
-
-    // CLI 运行时证据：exit 0；两个事件都记录了 hook 调用
-    assert.equal(evidence.cliRun.exitCode, 0);
-    const markerEvents = evidence.cliRun.markers.map((m) => m.event);
-    assert.ok(markerEvents.includes("SessionStart"));
-    assert.ok(markerEvents.includes("UserPromptSubmit"));
-    assert.ok(evidence.cliRun.markers.every((m) => m.pluginRoot.endsWith("llm-wiki-hook-probe/0.0.1")));
-
-    // 注入发生在 user message 的 system-reminder（不是 system prompt、不是 GUI 证据）
-    const req = evidence.cliRun.capturedModelRequest;
-    assert.equal(req.messageCount, 2);
-    assert.equal(req.messages[0].role, "system");
-    assert.equal(req.messages[1].role, "user");
-    assert.deepEqual(req.tokenLocations.sessionStart, [1]);
-    assert.deepEqual(req.tokenLocations.userPromptSubmit, [1]);
-    assert.equal(req.hookBlocks.length, 2);
-    for (const block of req.hookBlocks) {
-      assert.equal(block.messageIndex, 1);
-      assert.equal(block.role, "user");
-      assert.match(block.text, /<system-reminder data-role="hook">/);
-    }
-    assert.ok(req.hookBlocks.some((b) => b.text.includes("LLM_WIKI_HOOK_PROBE_SESSIONSTART_20261217")));
-    assert.ok(req.hookBlocks.some((b) => b.text.includes("LLM_WIKI_HOOK_PROBE_USERPROMPT_20261217")));
-
-    // 桌面窗口会话未产生证据
-    assert.equal(evidence.desktopAttempt.launched, true);
-    assert.equal(evidence.desktopAttempt.appWindowVisible, true);
-    assert.equal(evidence.desktopAttempt.messageSent, false);
-    assert.match(evidence.desktopAttempt.desktopSessionHookEvidence, /^none/);
-
-    // 报告结论必须与证据范围一致，不把 CLI 证据写成桌面端到端验证
-    assert.match(report, /WorkBuddy 5\.13\.1/);
-    assert.match(report, /CLI 运行时/);
-    assert.match(report, /桌面 UI 会话级确认待补/);
-    assert.match(report, /桌面窗口发起的会话未实测/);
-    assert.match(report, /不能把[^\n]*桌面 UI 端到端注入[^\n]*写成已验证/);
-    assert.match(report, /桌面会话实测前[^\n]*不应宣称[^\n]*端到端可用/);
   });
 });
 

@@ -2,7 +2,7 @@
  * tests/overview.test.mjs —— 「wiki_list 全量清单 + 按行截断」回归测试。
  *
  * 【这一版在防什么】
- * 更早的版本把每条概念渲染成一行**并带上绝对路径**，每行约 206 字符。真实库 364 概念
+ * 更早的版本把每条概念渲染成一行**并带上绝对路径**，每行约 206 字符。一个 364 概念的库
  * 需 75K 字符 > 宿主上限 40000 → 输出被**字符级硬切**：364 条只有 184 条完整出现，
  * **180 条（49.5%）静默丢失**，没有汇总行、没有截断提示。
  * `wiki_list` 的定位却是「动手前第一步看全貌」——给半份且不说，比不给更危险：
@@ -19,7 +19,7 @@
  *   ③ 清单**不含绝对路径**（路径由 search/get 承担，见 tests/ref-abs-path.test.mjs）；
  *   ④ 工具 description 与真实输出形态一致。
  *
- * 【为什么不硬编码数字】真实库在线增长中（364 → 之后更多），所以断言一律用
+ * 【为什么不硬编码数字】生产库规模会持续增长（如 364 → 之后更多），所以断言一律用
  * 「全量覆盖」「计数行自洽」这类不依赖具体规模的不变量。
  */
 
@@ -35,15 +35,16 @@ import { fileURLToPath } from 'node:url'
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const REPO = join(__dirname, '..')
 const CLI = join(REPO, 'packages', 'skill', 'bin', 'wiki.mjs')
+const DEMO = join(REPO, 'examples', 'demo-bundle')
 const CORE = join(REPO, 'packages', 'core', 'index.mjs')
 const DEPRECATED_FIXTURE = join(__dirname, 'fixtures', 'deprecated-bundle')
 
-/** 真实库（只读抽查用；路径含空格）。不存在时相关用例跳过。 */
-const REAL = '/path/to/example-bundle'
+/** 可选的真实库（只读抽查用）：设置 WIKI_REAL_BUNDLE 且路径存在时才运行。 */
+const REAL = process.env.WIKI_REAL_BUNDLE || ''
 
 /** 计数行：`知识库清单（16 个目录 / 364 个概念）`（可能带「　筛选：…」后缀）。 */
 const COUNT_RE = /知识库清单（(\d+) 个目录 \/ (\d+) 个概念）/
-/** 目录行：`团队/sql/tables  — 55 个 (Table×54 Reference×1)` */
+/** 目录行：`domain/sql/tables  — 55 个 (Table×54 Reference×1)` */
 const DIR_RE = /^(.+?)\s+—\s+(\d+) 个(?:\s+\((.*)\))?\s*$/
 /** 条目行：`    · 标题  [Type]`（废弃再加 ` [废弃]`）。 */
 const ITEM_RE = /^\s+·\s+(.+?)(?:\s{2}\[([^\]]+)\])?(?:\s+\[废弃\])?\s*$/
@@ -303,23 +304,22 @@ describe('wiki_list 全量清单', () => {
 
     test('不变量守卫：含 `-> <` 的行必然闭合（谁在路径后追加内容就会红）', async () => {
       // 防的是「路径之后再追加标记 → 行尾锚定失配 → 静默丢行」这一整类回归。
-      // 用真实库逐条渲染（只读），任何在路径后追加内容的行为都会让本断言红。
-      if (!existsSync(REAL)) return
+      // 用 demo bundle 逐条渲染（只读），任何在路径后追加内容的行为都会让本断言红。
       const core = await import(CORE)
-      const tree = await core.listBundle(REAL, {})
+      const tree = await core.listBundle(DEMO, {})
 
       let checked = 0
       const unclosed = []
       for (const d of tree) {
         for (const c of d.concepts) {
-          const line = core.formatConceptRef(REAL, c)
+          const line = core.formatConceptRef(DEMO, c)
           if (!line.includes('->')) continue
           checked++
           // 尖括号必须闭合，且必须是**行尾**（search/get 的概念行以此收尾）
           if (!/->\s*<[^>]+>\s*$/.test(line)) unclosed.push(line)
         }
       }
-      assert.ok(checked > 0, '应当渲染出带 -> 的行（真实库非空）')
+      assert.ok(checked > 0, '应当渲染出带 -> 的行（demo bundle 非空）')
       assert.deepEqual(unclosed, [], `存在未闭合/带尾随内容的路径行:\n${unclosed.join('\n')}`)
     })
   })
@@ -343,7 +343,7 @@ describe('wiki_list 全量清单', () => {
         systemPrompt: {},
         inject(_d, cb) { return cb({ get() { return undefined } }) },
       }
-      mod.apply(ctx, { dataDir: REAL })
+      mod.apply(ctx, { dataDir: DEMO })
       for (const name of EMITS_ARROW) {
         const d = tools.get(name).description || ''
         assert.match(d, ARROW_RE, `${name} (dsh) 会输出 -> <路径>，description 就必须解释它:\n${d}`)
@@ -353,7 +353,7 @@ describe('wiki_list 全量清单', () => {
     test('mcp：会输出 -> <路径> 的工具，description 必须解释它', async () => {
       const core = await import(CORE)
       const { createWiki } = await import(join(REPO, 'packages', 'mcp', 'lib', 'tools.mjs'))
-      const w = createWiki({ core, config: { dataDir: REAL } })
+      const w = createWiki({ core, config: { dataDir: DEMO } })
       for (const name of EMITS_ARROW) {
         const d = w.tools.get(name).description || ''
         assert.match(d, ARROW_RE, `${name} (mcp) 会输出 -> <路径>，description 就必须解释它:\n${d}`)
@@ -361,7 +361,7 @@ describe('wiki_list 全量清单', () => {
     })
 
     test('pi：会输出 -> <路径> 的工具，description 必须解释它', async () => {
-      process.env.PI_WIKI_DATA_DIR = REAL
+      process.env.PI_WIKI_DATA_DIR = DEMO
       const mod = await import(join(REPO, 'packages', 'pi', 'extensions', 'index.ts'))
       const tools = new Map()
       await mod.default({ registerTool: (d) => tools.set(d.name, d), on() {} }, {})
@@ -374,7 +374,6 @@ describe('wiki_list 全量清单', () => {
 
     test('一致性：description 承诺解释箭头 ⟺ 该工具真的输出箭头', async () => {
       // 这条防两个方向的漂移：① 谁又开始输出箭头却没写说明；② 谁不再输出箭头却留着过时说明。
-      if (!existsSync(REAL)) return
       const mod = await import(join(REPO, 'packages', 'dsh', 'wiki.mjs'))
       const tools = new Map()
       const ctx = {
@@ -383,11 +382,11 @@ describe('wiki_list 全量清单', () => {
         systemPrompt: {},
         inject(_d, cb) { return cb({ get() { return undefined } }) },
       }
-      mod.apply(ctx, { dataDir: REAL })
+      mod.apply(ctx, { dataDir: DEMO })
       const calls = {
         wiki_list: {},
-        wiki_search: { query: '服务器' },
-        wiki_get: { id: '团队/个人/个人资料' },
+        wiki_search: { query: 'revenue' },
+        wiki_get: { id: 'computations/revenue' },
       }
       for (const [name, args] of Object.entries(calls)) {
         const r = await tools.get(name).execute(args)
@@ -467,11 +466,12 @@ describe('wiki_list 全量清单', () => {
     })
   })
 
-  // ───────────────── 7. 真实库只读抽查 ─────────────────
+  // ───────────────── 7. 可选真实 bundle 只读抽查 ─────────────────
 
-  describe('真实库只读抽查', () => {
+  describe('可选真实 bundle 只读抽查（设置 WIKI_REAL_BUNDLE 后运行）', () => {
     test('真实库清单：目录与条目全覆盖 + 计数自洽 + 无断行', async (t) => {
-      if (!existsSync(REAL)) return t.skip(`本机无该 bundle: ${REAL}`)
+      if (!REAL) return t.skip('未设置 WIKI_REAL_BUNDLE')
+      if (!existsSync(REAL)) return t.skip('WIKI_REAL_BUNDLE 指向的路径不存在')
       const core = await import(CORE)
       const tree = await core.listBundle(REAL, {})
       const { text } = await dshList(REAL)
@@ -512,7 +512,8 @@ describe('wiki_list 全量清单', () => {
     })
 
     test('真实库 search/get 仍带真实存在的绝对路径（路径真实性由它们承担）', async (t) => {
-      if (!existsSync(REAL)) return t.skip(`本机无该 bundle: ${REAL}`)
+      if (!REAL) return t.skip('未设置 WIKI_REAL_BUNDLE')
+      if (!existsSync(REAL)) return t.skip('WIKI_REAL_BUNDLE 指向的路径不存在')
       const mod = await import(join(REPO, 'packages', 'dsh', 'wiki.mjs'))
       const tools = new Map()
       const ctx = {
@@ -523,7 +524,11 @@ describe('wiki_list 全量清单', () => {
       }
       mod.apply(ctx, { dataDir: REAL })
 
-      const s = await tools.get('wiki_search').execute({ query: '服务器' })
+      const core = await import(CORE)
+      const tree = await core.listBundle(REAL, {})
+      const query = tree.flatMap((d) => d.concepts)[0]?.title
+      assert.ok(query, '真实库应至少有一个概念')
+      const s = await tools.get('wiki_search').execute({ query })
       const paths = s.text.split('\n')
         .map((l) => /->\s+<([^>]+)>\s*$/.exec(l))
         .filter(Boolean)

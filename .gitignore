@@ -17,3 +17,6 @@ package-lock.json
 # 知识库 bundle 产物（代码仓库根目录绝不应出现；防止 git add -A 误收私有内容）
 /log.md
 /index.md
+
+# 本地推广文案草稿（不随公开仓库发布）
+/docs/promo/

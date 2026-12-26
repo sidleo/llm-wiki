@@ -1,10 +1,10 @@
 /**
  * tests/ref-abs-path.test.mjs —— 概念引用「真实绝对路径」渲染回归测试。
  *
- * 锁死的是**死链根因**：wiki 工具历史上只返回 bundle 相对 id（如 `团队/sql/…`），
+ * 锁死的是**死链根因**：wiki 工具历史上只返回 bundle 相对 id（如 `tables/orders`），
  * 而宿主（DSH）的系统提示词要求「引用已存在的文件时用相对 cwd 的路径或绝对路径」，
  * 模型于是把 id 原样当 cwd 相对路径贴进 Markdown —— bundle 却常挂在 cwd 之外
- * （云同步 等），于是必然死链。
+ * （如云同步目录），于是必然死链。
  *
  * 修法是让工具直接吐出**真实绝对路径**。本文件就用「路径存在吗、指向对吗、
  * id 有没有被污染」这三把尺子把它钉住，覆盖五个形态（core / skill CLI / dsh / mcp / pi）。
@@ -15,7 +15,7 @@
  * - 每条断言都从**输出文本**里抠出路径再喂 fs.existsSync，而不是自己拼一条对的路径自证。
  *
  * 注意：这里的 bundle 不是真实用户库，是 mkdtemp 合成的（含中文/空格/数字开头 id），
- * 跑完清理，绝不触碰 ~/.agents/wiki 或 云同步 上的真实知识库。
+ * 跑完清理，绝不触碰 ~/.agents/wiki 或用户自己的真实知识库。
  */
 
 import { test, describe, before, after } from 'node:test'
@@ -31,6 +31,9 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const REPO = join(__dirname, '..')
 const CLI = join(REPO, 'packages', 'skill', 'bin', 'wiki.mjs')
 
+/** 可选真实 bundle：设置 WIKI_REAL_BUNDLE 且路径存在时才运行相关用例。 */
+const REAL = process.env.WIKI_REAL_BUNDLE || ''
+
 /** 合成 bundle 里的概念（id → 内容）。刻意覆盖：中文、空格、数字开头、多级目录。 */
 const CONCEPTS = {
   'tables/订单明细': {
@@ -38,10 +41,10 @@ const CONCEPTS = {
     title: '订单明细表',
     desc: '订单行级明细',
   },
-  'docs/含空格 的目录/示例服务清单': {
+  'notes/含空格 的目录/服务清单': {
     type: 'Reference',
-    title: '示例服务清单',
-    desc: '长驻服务清单',
+    title: '服务清单',
+    desc: '示例条目',
   },
 }
 
@@ -95,12 +98,12 @@ function idOf(line) {
 }
 
 describe('概念引用输出真实绝对路径（死链根因回归）', () => {
-  let spaced // cwd 之外的 bundle 根；目录名**带空格**（模拟 云同步 缓存）
+  let spaced // cwd 之外的 bundle 根；目录名含空格，覆盖带空格路径的场景
   let regDir
   let prevReg
 
   before(async () => {
-    // 目录名里**带空格**，模拟真实 bundle（`My Documents/sync-folder/…`）
+    // 目录名里**带空格**，模拟真实 bundle 的路径形态
     spaced = await mkdtemp(join(tmpdir(), 'wiki-ref with spaces-'))
     await makeBundle(spaced)
     // 隔离注册表，避免读到用户真实 ~/.agents/wiki-registry.json
@@ -231,7 +234,7 @@ describe('概念引用输出真实绝对路径（死链根因回归）', () => {
     }
 
     test('core / skill / dsh / mcp / pi 五处给出同一个真实路径', async () => {
-      const id = 'docs/含空格 的目录/示例服务清单'
+      const id = 'notes/含空格 的目录/服务清单'
       const core = await import(join(REPO, 'packages', 'core', 'index.mjs'))
       const expected = core.conceptAbsPath(spaced, id)
       assert.ok(existsSync(expected), `基准路径必须存在: ${expected}`)
@@ -315,7 +318,7 @@ describe('概念引用输出真实绝对路径（死链根因回归）', () => {
   describe('降级路径', () => {
     test('bundle 含空格 + CLI 正常，输出未 URL-encode 也未截断', () => {
       const r = spawnSync(process.execPath,
-        [CLI, 'get', 'docs/含空格 的目录/示例服务清单', '--dataDir', spaced],
+        [CLI, 'get', 'notes/含空格 的目录/服务清单', '--dataDir', spaced],
         { encoding: 'utf8' })
       assert.equal(r.status, 0, r.stderr)
       assert.ok(!r.stdout.includes('%20'), '不得 URL-encode 空格')
@@ -354,7 +357,7 @@ describe('概念引用输出真实绝对路径（死链根因回归）', () => {
 
     test('统一使用 / 分隔符，且路径中没有重复分隔符', async () => {
       const core = await import(join(REPO, 'packages', 'core', 'index.mjs'))
-      const p = core.conceptAbsPath(spaced, 'docs/含空格 的目录/示例服务清单')
+      const p = core.conceptAbsPath(spaced, 'notes/含空格 的目录/服务清单')
       assert.ok(!p.includes('//'), `不得出现双斜杠: ${p}`)
       assert.ok(!p.endsWith('/'), `不得以分隔符结尾: ${p}`)
       assert.ok(p.endsWith('.md'), `应带 .md 后缀: ${p}`)
@@ -408,7 +411,7 @@ describe('概念引用输出真实绝对路径（死链根因回归）', () => {
       mod.apply(ctx, { dataDir: DEP })
 
       // wiki_get 覆盖废弃概念（清单本身已不含路径行）
-      const got = await tools.get('wiki_get').execute({ id: '团队/sql/已废弃' })
+      const got = await tools.get('wiki_get').execute({ id: 'domain/sql/已废弃' })
       const arrowLines = got.text.split('\n').filter((l) => l.includes('->'))
       assert.ok(arrowLines.length > 0, `wiki_get 应输出带 -> 的行:\n${got.text.slice(0, 200)}`)
       for (const l of arrowLines) {
@@ -417,15 +420,12 @@ describe('概念引用输出真实绝对路径（死链根因回归）', () => {
     })
   })
 
-  // ─────────────── 4. 本机真实 bundle（只读；存在才跑） ───────────────
+  // ─────────────── 4. 可选真实 bundle（只读；WIKI_REAL_BUNDLE 存在才跑） ───────────────
 
-  describe('真实 bundle 抽查（只读，存在才跑）', () => {
-    // 真实库路径含空格（`My Documents`），这本身就是最关键的测试点。
-    const REAL = '/path/to/example-bundle'
-    const hasReal = existsSync(REAL)
-
+  describe('可选真实 bundle 抽查（只读，WIKI_REAL_BUNDLE 存在才跑）', () => {
     test('真实库每个概念的路径都真实存在（只读，不改动）', async (t) => {
-      if (!hasReal) return t.skip(`本机无该 bundle: ${REAL}`)
+      if (!REAL) return t.skip('未设置 WIKI_REAL_BUNDLE')
+      if (!existsSync(REAL)) return t.skip('WIKI_REAL_BUNDLE 指向的路径不存在')
       const core = await import(join(REPO, 'packages', 'core', 'index.mjs'))
       const tree = await core.listBundle(REAL, {})
 
@@ -447,8 +447,9 @@ describe('概念引用输出真实绝对路径（死链根因回归）', () => {
       assert.deepEqual(bad, [], `以下概念渲染有问题:\n${bad.map((b) => b.join(' | ')).join('\n')}`)
     })
 
-    test('真实库 dsh 形态：wiki_list 是全量清单 + search 路径全部存在且保留空格', async (t) => {
-      if (!hasReal) return t.skip(`本机无该 bundle: ${REAL}`)
+    test('真实库 dsh 形态：wiki_list 是全量清单 + search 路径全部存在', async (t) => {
+      if (!REAL) return t.skip('未设置 WIKI_REAL_BUNDLE')
+      if (!existsSync(REAL)) return t.skip('WIKI_REAL_BUNDLE 指向的路径不存在')
       const mod = await import(join(REPO, 'packages', 'dsh', 'wiki.mjs'))
       const tools = new Map()
       const ctx = {
@@ -473,7 +474,9 @@ describe('概念引用输出真实绝对路径（死链根因回归）', () => {
         }
       }
 
-      const s = await tools.get('wiki_search').execute({ query: '服务器' })
+      const query = tree.flatMap((d) => d.concepts)[0]?.title
+      assert.ok(query, '真实库应至少有一个概念')
+      const s = await tools.get('wiki_search').execute({ query })
       const paths = s.text.split('\n').map((l) => {
         const m = ABS_TAIL_RE.exec(l)
         return m ? m[1] : null
@@ -482,7 +485,6 @@ describe('概念引用输出真实绝对路径（死链根因回归）', () => {
       for (const p of paths) {
         assert.ok(existsSync(p), `真实库路径必须存在: ${p}`)
       }
-      assert.ok(paths.some((p) => p.includes(' ')), '真实库路径应含空格（My Documents）')
     })
   })
 
@@ -490,10 +492,10 @@ describe('概念引用输出真实绝对路径（死链根因回归）', () => {
 
   describe('反假绿守卫（测试本身能抓到静默退化）', () => {
     test('标题含 < 时，行尾锚定提取不会把标题片段误当路径', () => {
-      // 真实库存在这类标题（`Node < 24.16` / `pi-ai < 0.86` / `firm_s_id<>''`）。
+      // 真实标题可能含 `<` 等符号（如 `Node < 24.16`）。
       // 用未锚定的 /<([^>]+)>/g 会把「标题 + (id) + ->」整段当成路径 → 假失败。
       const line = 'Reference: npm -g 升级 openclaw 失败（Node < 24.16 装不了 2026.9.4）'
-        + '  (docs/npm全局升级openclaw失败并拖累同批包)  ->  </tmp/ref with spaces/a.md>'
+        + '  (notes/npm-upgrade-failure)  ->  </tmp/ref with spaces/a.md>'
 
       const anchored = ABS_TAIL_RE.exec(line)
       assert.ok(anchored, '行尾锚定应能提取到路径')
@@ -505,23 +507,23 @@ describe('概念引用输出真实绝对路径（死链根因回归）', () => {
         '未锚定写法应暴露其误抓行为，否则本守卫无意义')
 
       // idOf 必须取到真正的 id，而不是被标题里的括号带偏
-      assert.equal(idOf(line), 'docs/npm全局升级openclaw失败并拖累同批包')
+      assert.equal(idOf(line), 'notes/npm-upgrade-failure')
     })
 
     test('断言真的在检查存在性：故意用错路径必须失败', async () => {
       const core = await import(join(REPO, 'packages', 'core', 'index.mjs'))
-      const wrong = join(process.cwd(), 'docs/含空格 的目录/示例服务清单')
+      const wrong = join(process.cwd(), 'notes/含空格 的目录/服务清单')
       // 这正是原 bug 的形状：cwd 相对解释 —— 必须不存在
       assert.equal(existsSync(wrong), false,
         'cwd 下的同名路径不该存在，否则这条守卫失去意义')
-      const right = core.conceptAbsPath(spaced, 'docs/含空格 的目录/示例服务清单')
+      const right = core.conceptAbsPath(spaced, 'notes/含空格 的目录/服务清单')
       assert.notEqual(right, wrong)
       assert.ok(existsSync(right))
     })
 
     test('linkTargetOf 不做宽容处理：被截断的裸路径会暴露', () => {
       // 模拟「没加尖括号」的错误形态：CommonMark 会在第一个空格截断
-      const bad = 'Reference: 示例服务清单  (docs/x)  ->  /tmp/wiki-ref with spaces/a.md'
+      const bad = 'Reference: 服务清单  (notes/x)  ->  /tmp/wiki-ref with spaces/a.md'
       const t = linkTargetOf(bad)
       assert.equal(t, '/tmp/wiki-ref with spaces/a.md')
       // 而 Markdown 真正会拿到的只有第一个空格之前那段 —— 必须不存在

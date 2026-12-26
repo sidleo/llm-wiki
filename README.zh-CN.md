@@ -215,7 +215,7 @@ wiki sync --message "口径补充"
 ## 测试
 
 ```bash
-node --test                               # 全量 269 项 —— 不要用 `tests/*.test.mjs` 通配符：会静默跳过 `*-test.mjs` 的 DSH 测试文件
+node --test                               # 全量 257 项 —— 不要用 `tests/*.test.mjs` 通配符：会静默跳过 `*-test.mjs` 的 DSH 测试文件
 node scripts/smoke-test.mjs              # 36 项：core 工具链 + 注册表 + ingest/lint 端到端
 node tests/dsh-mock-test.mjs             # 35 项：DSH 插件（mock 宿主）工具注册 + 注入分层 + 门控 + 多目录 + 同步诊断
 node --test tests/dsh-config-test.mjs    # 9 项：配置页宿主半（/api/dsh-wiki/* 路由）
@@ -234,11 +234,13 @@ node --test tests/local-wiki.test.mjs    # 13 项：工作区隔离、OKF 写入
 node --test tests/three-forms.test.mjs   # 5 项：三形态读写同一 bundle 一致性
 node --test tests/ref-abs-path.test.mjs  # 19 项：概念引用带真实绝对路径（尖括号包裹）、id 语义未被污染、cwd 相对解析死链锁死
 node --test tests/overview.test.mjs      # 24 项：wiki_list 全量清单（每条标题都列出、不带绝对路径、不静默截断、不切断半行）
-node --test tests/new-forms.test.mjs      # 18 项：Claude Code / OpenCode / Trae / WorkBuddy 探针的独立验收测试
+node --test tests/new-forms.test.mjs      # 17 项：Claude Code / OpenCode / Trae 与真实 CLI 加载的独立验收测试
 node --test tests/vendor-sync.test.mjs   # 8 项：vendor-core 快照与 packages/core 逐字节一致（dsh/mcp/pi/codex/claude/opencode/doubao/mimo + skill bin/wiki-core）+ 工具层对拍 + skill npm 文件清单（守「改 core 忘同步 vendor」的假绿）
 #   ^ 同时追加进 packages/{mcp,pi,codex,mimo,doubao} 的 test script（claude / opencode 也有等价的包内 vendor/工具层对拍；OpenCode 的 npm test 还会跑本闸门）：这些形态优先加载 vendor-core，
 #     快照落后就会静默跑旧逻辑 —— 闸门必须跑在它们跑的地方，否则形同虚设。
 ```
+
+可选：把 `WIKI_REAL_BUNDLE` 设为本地 bundle 路径后，`tests/overview.test.mjs` 与 `tests/ref-abs-path.test.mjs` 会运行只读的真实 bundle 抽查；未设置时自动跳过。
 
 ## 发布
 

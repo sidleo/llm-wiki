@@ -6,7 +6,6 @@ Trae CLI 2.0（`traecli`，Codex 分支）原生接受 Codex 插件格式。本�
 
 > 适用范围：**仅 Trae CLI 2.0**。Trae CN IDE 3.4.22 的插件清单是 `.trae-plugin/plugin.json`，不是本路线；
 > 其宿主级 hooks（`~/.trae-cn/hooks.json`）需要单独安装，属于被排除的「插件包 + 独立 hooks」方案，本形态不使用。
-> 详见 [验证记录](../../tests/probes/trae-cli-codex-plugin-2026-12-17.md)。
 
 ## 安装
 
@@ -66,8 +65,8 @@ traecli mcp list                     # wiki  enabled，cwd = 插件缓存根目�
 
 - **必须登录 Trae CLI**。未登录时 `traecli exec` 报
   `headless Codebase Git authentication failed`，`traecli acp serve` 的 `session/new` 返回
-  `Authentication required`。验证记录里的注入链路是用**本地 mock OpenAI Responses 端点**（`model_providers.*`）
-  跑通的，没有使用真实 Trae 账号或真实模型；因此“真实企业账号下的模型链路”仍属未验证。
+  `Authentication required`。注入链路已用**本地 mock OpenAI Responses 端点**（`model_providers.*`）
+  验证，没有使用真实 Trae 账号或真实模型；因此“真实企业账号下的模型链路”仍属未验证。
 - **插件 MCP 子进程不继承父 shell 的 `WIKI_DATA_DIR` / `WIKI_BUNDLES` / `WIKI_REGISTRY_FILE`**（hook 会继承）。
   默认的 `~/.agents/wiki` 正常。若要用环境变量切换数据目录，需要把变量写进插件 `.mcp.json` 的 `env`
   （或使用 `wiki_use` 改共享注册表）；验证时只在测试副本里这样做了。`$TRAE_HOME/.env` 也不会传给插件 MCP。
@@ -98,7 +97,3 @@ packages/trae/
 ```
 
 插件载荷始终是 [`packages/codex`](../codex/)；改它之后不需要在此同步第二份副本。
-
-验证记录与证据：[tests/probes/trae-cli-codex-plugin-2026-12-17.md](../../tests/probes/trae-cli-codex-plugin-2026-12-17.md)、
-[tests/probes/trae-cli-codex-plugin-evidence-2026-12-17.json](../../tests/probes/trae-cli-codex-plugin-evidence-2026-12-17.json)、
-[tests/probes/trae-cli-2.0-probe/](../../tests/probes/trae-cli-2.0-probe/)。

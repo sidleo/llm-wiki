@@ -216,7 +216,7 @@ The default data directory is `~/.agents/wiki`. To manage several wiki directori
 ## Testing
 
 ```bash
-node --test                               # whole suite, 269 checks — do not use a `tests/*.test.mjs` glob: it silently skips the `*-test.mjs` DSH files
+node --test                               # whole suite, 257 checks — do not use a `tests/*.test.mjs` glob: it silently skips the `*-test.mjs` DSH files
 node scripts/smoke-test.mjs              # 36 checks: core tool chain + registry + ingest/lint end-to-end
 node tests/dsh-mock-test.mjs             # 35 checks: DSH plugin (mock host) tools + injection layers + gates + multi-bundle + sync
 node --test tests/dsh-config-test.mjs    # 9 checks: configuration page host half (/api/dsh-wiki/* routes, incl. handler execution)
@@ -235,11 +235,13 @@ node --test tests/local-wiki.test.mjs    # 13 checks: workspace scope, local OKF
 node --test tests/three-forms.test.mjs   # 5 checks: all three forms read/write the same bundle consistently
 node --test tests/ref-abs-path.test.mjs  # 19 checks: concept refs carry a real absolute path (angle-bracketed), id semantics intact, cwd-mismatch dead link locked out
 node --test tests/overview.test.mjs      # 24 checks: wiki_list full inventory (every title listed, no absolute paths, no silent truncation, no split lines)
-node --test tests/new-forms.test.mjs      # 18 checks: independent acceptance tests for Claude Code / OpenCode / Trae / WorkBuddy probe
+node --test tests/new-forms.test.mjs      # 17 checks: independent acceptance tests for Claude Code / OpenCode / Trae + real CLI loading
 node --test tests/vendor-sync.test.mjs   # 8 checks: vendor-core snapshots (dsh/mcp/pi/codex/claude/opencode/doubao/mimo + skill bin/wiki-core) byte-identical to packages/core + tool-layer copies (codex, mimo, claude, opencode) + doubao vendor-skill ≡ packages/skill + skill npm file list (guards the "edited core, forgot vendor" false-green)
 #   ^ also appended to packages/{mcp,pi,codex,doubao,mimo} test scripts (claude and opencode include equivalent package-local vendor/tool-layer checks; OpenCode's npm test also runs this root gate): those load vendor-core first, so a
 #     stale snapshot makes them silently run old logic — the guard has to run where they do.
 ```
+
+Optional: set `WIKI_REAL_BUNDLE` to a local bundle path to run the read-only real-bundle checks in `tests/overview.test.mjs` and `tests/ref-abs-path.test.mjs`; they are skipped when the variable is unset.
 
 ## Publishing
 

@@ -112,7 +112,7 @@ function formatRef(core, root, concept, opts) {
  * 概念 id → 附加在标题行尾的绝对路径后缀；拿不到就返回空串（旧输出）。
  * 与 DSH 形态的 withAbsRef 同形（`id  ->  </abs/path.md>`），只是这里拼在既有前缀之后。
  * 用 core 的 conceptLinkTarget（含尖括号、内部已含 `?`/控制字符降级）——
- * 尖括号必加：真实 bundle 路径含空格（云同步「My Documents」），不加会被 CommonMark 截断。
+ * 尖括号必加：bundle 路径可能含空格（如 `My Documents/my wiki`），不加会被 CommonMark 截断。
  */
 function absSuffix(core, root, id) {
   if (typeof core.conceptLinkTarget !== 'function') return ''

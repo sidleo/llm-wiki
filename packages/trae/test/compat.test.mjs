@@ -66,7 +66,7 @@ describe('Trae CLI 2.0 直接复用 Codex 插件（.codex-plugin）', () => {
         input: JSON.stringify(event),
         encoding: 'utf8',
       })
-      // 字段取自 2026-12-17 在 traecli 0.223.0 上的实测（见 tests/probes/trae-cli-2.0-probe/）。
+      // 字段取自 2026-12-17 在 traecli 0.223.0 上的实测。
       const base = {
         session_id: '019b0000-0000-7000-8000-000000000001',
         transcript_path: join(dir, 'rollout.jsonl'),

@@ -2,9 +2,9 @@
  * ref.mjs —— 概念引用的绝对路径渲染（五形态共用）。
  *
  * 背景：`wiki_list` / `wiki_search` / `wiki_get` 等工具一直以来只返回 **bundle 相对 id**
- * （如 `团队/sql/computations/某查询`）。宿主（DSH 等）的系统提示词要求「给已存在的文件
+ * （如 `tables/orders`）。宿主（DSH 等）的系统提示词要求「给已存在的文件
  * 加链接时用相对工作目录的路径或绝对路径」，模型于是把这个 id 原样套进 Markdown 链接；
- * 而 bundle 常挂在 云同步 等 **cwd 之外** 的目录，`团队/...` 在 cwd 下必然解析失败。
+ * 而 bundle 常挂在 **cwd 之外** 的目录，bundle 相对 id 在 cwd 下必然解析失败。
  *
  * 修法不是加一条提示词禁令（模型仍可违反、且每种形态都要各自注入），而是**让工具直接给出
  * 真实绝对路径**：模型复制即可被宿主正确解析，歧义从源头消失。
@@ -59,7 +59,7 @@ function linkable(path) {
  * 概念 id → 可直接粘贴进 Markdown 链接的绝对路径（**含尖括号**）。
  *
  * 【为什么必须带尖括号】宿主提示词与 CommonMark 都要求含空格的路径用 `<...>` 包裹；
- * 本机 bundle 路径含空格（`My Documents/sync-folder/…`），裸路径会在第一个
+ * bundle 路径可能含空格（如 `My Documents/knowledge base/…`），裸路径会在第一个
  * 空格处被截断成死链。宿主解析器（DSH `k8`）取到的则是尖括号内的裸路径。
  *
  * 【为什么统一在这里加，而不是各形态各加】五形态（dsh/codex/pi/mcp/skill）都要渲染这行，
