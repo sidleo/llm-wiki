@@ -104,8 +104,8 @@ describe("pi-wiki extension", () => {
     assert.match(r.text, /pitfalls\/stat-flag-duplication/);
   });
 
-  test("wiki_search 中文命中坑点", async () => {
-    const r = await run("wiki_search", { query: "活跃用户" });
+  test("wiki_search 命中坑点", async () => {
+    const r = await run("wiki_search", { query: "join" });
     assert.match(r.text, /pitfalls\/join-inflation/);
   });
 

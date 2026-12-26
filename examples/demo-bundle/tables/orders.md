@@ -27,5 +27,5 @@ Revenue is computed from this table by the [revenue computation](/computations/r
 
 # Gotchas
 
-- 本表按 `placed_at` 分区；跨分区扫描注意成本。
-- 关联 [customers](/tables/customers.md) 时若含历史地址多行，订单会被放大——见 [join inflation](/pitfalls/join-inflation.md)。
+- Partitioned by `placed_at`; consider scan cost when querying across partitions.
+- Joining to [customers](/tables/customers.md) when a customer has multiple historical addresses can duplicate orders — see [join inflation](/pitfalls/join-inflation.md).

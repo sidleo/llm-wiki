@@ -65,7 +65,7 @@ OKF v0.2 bundle（默认 `~/.agents/wiki`）**。
 - 改完插件文件后 OpenCode 会监听本地插件目录；改 `packages/core` 或 `packages/mcp/lib` 后要重跑
   `node packages/opencode/scripts/sync-vendor.mjs`，再新开会话或 reload。
 
-### npm 包（发布后 / 分享）
+### npm 包
 
 插件是带 `exports` 的 npm 包，发布后用包名加载：
 
@@ -76,7 +76,7 @@ OKF v0.2 bundle（默认 `~/.agents/wiki`）**。
 }
 ```
 
-固定版本写 `"@sidleo3/opencode-wiki@0.9.2"`；需要 options 时用对象形式：
+固定版本写 `"@sidleo3/opencode-wiki@0.9.3"`；需要 options 时用对象形式：
 
 ```jsonc
 {
@@ -85,15 +85,6 @@ OKF v0.2 bundle（默认 `~/.agents/wiki`）**。
   ]
 }
 ```
-
-发布（在 `packages/opencode` 下，`prepack` 会先同步 vendor-core 与工具层）：
-
-```bash
-npm run sync-vendor && npm test
-npm publish
-```
-
-> 本次开发**未实际发布/安装 npm 包**（只验证了本地目录加载与 `npm pack` 级别的产物自包含）；首次发布后请按官方「Verify a ported plugin」用安装后的包再 smoke 一次。
 
 ### 自动发现（可选）
 
@@ -174,7 +165,7 @@ node --test tests/vendor-sync.test.mjs             # 单独跑仓库级 vendor �
 - `opencode run --standalone --model mock/mock-model "..."` → mock provider 首次请求返回 `wiki_local` 工具调用（create `smoke/note`），第二次请求返回最终文本；命令 exit 0，日志无 ERROR，日志显示
   `loading plugin ... entrypoint=file:///.../packages/opencode/index.mjs`。
 - 抓到的出站请求：27 个工具（12 个内置 + 15 个 `wiki_*`，含 `wiki_local`，schema 与 core 一致）；`wiki_local` 被模型直接调用成功，文件实际创建在
-  `<workspace>/.llm-wiki/workspace/smoke/note.md`，`generated.by: agent:opencode-wiki/0.9.2`（不是插件实例目录）。
+  `<workspace>/.llm-wiki/workspace/smoke/note.md`，`generated.by: agent:opencode-wiki/0.9.3`（不是插件实例目录）。
 - 工具续跑的第二次模型请求（`messages` 含 `tool` 角色）中 `system` **再次**包含完整注入（14,152 字符，含 `SECTION_TEXT`、`当前知识库：default（<tmp>/bundle）`、工作区路径与 `【当前工作区 Wiki】`）；`options.dataDir` 生效。
 - 加入 bundle 根 `APPEND_SYSTEM_PROMPT.md`（`SMOKE-APPEND-V1`）与 `<workspace>/.llm-wiki/workspace/AGENTS.md`（`SMOKE-LOCAL-RULE`）后重跑：两次模型请求的 `system` 都含 `SMOKE-APPEND-V1` 与 `SMOKE-LOCAL-RULE`（14,311 字符）；把 APPEND 改成 `SMOKE-APPEND-V2` 后下一次运行只含 V2（14,311 字符），规则刷新在真实宿主生效。
 

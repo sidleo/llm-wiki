@@ -982,7 +982,7 @@ describe("OpenCode V2 插件（独立 mock 宿主）", () => {
         assert.match(created.content, /已创建 qa\/oc-note/);
         const bundleFile = await readFile(join(fx.bundle, "qa", "oc-note.md"), "utf8");
         assert.match(bundleFile, /written through opencode-wiki/);
-        assert.match(bundleFile, /agent:opencode-wiki\/0\.9\.2/);
+        assert.match(bundleFile, /agent:opencode-wiki\/0\.9\.3/);
 
         const localA = await exec("wiki_local", {
           action: "create",

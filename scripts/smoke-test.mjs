@@ -51,8 +51,8 @@ async function main() {
   // ── search ──
   console.log('\n[search]')
   const graph = await core.buildGraph(demo)
-  const s1 = core.searchGraph(graph, '活跃用户', {})
-  check('中文检索命中坑点', s1.some((r) => r.id === 'pitfalls/join-inflation'))
+  const s1 = core.searchGraph(graph, 'join', {})
+  check('全文检索命中坑点', s1.some((r) => r.id === 'pitfalls/join-inflation'))
   const s2 = core.searchGraph(graph, 'revenue', {})
   check('英文检索命中口径', s2.some((r) => r.id === 'computations/revenue'))
   const s3 = core.searchGraph(graph, '不存在的内容xyz', {})

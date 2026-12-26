@@ -1,16 +1,16 @@
 ---
 type: Pitfall
 title: stat_flag mismatch duplicates rows
-description: 访问/销售 join 时 stat_flag 不匹配导致行重复放大。
-tags: [stat_flag, join, customer-flow]
+description: Different status-flag filters on the two sides of a join can duplicate rows.
+tags: [stat_flag, join, data-quality]
 status: stable
 generated: { by: agent:llm-wiki/0.1.0, at: 2026-09-01T00:00:00Z }
 ---
 
-# 坑
+# Pitfall
 
-对 [orders](/tables/orders.md) 或访问表做 join 时，若两侧 `stat_flag` 口径不一致（一侧含退货/取消行），一行订单会被放大成多行，造成活跃用户与平均量虚高。
+When joining [orders](/tables/orders.md) with another table that carries a `stat_flag`, both sides must apply the same flag filter. If one side includes cancelled or returned rows and the other excludes them, one order can match several rows and totals are inflated.
 
-# 正确做法
+# Correct approach
 
-join 前先确认两侧 `stat_flag` 过滤条件一致，或先各自聚合再 join（先 reduce 再 join）。相关口径见 [revenue](/computations/revenue.md)。
+Check that both sides filter `stat_flag` the same way before joining, or aggregate each side first and then join (reduce before join). See [revenue](/computations/revenue.md).

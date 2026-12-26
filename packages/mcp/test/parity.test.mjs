@@ -93,7 +93,7 @@ describe('MCP 形态与 DSH 插件对拍', () => {
     const cases = [
       ['wiki_list', {}],
       ['wiki_list', { type: 'Table' }],
-      ['wiki_search', { query: '活跃用户' }],
+      ['wiki_search', { query: 'join' }],
       ['wiki_search', { query: 'revenue' }],
       ['wiki_search', { query: '不存在的内容xyz' }],
       ['wiki_get', { id: 'tables/orders' }],

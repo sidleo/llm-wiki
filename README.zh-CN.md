@@ -242,12 +242,6 @@ node --test tests/vendor-sync.test.mjs   # 8 项：vendor-core 快照与 package
 
 可选：把 `WIKI_REAL_BUNDLE` 设为本地 bundle 路径后，`tests/overview.test.mjs` 与 `tests/ref-abs-path.test.mjs` 会运行只读的真实 bundle 抽查；未设置时自动跳过。
 
-## 发布
-
-npm 包通过 GitHub Actions 的 **Publish npm packages** workflow 发布（npm Trusted Publishing / OIDC，无需每次 2FA，也不需要 npm token）。推送 `v*` tag 或手动触发 workflow 即可；已存在或 `private` 的包会跳过。
-
-10 个公开包已配置并通过首次发布验证的 Trusted Publisher，正常升级版本不需要 npm 登录、2FA 或重新配置。新增包（或仓库名、workflow 文件名变化后重建连接）时用 `npm trust github <package> --file publish.yml --repository sidleo/llm-wiki --allow-publish`（需要一次性交互式 2FA；同一 5 分钟窗口内可批量配置）。`@sidleo3/trae-wiki` 是私有适配包，不发布。
-
 ## 许可
 
 MIT

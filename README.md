@@ -243,12 +243,6 @@ node --test tests/vendor-sync.test.mjs   # 8 checks: vendor-core snapshots (dsh/
 
 Optional: set `WIKI_REAL_BUNDLE` to a local bundle path to run the read-only real-bundle checks in `tests/overview.test.mjs` and `tests/ref-abs-path.test.mjs`; they are skipped when the variable is unset.
 
-## Publishing
-
-npm packages are published by the **Publish npm packages** GitHub Actions workflow using npm Trusted Publishing (OIDC): no per-publish 2FA and no npm token. Push a `v*` tag or run the workflow manually; existing versions and `private` packages are skipped.
-
-The ten public packages already have a validated Trusted Publisher, so a normal version bump needs no npm login, no 2FA and no republishing setup. Configure a new package (or re-create the connection if the repository or workflow filename changes) with `npm trust github <package> --file publish.yml --repository sidleo/llm-wiki --allow-publish` (one interactive 2FA; subsequent packages can share the 5-minute skip window). `@sidleo3/trae-wiki` is private and is not published.
-
 ## License
 
 MIT

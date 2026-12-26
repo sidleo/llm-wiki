@@ -22,7 +22,7 @@ describe('Codex 与 MCP/DSH 工具契约对拍', () => {
     await cp(DEMO, tmp, { recursive: true })
     const core = await loadCodexCore()
     const config = { dataDir: tmp }
-    codex = createCodexWiki({ core, config, version: '0.9.2', producer: 'codex-wiki' })
+    codex = createCodexWiki({ core, config, version: '0.9.3', producer: 'codex-wiki' })
     mcp = createMcpWiki({ core, config })
   })
 
@@ -43,7 +43,7 @@ describe('Codex 与 MCP/DSH 工具契约对拍', () => {
   test('只读工具输出完全一致', async () => {
     for (const [name, args] of [
       ['wiki_list', {}],
-      ['wiki_search', { query: '活跃用户' }],
+      ['wiki_search', { query: 'join' }],
       ['wiki_get', { id: 'tables/orders' }],
       ['wiki_validate', {}],
     ]) {

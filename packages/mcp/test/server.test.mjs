@@ -99,7 +99,7 @@ describe('MCP server 端到端（stdio）', () => {
     assert.ok(!/另\s*\d+\s*个/.test(list.text), '全量清单不该有「另 N 个」省略')
     assert.ok(!list.text.includes('->'), '清单不含绝对路径')
 
-    const search = await call('wiki_search', { query: '活跃用户' })
+    const search = await call('wiki_search', { query: 'join' })
     assert.match(search.text, /pitfalls\/join-inflation/)
 
     const miss = await call('wiki_search', { query: '不存在的内容xyz' })
