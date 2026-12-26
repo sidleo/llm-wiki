@@ -1,6 +1,6 @@
 ---
 name: wiki
-version: 0.9.3
+version: 0.10.0
 description: 工作知识库（OKF v0.2 markdown bundle，用 `wiki` CLI 读写）：事实与结构、约定与口径、流程与规范、经验与坑点。引用既有事实/结构（表字段、接口、清单、术语、组织）、遵守既有约定/口径（指标算法、命名、流程、权限）、动手前遵循既有做法与红线（SQL、代码、环境、报表、发布）、排查不一致/报错/踩坑，或用户提到「按我们的规定」「上次那个坑」「库里的口径」、知识库、表口径文档、取数经验、SQL 知识库、接口文档、踩过的坑、llm-wiki、OKF、knowledge bundle、agent knowledge 时，先查库再回答或动手。也负责记录可复用知识、收录外部资料、体检（断链/过期/索引）与多机/多人同步。 Working knowledge base (OKF v0.2 markdown bundle, `wiki` CLI). Query the wiki before answering or acting when citing facts/structures (tables, fields, APIs, inventories, glossary, org), conventions/definitions (metrics, naming, workflows, permissions), practices/red lines (SQL, code, env setup, reports, releases), or investigating inconsistencies, errors, and pitfalls; or when the user mentions rules, a previous pitfall, wiki definitions, knowledge base, SQL knowledge base, knowledge bundle, agent knowledge, Open Knowledge Format, llm-wiki, or OKF. Also record reusable knowledge, ingest external sources, health-check (broken links, stale entries, index), and sync across machines or people.
 metadata:
   requires:

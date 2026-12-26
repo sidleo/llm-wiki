@@ -150,7 +150,7 @@ describe('Claude Code 自有文案随 WIKI_LANG=en 自动切换', () => {
   test('MCP 服务端 --help / --check / initialize / 协议错误输出英文', async () => {
     const help = spawnSync(process.execPath, [SERVER, '--help'], { env: envBase, encoding: 'utf8' })
     assert.equal(help.status, 0, help.stderr)
-    assert.match(help.stdout, /llm-wiki Claude Code MCP server 0\.9\.3 \(stdio\)/)
+    assert.match(help.stdout, /llm-wiki Claude Code MCP server 0\.10\.0 \(stdio\)/)
     assert.match(help.stdout, /Usage:/)
     assert.equal(help.stdout.includes('用法：'), false)
 

@@ -142,7 +142,7 @@ describe('Codex 自有文案随 WIKI_LANG=en 自动切换', () => {
   test('MCP 服务端 --help / --check 与协议错误输出英文', async () => {
     const help = spawnSync(process.execPath, [SERVER, '--help'], { env: envBase, encoding: 'utf8' })
     assert.equal(help.status, 0, help.stderr)
-    assert.match(help.stdout, /wiki-mcp 0\.9\.3 — llm-wiki Codex plugin MCP server \(stdio\)/)
+    assert.match(help.stdout, /wiki-mcp 0\.10\.0 — llm-wiki Codex plugin MCP server \(stdio\)/)
     assert.match(help.stdout, /Usage:/)
     assert.match(help.stdout, /Options:/)
     assert.equal(help.stdout.includes('用法：'), false)

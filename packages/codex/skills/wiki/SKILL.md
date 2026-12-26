@@ -1,6 +1,6 @@
 ---
 name: wiki
-version: 0.9.3
+version: 0.10.0
 description: 使用 Codex 插件的 llm-wiki 工作知识库（OKF v0.2 markdown bundle）检索与沉淀知识。当任务要引用既有事实或结构（表、字段、接口、清单、术语、组织）、遵守既有约定或口径（指标算法、命名、流程、权限、过滤范围）、按既有做法执行（写 SQL、写代码、配环境、出报表、发布）、排查数据或结果不一致、复盘踩坑，或用户提到「按我们的规定」「上次那个坑」「库里的口径」「知识库」「llm-wiki」「OKF」时，先查库再回答或动手。也负责把探查结论、业务规则和坑点主动写回库。 Use the llm-wiki working knowledge base (OKF v0.2 markdown bundle) from the Codex plugin to retrieve and record knowledge. Query the wiki before answering or acting when a task needs existing facts/structures (tables, fields, APIs, inventories, terminology, org), existing conventions/definitions (metric formulas, naming, workflows, permissions, filter scope), existing practices (SQL, code, environment setup, reports, releases), inconsistency investigation, or pitfall review; or when the user mentions rules, a previous pitfall, wiki definitions, knowledge base, llm-wiki, or OKF. Also proactively write investigation conclusions, business rules, and pitfalls back to the wiki.
 ---
 

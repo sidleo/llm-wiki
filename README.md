@@ -222,7 +222,7 @@ The default data directory is `~/.agents/wiki`. To manage several wiki directori
 ## Testing
 
 ```bash
-node --import ./tests/locale-zh.mjs --test   # whole suite, 323 checks — do not use a `tests/*.test.mjs` glob: it silently skips the `*-test.mjs` DSH files
+node --import ./tests/locale-zh.mjs --test --test-concurrency=1   # whole suite, 323 checks — do not use a `tests/*.test.mjs` glob: it silently skips the `*-test.mjs` DSH files
 node scripts/smoke-test.mjs              # 36 checks: core tool chain + registry + ingest/lint end-to-end
 node tests/dsh-mock-test.mjs             # 35 checks: DSH plugin (mock host) tools + injection layers + gates + multi-bundle + sync
 node --test tests/dsh-config-test.mjs    # 9 checks: configuration page host half (/api/dsh-wiki/* routes, incl. handler execution)

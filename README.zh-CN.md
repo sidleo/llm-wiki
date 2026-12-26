@@ -221,7 +221,7 @@ wiki sync --message "口径补充"
 ## 测试
 
 ```bash
-node --import ./tests/locale-zh.mjs --test   # 全量 323 项 —— 不要用 `tests/*.test.mjs` 通配符：会静默跳过 `*-test.mjs` 的 DSH 测试文件
+node --import ./tests/locale-zh.mjs --test --test-concurrency=1   # 全量 323 项 —— 不要用 `tests/*.test.mjs` 通配符：会静默跳过 `*-test.mjs` 的 DSH 测试文件
 node scripts/smoke-test.mjs              # 36 项：core 工具链 + 注册表 + ingest/lint 端到端
 node tests/dsh-mock-test.mjs             # 35 项：DSH 插件（mock 宿主）工具注册 + 注入分层 + 门控 + 多目录 + 同步诊断
 node --test tests/dsh-config-test.mjs    # 9 项：配置页宿主半（/api/dsh-wiki/* 路由）

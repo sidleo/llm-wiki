@@ -35,13 +35,13 @@ describe("豆包插件文案双语", () => {
   test("--help 中英切换", () => {
     const zh = run(["--help"], "zh");
     assert.equal(zh.status, 0, zh.stderr);
-    assert.match(zh.stdout, /^doubao-wiki 0\.9\.3 —— 豆包工作 llm-wiki 插件包$/m);
+    assert.match(zh.stdout, /^doubao-wiki 0\.10\.0 —— 豆包工作 llm-wiki 插件包$/m);
     assert.match(zh.stdout, /^用法:$/m);
     assert.match(zh.stdout, /上传: 豆包工作 → 市场 \/ 管理/);
 
     const en = run(["--help"], "en");
     assert.equal(en.status, 0, en.stderr);
-    assert.match(en.stdout, /^doubao-wiki 0\.9\.3 — Doubao Work llm-wiki plugin package$/m);
+    assert.match(en.stdout, /^doubao-wiki 0\.10\.0 — Doubao Work llm-wiki plugin package$/m);
     assert.match(en.stdout, /^Usage:$/m);
     assert.match(en.stdout, /^Commands:$/m);
     assert.match(en.stdout, /Upload: Doubao Work → Marketplace \/ Manage/);
@@ -71,14 +71,14 @@ describe("豆包插件文案双语", () => {
     const zhCheck = run(["check"], "zh");
     assert.equal(zhCheck.status, 0, zhCheck.stderr);
     assert.match(zhCheck.stdout, /^豆包插件包自检：通过 ✓/);
-    assert.match(zhCheck.stdout, /^- 插件：llm-wiki 0\.9\.3$/m);
+    assert.match(zhCheck.stdout, /^- 插件：llm-wiki 0\.10\.0$/m);
     assert.match(zhCheck.stdout, /^- Skill：llm-wiki$/m);
     assert.match(zhCheck.stdout, /^- 文件：\d+ 个，/m);
 
     const enCheck = run(["check"], "en");
     assert.equal(enCheck.status, 0, enCheck.stderr);
     assert.match(enCheck.stdout, /^Doubao plugin package check: passed ✓/);
-    assert.match(enCheck.stdout, /^- Plugin: llm-wiki 0\.9\.3$/m);
+    assert.match(enCheck.stdout, /^- Plugin: llm-wiki 0\.10\.0$/m);
     assert.match(enCheck.stdout, /^- Skills: llm-wiki$/m);
     assert.match(enCheck.stdout, /^- Files: \d+, /m);
     assert.doesNotMatch(enCheck.stdout, CJK);
@@ -95,7 +95,7 @@ describe("豆包插件文案双语", () => {
     const zhBuild = run(["build", "--out", zhOut], "zh");
     assert.equal(zhBuild.status, 0, zhBuild.stderr);
     assert.match(zhBuild.stdout, /^已生成豆包插件包：/);
-    assert.match(zhBuild.stdout, /^- 插件：llm-wiki 0\.9\.3｜文件 \d+ 个｜.*（ZIP 上限 16 MiB）$/m);
+    assert.match(zhBuild.stdout, /^- 插件：llm-wiki 0\.10\.0｜文件 \d+ 个｜.*（ZIP 上限 16 MiB）$/m);
     assert.match(zhBuild.stdout, /^- Skill：llm-wiki（自带 CLI，无需远程 MCP）$/m);
     assert.match(zhBuild.stdout, /^- 上传：豆包工作 → 市场\/管理 → 添加 → 上传插件 → 选择上面的 ZIP$/m);
 
@@ -109,7 +109,7 @@ describe("豆包插件文案双语", () => {
     const enText = run(["build", "--out", join(tmp, "en2.zip")], "en");
     assert.equal(enText.status, 0, enText.stderr);
     assert.match(enText.stdout, /^Doubao plugin package generated:/m);
-    assert.match(enText.stdout, /^- Plugin: llm-wiki 0\.9\.3 \| \d+ files \| .+ \(ZIP limit 16 MiB\)$/m);
+    assert.match(enText.stdout, /^- Plugin: llm-wiki 0\.10\.0 \| \d+ files \| .+ \(ZIP limit 16 MiB\)$/m);
     assert.match(enText.stdout, /^- Skills: llm-wiki \(bundled CLI; no remote MCP required\)$/m);
     assert.match(enText.stdout, /^- Upload: Doubao Work → Marketplace\/Manage → Add → Upload plugin → select the ZIP above$/m);
     assert.doesNotMatch(enText.stdout, CJK);

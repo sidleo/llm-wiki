@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { homedir } from 'node:os'
 
 /** 插件版本（写入门控的 producer 版本；与 package.json 保持一致）。 */
-export const OPENCODE_VERSION = '0.9.3'
+export const OPENCODE_VERSION = '0.10.0'
 
 /** 兼容从 MCP 工具层同步来的 tools.mjs 的导入名。 */
 export const MCP_VERSION = OPENCODE_VERSION
