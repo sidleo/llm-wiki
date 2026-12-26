@@ -12,6 +12,7 @@
  */
 
 import { DEFAULTS, OPENCODE_VERSION, PRODUCER } from './config.mjs'
+import { t } from '../vendor-core/lib/i18n.mjs'
 
 /**
  * 解析当前会话的工作区目录。
@@ -21,22 +22,40 @@ import { DEFAULTS, OPENCODE_VERSION, PRODUCER } from './config.mjs'
  */
 export async function resolveSessionDirectory(ctx, sessionID) {
   if (!ctx || !ctx.session || typeof ctx.session.get !== 'function') {
-    throw new Error('当前宿主不支持 ctx.session.get，无法定位会话工作区')
+    throw new Error(
+      t(
+        '当前宿主不支持 ctx.session.get，无法定位会话工作区',
+        'The host does not support ctx.session.get; cannot locate the session workspace',
+      ),
+    )
   }
   if (typeof sessionID !== 'string' || !sessionID) {
-    throw new Error('当前调用缺少 sessionID，无法定位会话工作区')
+    throw new Error(
+      t(
+        '当前调用缺少 sessionID，无法定位会话工作区',
+        'This call is missing sessionID; cannot locate the session workspace',
+      ),
+    )
   }
   let session
   try {
     session = await ctx.session.get({ sessionID })
   } catch (error) {
     throw new Error(
-      `无法读取会话 ${sessionID} 的工作区：${error && error.message ? error.message : String(error)}`,
+      t(
+        `无法读取会话 ${sessionID} 的工作区：${error && error.message ? error.message : String(error)}`,
+        `Cannot read the workspace of session ${sessionID}: ${error && error.message ? error.message : String(error)}`,
+      ),
     )
   }
   const directory = session && session.location && session.location.directory
   if (typeof directory !== 'string' || !directory) {
-    throw new Error(`会话 ${sessionID} 没有 location.directory，无法定位工作区`)
+    throw new Error(
+      t(
+        `会话 ${sessionID} 没有 location.directory，无法定位工作区`,
+        `Session ${sessionID} has no location.directory; cannot locate the workspace`,
+      ),
+    )
   }
   return directory
 }
@@ -53,17 +72,23 @@ export function createLocalWikiTool({
   producer = PRODUCER,
   maxGetChars = DEFAULTS.maxGetChars,
 } = {}) {
-  const def = core && core.LOCAL_WIKI_TOOL
+  const def = (core && core.buildLocalWikiTool && core.buildLocalWikiTool()) || (core && core.LOCAL_WIKI_TOOL)
   if (!def || !def.parameters) {
     throw new Error(
-      '当前 llm-wiki-core 没有 LOCAL_WIKI_TOOL：请运行 packages/opencode/scripts/sync-vendor.mjs',
+      t(
+        '当前 llm-wiki-core 没有 LOCAL_WIKI_TOOL：请运行 packages/opencode/scripts/sync-vendor.mjs',
+        'The current llm-wiki-core has no LOCAL_WIKI_TOOL: run packages/opencode/scripts/sync-vendor.mjs',
+      ),
     )
   }
   return {
     name: def.name,
     description: [
       def.description,
-      '工作区根取自当前会话的 location.directory（ctx.session.get）→ <工作区>/.llm-wiki/workspace/；不向上查找，也不会改用其他目录；无法定位时报错。',
+      t(
+        '工作区根取自当前会话的 location.directory（ctx.session.get）→ <工作区>/.llm-wiki/workspace/；不向上查找，也不会改用其他目录；无法定位时报错。',
+        'The workspace root comes from the current session\'s location.directory (ctx.session.get) → <workspace>/.llm-wiki/workspace/; it does not search upwards or switch to another directory, and reports an error if it cannot be located.',
+      ),
     ].join('\n'),
     input: def.parameters,
     options: { codemode: false },
@@ -78,7 +103,12 @@ export function createLocalWikiTool({
             : text.slice(0, maxGetChars)
         return { content: clipped }
       } catch (error) {
-        return { content: `错误：${error && error.message ? error.message : String(error)}` }
+        return {
+          content: t(
+            `错误：${error && error.message ? error.message : String(error)}`,
+            `Error: ${error && error.message ? error.message : String(error)}`,
+          ),
+        }
       }
     },
   }

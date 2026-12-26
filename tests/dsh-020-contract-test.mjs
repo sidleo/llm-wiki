@@ -1,3 +1,5 @@
+import './locale-zh.mjs'
+
 /**
  * tests/dsh-020-contract-test.mjs —— DSH **0.2.0** 契约固化（离线可跑，不依赖网络与本机 DSH 安装）。
  *
@@ -60,6 +62,7 @@ import { join, dirname } from 'node:path'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { test, describe, before, after } from 'node:test'
+import { makeLocaleService } from './dsh-locale-stub.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(__dirname, '..')
@@ -100,6 +103,7 @@ const HOST_ROUTES = {
   '/api/dsh-wiki/bundles': ['GET', 'POST'],
   '/api/dsh-wiki/health': ['GET'],
   '/api/dsh-wiki/index': ['POST'],
+  '/api/dsh-wiki/locale': ['POST'],
   '/api/dsh-wiki/sync': ['GET', 'POST'],
 }
 
@@ -225,14 +229,19 @@ describe('DSH 0.2.0 契约（客户端半产物）', { skip }, () => {
       return { __esModule: true, default: React, ...React }
     })
     assert.equal(typeof exports_.apply, 'function', '工厂要导出 apply')
-    assert.deepEqual(exports_.inject, ['slots'], '工厂要导出 inject = ["slots"]')
+    assert.deepEqual(exports_.inject, ['slots', 'locale'], '工厂要导出 inject = ["slots", "locale"]')
 
     const regs = []
     const slots = {
       inject(name, cb) { cb(name) },
       register(opts, comp) { regs.push({ opts, comp }); return () => {} },
     }
-    exports_.apply({ get: (n) => (n === 'slots' ? slots : undefined) })
+    const locale = makeLocaleService('zh')
+    exports_.apply({
+      get: (n) => (n === 'slots' ? slots : n === 'locale' ? locale : undefined),
+      locale,
+      effect(fn) { return fn() },
+    })
 
     assert.deepEqual(regs.map((r) => r.opts.name), Object.keys(SLOT_CONTRACT_020), '两个 slot 都要注册')
     for (const { opts } of regs) {
@@ -251,7 +260,12 @@ describe('DSH 0.2.0 契约（客户端半产物）', { skip }, () => {
     const sectionReg = regs.find((r) => r.opts.name === 'settings.section')
     assert.equal(sectionReg.opts.id, 'llm-wiki', '导航项 key')
     assert.equal(typeof sectionReg.opts.order, 'number', '0.2.0 list 契约的 order 是 number')
-    assert.equal(typeof sectionReg.opts.label, 'string', '0.2.0 list 契约的 label 是 string | (() => string)')
+    assert.ok(
+      typeof sectionReg.opts.label === 'string' || typeof sectionReg.opts.label === 'function',
+      '0.2.0 list 契约的 label 是 string | (() => string)',
+    )
+    const sectionLabel = typeof sectionReg.opts.label === 'function' ? sectionReg.opts.label() : sectionReg.opts.label
+    assert.equal(sectionLabel, 'llm-wiki 知识库')
     assert.ok(regs.every((r) => typeof r.comp === 'function' || (r.comp !== undefined && r.comp !== null)), '组件/渲染 thunk 必须给出')
   })
 })
@@ -281,7 +295,7 @@ describe('DSH 0.2.0 契约（宿主半，mock ctx）', () => {
     }
   })
 
-  test('[E] 五条 /api/dsh-wiki/* 路由都在，且不再有运行参数路由', () => {
+  test('[E] 六条 /api/dsh-wiki/* 路由都在，且不再有运行参数路由', () => {
     assert.deepEqual([...host.routes.keys()].sort(), Object.keys(HOST_ROUTES).sort())
     assert.equal(host.routes.has('/api/dsh-wiki/config'), false, '运行参数接口已下线')
   })
@@ -289,11 +303,11 @@ describe('DSH 0.2.0 契约（宿主半，mock ctx）', () => {
   test('[E] 路由绑到 fiber 生命周期：dispose 后释放，重新 apply 不撞重复路由', async () => {
     const h = makeHostCtx()
     await plugin.apply(h.ctx, {})
-    assert.equal(h.routes.size, 5)
-    assert.ok(h.disposers.length >= 5, `应有 5 条路由的 disposer，实际 ${h.disposers.length}`)
+    assert.equal(h.routes.size, 6)
+    assert.ok(h.disposers.length >= 6, `应有 6 条路由的 disposer，实际 ${h.disposers.length}`)
     for (const dispose of h.disposers.splice(0).reverse()) dispose()
     assert.equal(h.routes.size, 0, 'dispose 后路由应全部移除')
     await plugin.apply(h.ctx, {})
-    assert.equal(h.routes.size, 5, '重新 apply 不应撞 webserver duplicate route')
+    assert.equal(h.routes.size, 6, '重新 apply 不应撞 webserver duplicate route')
   })
 })

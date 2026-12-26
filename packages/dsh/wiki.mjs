@@ -34,7 +34,8 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { LOCAL_WIKI_TOOL } from './vendor-core/lib/local-wiki.mjs'
+import * as vendorLocalWiki from './vendor-core/lib/local-wiki.mjs'
+import { t, setLocale, normalizeLocale, getLocale } from './vendor-core/lib/i18n.mjs'
 
 export const name = 'wiki-registry'
 export const inject = ['systemPrompt', 'tools']
@@ -57,10 +58,20 @@ async function loadCore() {
       await import('node:fs/promises').then((fs) => fs.access(dev))
       core = await import(pathToFileURL(dev).href + '?t=' + Date.now())
     } catch {
-      throw new Error('llm-wiki-core 未找到：请运行 packages/dsh/scripts/sync-vendor.mjs 同步 vendor-core')
+      throw new Error(t(
+        'llm-wiki-core 未找到：请运行 packages/dsh/scripts/sync-vendor.mjs 同步 vendor-core',
+        'llm-wiki-core not found: run packages/dsh/scripts/sync-vendor.mjs to sync vendor-core',
+      ))
     }
   }
   return core
+}
+
+/** wiki_local 工具定义按当前语言生成；旧 vendor-core 缺 buildLocalWikiTool 时回退常量。 */
+function buildLocalWikiToolNow() {
+  return typeof vendorLocalWiki.buildLocalWikiTool === 'function'
+    ? vendorLocalWiki.buildLocalWikiTool()
+    : vendorLocalWiki.LOCAL_WIKI_TOOL
 }
 
 /**
@@ -93,26 +104,62 @@ const CONTEXT_NAME = 'wiki-registry:bundle'
 const WORKSPACE_CONTEXT_NAME = 'wiki-registry:workspace'
 
 /**
- * 恒定层正文：所有会话、所有 bundle 分支、所有用户逐字节相同。
+ * 恒定层正文：同一语言下所有会话、所有 bundle 分支、所有用户逐字节相同。
  * 【不变量】禁止加入任何会话/机器可变值（路径、计数、时间戳、bundle 名、版本号）——
  * 一个字节的差异就会让整个 system prompt 前缀失去复用。
+ * 语言是可变量：每次 assemble 按当前 getLocale() 取对应语言版本。
  */
-const SECTION_TEXT = [
-  '## 通用知识库（llm-wiki · OKF v0.2）',
-  '> 收录反复要用到的知识：事实与结构、约定与口径、流程与规范、经验与坑点；目录自由分层（type 由各库自定），概念间用真实链接交叉引用。',
-  '> 【硬要求】涉及知识检索/写入的第一步：先 `wiki_list` 看全貌（渐进披露），再决定下一步——不要凭印象直接搜或写。',
-  '> 【何时必须查库】要引用既有事实或结构（字段/接口/清单/术语表）、要遵守既有约定或口径（算法/命名/流程/权限）、动手前有既有做法与红线、出现对不上或不一致要排查、或用户说「按我们的规定」「上次那个坑」时——先查库再回答。',
-  '- 步骤1 wiki_list — 目录树 + 概念清单（type/title/id）',
-  '- 步骤2 wiki_search — 关键词检索（匹配 frontmatter + 正文）',
-  '- 步骤3 wiki_get — 读取单个概念完整正文（自动附 backlinks：引用它的坑点/概念）',
-  '- wiki_create / wiki_update — 写入（门控读目录 AGENTS.md 规则，确认后带 human verified）',
-  '- wiki_validate — OKF v0.2 合规校验；wiki_lint — 体检（断链/孤儿/过期/缺 index）',
-  '- wiki_ingest — 登记外部源文件进 bundle；wiki_deprecate — 目录级批量停用（status: deprecated）',
-  '- wiki_dirs — 查看已配置的目录分支；wiki_use <name> — 切换全局默认分支（写注册表 active，影响所有形态与新会话）',
-  '- wiki_sync — 在线知识库同步（Git 远端，status/sync/pull/push/init/clone）：提交+拉取合并+推送；冲突停下来报清单，绝不 force/覆盖。见 wiki_help sync。',
-  '- 图形化配置：设置 → llm-wiki 知识库（或侧栏「插件」→ @sidleo3/dsh-wiki 页面）——命名目录管理 / 在线同步 / 体检与索引；运行参数属部署级，改 profile 的 cordis.patch.yml。',
-  '- wiki_help — 查机制文档（保留文件/怎么写 AGENTS.md/怎么写 APPEND_SYSTEM_PROMPT.md/frontmatter/门控/多目录）。想给某分类加行为规则 → 在该目录建 APPEND_SYSTEM_PROMPT.md（正文即追加的 system prompt）；想定写门控 → 在该目录 AGENTS.md 写「## 门控」节。详情 wiki help。',
-].join('\n')
+function buildSectionText() {
+  return [
+    t('## 通用知识库（llm-wiki · OKF v0.2）', '## Common knowledge base (llm-wiki · OKF v0.2)'),
+    t(
+      '> 收录反复要用到的知识：事实与结构、约定与口径、流程与规范、经验与坑点；目录自由分层（type 由各库自定），概念间用真实链接交叉引用。',
+      '> Stores knowledge you will use repeatedly: facts and structures, conventions and definitions, processes and standards, experience and pitfalls. Directories are freely layered (each bundle defines its own types), and concepts cross-reference one another with real links.',
+    ),
+    t(
+      '> 【硬要求】涉及知识检索/写入的第一步：先 `wiki_list` 看全貌（渐进披露），再决定下一步——不要凭印象直接搜或写。',
+      '> 【Hard requirement】Whenever a task involves knowledge retrieval or writing, start by calling `wiki_list` to see the full picture (progressive disclosure), then decide the next step — do not search or write from memory.',
+    ),
+    t(
+      '> 【何时必须查库】要引用既有事实或结构（字段/接口/清单/术语表）、要遵守既有约定或口径（算法/命名/流程/权限）、动手前有既有做法与红线、出现对不上或不一致要排查、或用户说「按我们的规定」「上次那个坑」时——先查库再回答。',
+      '> 【When you must consult the knowledge base】When you need to cite existing facts or structures (fields, interfaces, lists, glossaries), follow established conventions or definitions (algorithms, naming, processes, permissions), respect existing practices or red lines before acting, investigate a mismatch or inconsistency, or the user mentions “per our rules” or “the pitfall from last time” — consult the knowledge base before answering.',
+    ),
+    t('- 步骤1 wiki_list — 目录树 + 概念清单（type/title/id）', '- Step 1 wiki_list — directory tree + concept index (type/title/id)'),
+    t('- 步骤2 wiki_search — 关键词检索（匹配 frontmatter + 正文）', '- Step 2 wiki_search — keyword search (matches frontmatter + body)'),
+    t(
+      '- 步骤3 wiki_get — 读取单个概念完整正文（自动附 backlinks：引用它的坑点/概念）',
+      '- Step 3 wiki_get — read one concept in full (automatically includes backlinks: pitfalls and concepts that reference it)',
+    ),
+    t(
+      '- wiki_create / wiki_update — 写入（门控读目录 AGENTS.md 规则，确认后带 human verified）',
+      '- wiki_create / wiki_update — write (the gate reads the directory AGENTS.md rules; confirmed writes carry human verified)',
+    ),
+    t(
+      '- wiki_validate — OKF v0.2 合规校验；wiki_lint — 体检（断链/孤儿/过期/缺 index）',
+      '- wiki_validate — OKF v0.2 compliance check; wiki_lint — health check (broken links, orphans, stale pages, missing index)',
+    ),
+    t(
+      '- wiki_ingest — 登记外部源文件进 bundle；wiki_deprecate — 目录级批量停用（status: deprecated）',
+      '- wiki_ingest — register an external source file in the bundle; wiki_deprecate — directory-level bulk deprecation (status: deprecated)',
+    ),
+    t(
+      '- wiki_dirs — 查看已配置的目录分支；wiki_use <name> — 切换全局默认分支（写注册表 active，影响所有形态与新会话）',
+      '- wiki_dirs — list configured directory branches; wiki_use <name> — switch the global default branch (writes active to the registry; affects all forms and new sessions)',
+    ),
+    t(
+      '- wiki_sync — 在线知识库同步（Git 远端，status/sync/pull/push/init/clone）：提交+拉取合并+推送；冲突停下来报清单，绝不 force/覆盖。见 wiki_help sync。',
+      '- wiki_sync — online knowledge base sync (Git remote, status/sync/pull/push/init/clone): commit + fetch/merge + push; on conflicts, stop and report the list, never force or overwrite. See wiki_help sync.',
+    ),
+    t(
+      '- 图形化配置：设置 → llm-wiki 知识库（或侧栏「插件」→ @sidleo3/dsh-wiki 页面）——命名目录管理 / 在线同步 / 体检与索引；运行参数属部署级，改 profile 的 cordis.patch.yml。',
+      '- Graphical configuration: Settings → llm-wiki knowledge base (or the sidebar Plugins → @sidleo3/dsh-wiki page) — named bundle management / online sync / health check and index; runtime parameters are deployment-level, edit cordis.patch.yml in the profile.',
+    ),
+    t(
+      '- wiki_help — 查机制文档（保留文件/怎么写 AGENTS.md/怎么写 APPEND_SYSTEM_PROMPT.md/frontmatter/门控/多目录）。想给某分类加行为规则 → 在该目录建 APPEND_SYSTEM_PROMPT.md（正文即追加的 system prompt）；想定写门控 → 在该目录 AGENTS.md 写「## 门控」节。详情 wiki help。',
+      '- wiki_help — read mechanics docs (reserved files / how to write AGENTS.md / how to write APPEND_SYSTEM_PROMPT.md / frontmatter / gate / multiple directories). To add behavior rules to a category, create APPEND_SYSTEM_PROMPT.md in that directory (its body is appended to the system prompt); to define a write gate, add a `## 门控` section to that directory’s AGENTS.md. Run wiki help for details.',
+    ),
+  ].join('\n')
+}
 
 function listVal(v) {
   if (v === undefined || v === null || v === '') return []
@@ -145,7 +192,7 @@ function textOutput() {
 }
 
 function strErr(e) {
-  return { text: `错误：${e && e.message ? e.message : String(e)}` }
+  return { text: t(`错误：${e && e.message ? e.message : String(e)}`, `Error: ${e && e.message ? e.message : String(e)}`) }
 }
 
 // ──────────────────────────── 配置页支撑（宿主半）────────────────────────────
@@ -153,10 +200,10 @@ function strErr(e) {
 /** bundle 名（注册表 key）合法性与保留名。 */
 function validateBundleName(name) {
   const n = String(name || '').trim()
-  if (!n) return '名称不能为空'
-  if (n === 'default') return '「default」是兜底入口名，不能注册'
-  if (/[\\/]/.test(n)) return '名称不能含路径分隔符'
-  if (n.length > 64) return '名称过长（≤64 字符）'
+  if (!n) return t('名称不能为空', 'Name must not be empty')
+  if (n === 'default') return t('「default」是兜底入口名，不能注册', '“default” is the fallback entry name and cannot be registered')
+  if (/[\\/]/.test(n)) return t('名称不能含路径分隔符', 'Name must not contain path separators')
+  if (n.length > 64) return t('名称过长（≤64 字符）', 'Name is too long (≤64 characters)')
   return null
 }
 
@@ -183,7 +230,16 @@ async function readJsonBody(req) {
   })
   const text = Buffer.concat(chunks).toString('utf8').trim()
   if (!text) return {}
-  return JSON.parse(text)
+  let parsed
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    throw new Error(t('请求体不是合法 JSON', 'Request body is not valid JSON'))
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(t('请求体必须是 JSON 对象', 'Request body must be a JSON object'))
+  }
+  return parsed
 }
 
 function jsonResponse(res, body, code = 200) {
@@ -195,29 +251,47 @@ function jsonResponse(res, body, code = 200) {
 function formatGitResult(action, r) {
   const lines = []
   if (action === 'status') {
-    if (!r.ok) return `同步状态：不可用\n- ${r.error}${r.next ? `\n- 下一步：${r.next}` : ''}`
-    lines.push(`同步状态：${r.remote || '(未配置远端)'}`)
-    lines.push(`- 分支：${r.branch || '(detached)'}${r.upstream ? ` → ${r.upstream}` : '（未设 upstream）'}`)
-    lines.push(`- 领先 ${r.ahead} / 落后 ${r.behind}`)
-    lines.push(`- 工作区改动：${r.dirty.length} 个文件`)
-    if (r.conflicts.length) lines.push(`- 冲突：${r.conflicts.join('、')}`)
-    lines.push(`- 最后提交：${r.lastCommit || '(无)'}`)
+    if (!r.ok) return t(
+      `同步状态：不可用\n- ${r.error}${r.next ? `\n- 下一步：${r.next}` : ''}`,
+      `Sync status: unavailable\n- ${r.error}${r.next ? `\n- Next step: ${r.next}` : ''}`,
+    )
+    lines.push(t(`同步状态：${r.remote || '(未配置远端)'}`, `Sync status: ${r.remote || '(no remote configured)'}`))
+    lines.push(t(
+      `- 分支：${r.branch || '(detached)'}${r.upstream ? ` → ${r.upstream}` : '（未设 upstream）'}`,
+      `- Branch: ${r.branch || '(detached)'}${r.upstream ? ` → ${r.upstream}` : ' (no upstream)'}`,
+    ))
+    lines.push(t(`- 领先 ${r.ahead} / 落后 ${r.behind}`, `- Ahead ${r.ahead} / behind ${r.behind}`))
+    lines.push(t(
+      `- 工作区改动：${r.dirty.length} 个文件`,
+      `- Working tree changes: ${r.dirty.length} ${r.dirty.length === 1 ? 'file' : 'files'}`,
+    ))
+    if (r.conflicts.length) lines.push(t(`- 冲突：${r.conflicts.join('、')}`, `- Conflicts: ${r.conflicts.join(', ')}`))
+    lines.push(t(`- 最后提交：${r.lastCommit || '(无)'}`, `- Last commit: ${r.lastCommit || '(none)'}`))
     return lines.join('\n')
   }
   if (r.ok) {
-    if (action === 'clone') return `已克隆：${r.dir}${r.registered ? `（注册为「${r.registered}」）` : ''}\n${(r.steps || []).join('\n')}`
-    lines.push(`${action === 'init' ? '初始化完成' : '同步完成'}${r.bundle ? `：${r.bundle.name} → ${r.bundle.path}` : ''}`)
-    if (r.committed) lines.push(`- 本地提交：${r.committed} 个文件`)
-    if (r.merged) lines.push('- 已合并远端变更')
-    if (r.pushed) lines.push('- 已推送')
-    if (r.status) lines.push(`- 现在：领先 ${r.status.ahead} / 落后 ${r.status.behind}`)
-    if (r.files) lines.push(`- 重建 index：${r.files.length} 个文件`)
+    if (action === 'clone') return t(
+      `已克隆：${r.dir}${r.registered ? `（注册为「${r.registered}」）` : ''}\n${(r.steps || []).join('\n')}`,
+      `Cloned: ${r.dir}${r.registered ? ` (registered as "${r.registered}")` : ''}\n${(r.steps || []).join('\n')}`,
+    )
+    lines.push(t(
+      `${action === 'init' ? '初始化完成' : '同步完成'}${r.bundle ? `：${r.bundle.name} → ${r.bundle.path}` : ''}`,
+      `${action === 'init' ? 'Initialized' : 'Sync complete'}${r.bundle ? `: ${r.bundle.name} → ${r.bundle.path}` : ''}`,
+    ))
+    if (r.committed) lines.push(t(`- 本地提交：${r.committed} 个文件`, `- Local commit: ${r.committed} ${r.committed === 1 ? 'file' : 'files'}`))
+    if (r.merged) lines.push(t('- 已合并远端变更', '- Merged remote changes'))
+    if (r.pushed) lines.push(t('- 已推送', '- Pushed'))
+    if (r.status) lines.push(t(`- 现在：领先 ${r.status.ahead} / 落后 ${r.status.behind}`, `- Now: ahead ${r.status.ahead} / behind ${r.status.behind}`))
+    if (r.files) lines.push(t(`- 重建 index：${r.files.length} 个文件`, `- Rebuilt index: ${r.files.length} ${r.files.length === 1 ? 'file' : 'files'}`))
     if (r.steps && r.steps.length) lines.push(...r.steps.map((s) => `  · ${s}`))
     return lines.join('\n')
   }
-  lines.push(`${action === 'init' ? '初始化' : '同步'}失败（${r.step || 'unknown'}）：${r.error || '未知错误'}`)
-  if (r.conflicts && r.conflicts.length) lines.push(`- 冲突文件：${r.conflicts.join('、')}`)
-  if (r.next) lines.push(`- 下一步：${r.next}`)
+  lines.push(t(
+    `${action === 'init' ? '初始化' : '同步'}失败（${r.step || 'unknown'}）：${r.error || '未知错误'}`,
+    `${action === 'init' ? 'Initialization' : 'Sync'} failed (${r.step || 'unknown'}): ${r.error || 'unknown error'}`,
+  ))
+  if (r.conflicts && r.conflicts.length) lines.push(t(`- 冲突文件：${r.conflicts.join('、')}`, `- Conflict files: ${r.conflicts.join(', ')}`))
+  if (r.next) lines.push(t(`- 下一步：${r.next}`, `- Next step: ${r.next}`))
   return lines.join('\n')
 }
 
@@ -231,7 +305,7 @@ function bindLifecycle(ctx, register) {
 }
 
 function registerWebRoutes(ctx, deps) {
-  const { effectiveConfig, loadCore, invalidateCaches } = deps
+  const { effectiveConfig, loadCore, invalidateCaches, refreshToolDefinitions } = deps
   const webServer = ctx.get('webServer')
   if (!webServer || typeof webServer.register !== 'function') return
 
@@ -294,30 +368,42 @@ function registerWebRoutes(ctx, deps) {
       if (op === 'add' || op === 'rename') {
         const name = String(body.name || '').trim()
         const nextName = op === 'rename' ? String(body.newName || '').trim() : name
-        for (const [n, label] of [[name, '名称'], [nextName, '新名称']]) {
+        for (const [n, labelZh, labelEn] of [[name, '名称', 'Name'], [nextName, '新名称', 'New name']]) {
           const err = validateBundleName(n)
-          if (err) return jsonResponse(res, { ok: false, error: `${label}：${err}` }, 400)
+          if (err) return jsonResponse(res, { ok: false, error: t(`${labelZh}：${err}`, `${labelEn}: ${err}`) }, 400)
         }
         const prevDecl = op === 'rename' ? reg.bundles[name] : undefined
         const prevSpec = op === 'rename' ? c.normalizeBundleSpec(prevDecl, { name }) : null
         if (op === 'rename') {
           if (!Object.prototype.hasOwnProperty.call(reg.bundles || {}, name)) {
-            return jsonResponse(res, { ok: false, error: `注册表里没有「${name}」（部署配置声明的目录不可改名）` }, 400)
+            return jsonResponse(res, { ok: false, error: t(
+              `注册表里没有「${name}」（部署配置声明的目录不可改名）`,
+              `No "${name}" in the registry (directories declared in deployment config cannot be renamed)`,
+            ) }, 400)
           }
           if (isConfigDeclared(name)) {
-            return jsonResponse(res, { ok: false, error: `「${name}」由部署配置声明，不能在线改名或删除` }, 400)
+            return jsonResponse(res, { ok: false, error: t(
+              `「${name}」由部署配置声明，不能在线改名或删除`,
+              `"${name}" is declared in deployment config and cannot be renamed or removed online`,
+            ) }, 400)
           }
         }
         // 目标名冲突直接拒绝：避免静默覆盖注册表条目，或被部署配置遮蔽而"看起来没生效"
         if (nextName !== name || op === 'add') {
-          if (isConfigDeclared(nextName)) return jsonResponse(res, { ok: false, error: `「${nextName}」已由部署配置声明（profile 的 dataDirs），不能重名` }, 400)
+          if (isConfigDeclared(nextName)) return jsonResponse(res, { ok: false, error: t(
+            `「${nextName}」已由部署配置声明（profile 的 dataDirs），不能重名`,
+            `"${nextName}" is already declared in deployment config (profile dataDirs); duplicate names are not allowed`,
+          ) }, 400)
           if (Object.prototype.hasOwnProperty.call(reg.bundles || {}, nextName)) {
-            return jsonResponse(res, { ok: false, error: `「${nextName}」已存在：改用改名，或先删除该条目` }, 400)
+            return jsonResponse(res, { ok: false, error: t(
+              `「${nextName}」已存在：改用改名，或先删除该条目`,
+              `"${nextName}" already exists: rename it, or remove that entry first`,
+            ) }, 400)
           }
         }
 
         const path = c.expandTilde(String(body.path || (prevSpec ? prevSpec.path : '')).trim())
-        if (!path) return jsonResponse(res, { ok: false, error: '目录路径不能为空' }, 400)
+        if (!path) return jsonResponse(res, { ok: false, error: t('目录路径不能为空', 'Directory path must not be empty') }, 400)
         const spec = path
 
         if (op === 'rename') await c.removeBundle(name)
@@ -330,9 +416,15 @@ function registerWebRoutes(ctx, deps) {
 
       if (op === 'remove') {
         const name = String(body.name || '').trim()
-        if (!name) return jsonResponse(res, { ok: false, error: '名称不能为空' }, 400)
-        if (isConfigDeclared(name)) return jsonResponse(res, { ok: false, error: `「${name}」由部署配置声明，不能在线删除` }, 400)
-        if (reg.active === name) return jsonResponse(res, { ok: false, error: `「${name}」是当前默认分支：先把其它分支设为默认，再删除` }, 400)
+        if (!name) return jsonResponse(res, { ok: false, error: t('名称不能为空', 'Name must not be empty') }, 400)
+        if (isConfigDeclared(name)) return jsonResponse(res, { ok: false, error: t(
+          `「${name}」由部署配置声明，不能在线删除`,
+          `"${name}" is declared in deployment config and cannot be removed online`,
+        ) }, 400)
+        if (reg.active === name) return jsonResponse(res, { ok: false, error: t(
+          `「${name}」是当前默认分支：先把其它分支设为默认，再删除`,
+          `"${name}" is the current default branch: set another branch as default before removing it`,
+        ) }, 400)
         const r = await c.removeBundle(name)
         invalidateCaches()
         return jsonResponse(res, { ok: true, removed: r.removed, active: r.active })
@@ -346,7 +438,7 @@ function registerWebRoutes(ctx, deps) {
         return jsonResponse(res, { ok: true, active: resolved })
       }
 
-      jsonResponse(res, { ok: false, error: `未知操作：${op}` }, 400)
+      jsonResponse(res, { ok: false, error: t(`未知操作：${op}`, `Unknown operation: ${op}`) }, 400)
     } catch (e) {
       jsonResponse(res, { ok: false, error: e && e.message ? e.message : String(e) }, 400)
     }
@@ -357,11 +449,11 @@ function registerWebRoutes(ctx, deps) {
     try {
       const c = await loadCore()
       const url = new URL(req.url || '/', 'http://localhost')
-      const t = await target(c, url.searchParams.get('bundle'))
-      const [validate, lint, tree] = await Promise.all([c.validateBundle(t.path), c.lintBundle(t.path), c.listBundle(t.path)])
+      const bundle = await target(c, url.searchParams.get('bundle'))
+      const [validate, lint, tree] = await Promise.all([c.validateBundle(bundle.path), c.lintBundle(bundle.path), c.listBundle(bundle.path)])
       jsonResponse(res, {
         ok: true,
-        bundle: t,
+        bundle,
         validate,
         lint,
         tree: { dirs: tree.length, concepts: tree.reduce((n, x) => n + x.concepts.length, 0), dirList: tree.map((x) => x.dir) },
@@ -376,10 +468,10 @@ function registerWebRoutes(ctx, deps) {
     try {
       const c = await loadCore()
       const body = await readJsonBody(req)
-      const t = await target(c, body.bundle)
-      const r = await c.refreshIndex(t.path)
+      const bundle = await target(c, body.bundle)
+      const r = await c.refreshIndex(bundle.path)
       invalidateCaches()
-      jsonResponse(res, { ok: true, bundle: t, files: r.files })
+      jsonResponse(res, { ok: true, bundle, files: r.files })
     } catch (e) {
       jsonResponse(res, { ok: false, error: e && e.message ? e.message : String(e) }, 400)
     }
@@ -394,34 +486,65 @@ function registerWebRoutes(ctx, deps) {
 
       if (method === 'GET') {
         const url = new URL(req.url || '/', 'http://localhost')
-        const t = await target(c, url.searchParams.get('bundle'))
-        return jsonResponse(res, { ok: true, bundle: t, backend: 'git', git: await c.gitStatus(t.path) })
+        const bundle = await target(c, url.searchParams.get('bundle'))
+        return jsonResponse(res, { ok: true, bundle, backend: 'git', git: await c.gitStatus(bundle.path) })
       }
 
       const body = await readJsonBody(req)
       const op = String(body.op || 'sync')
 
       if (op === 'clone') {
-        if (!body.url) return jsonResponse(res, { ok: false, error: 'clone 需要 url' }, 400)
-        if (!body.dir) return jsonResponse(res, { ok: false, error: 'clone 需要目标目录 dir' }, 400)
+        if (!body.url) return jsonResponse(res, { ok: false, error: t('clone 需要 url', 'clone requires url') }, 400)
+        if (!body.dir) return jsonResponse(res, { ok: false, error: t('clone 需要目标目录 dir', 'clone requires a target directory (dir)') }, 400)
         const r = await c.gitClone(String(body.url), String(body.dir), { name: body.name, use: body.use === true })
         invalidateCaches()
         return jsonResponse(res, r, r.ok ? 200 : 400)
       }
 
-      const t = await target(c, body.bundle)
+      const bundle = await target(c, body.bundle)
 
       if (op === 'sync' || op === 'push' || op === 'pull') {
-        const r = await c.gitSync(t.path, { message: body.message, push: op !== 'pull' })
+        const r = await c.gitSync(bundle.path, { message: body.message, push: op !== 'pull' })
         invalidateCaches()
-        return jsonResponse(res, { ...r, bundle: t, backend: 'git' }, r.ok ? 200 : 409)
+        return jsonResponse(res, { ...r, bundle, backend: 'git' }, r.ok ? 200 : 409)
       }
       if (op === 'init') {
-        const r = await c.gitInit(t.path, { remote: body.remote, branch: body.branch, name: body.name, use: body.use === true })
+        const r = await c.gitInit(bundle.path, { remote: body.remote, branch: body.branch, name: body.name, use: body.use === true })
         invalidateCaches()
-        return jsonResponse(res, { ...r, bundle: t, backend: 'git' }, r.ok ? 200 : 400)
+        return jsonResponse(res, { ...r, bundle, backend: 'git' }, r.ok ? 200 : 400)
       }
-      jsonResponse(res, { ok: false, error: `未知操作：${op}` }, 400)
+      jsonResponse(res, { ok: false, error: t(`未知操作：${op}`, `Unknown operation: ${op}`) }, 400)
+    } catch (e) {
+      jsonResponse(res, { ok: false, error: e && e.message ? e.message : String(e) }, 400)
+    }
+  })
+
+  // POST /api/dsh-wiki/locale —— 客户端把当前 DSH locale 同步给宿主（zh* → zh，其他 → en）
+  route('/api/dsh-wiki/locale', async (req, res) => {
+    try {
+      const method = String((req && req.method) || 'GET').toUpperCase()
+      if (method !== 'POST') {
+        return jsonResponse(res, { ok: false, error: t('locale 接口只支持 POST', 'locale endpoint only supports POST') }, 405)
+      }
+      const body = await readJsonBody(req)
+      const raw = body.locale
+      if (typeof raw !== 'string' || raw.length > 64 || !/^[A-Za-z0-9._-]+$/.test(raw)) {
+        return jsonResponse(res, { ok: false, error: t(
+          'locale 必须是合法语言标记（如 zh、en、zh-CN）',
+          'locale must be a valid language tag (e.g. zh, en, zh-CN)',
+        ) }, 400)
+      }
+      const next = normalizeLocale(raw)
+      if (!next) {
+        return jsonResponse(res, { ok: false, error: t(
+          'locale 必须是合法语言标记（如 zh、en、zh-CN）',
+          'locale must be a valid language tag (e.g. zh, en, zh-CN)',
+        ) }, 400)
+      }
+      setLocale(next)
+      invalidateCaches()
+      refreshToolDefinitions()
+      return jsonResponse(res, { ok: true, locale: getLocale() })
     } catch (e) {
       jsonResponse(res, { ok: false, error: e && e.message ? e.message : String(e) }, 400)
     }
@@ -448,7 +571,10 @@ export function apply(ctx, config) {
   /** 恒定层正文：按当前 maxSectionChars 截断（内容仍与会话/分支无关）。 */
   function sectionTextNow() {
     const max = effectiveConfig().maxSectionChars
-    return SECTION_TEXT.length > max ? SECTION_TEXT.slice(0, max) + '\n…（描述层超限截断）' : SECTION_TEXT
+    const text = buildSectionText()
+    return text.length > max
+      ? text.slice(0, max) + t('\n…（描述层超限截断）', '\n… (section truncated at limit)')
+      : text
   }
 
   let cachedGlobal = null // 全局默认（注册表 active 或 default）短缓存
@@ -477,10 +603,16 @@ export function apply(ctx, config) {
    */
   async function buildContext(active) {
     const c = await loadCore()
-    const lines = [`当前知识库：${active.name || 'default'}（${active.path}）`]
+    const lines = [t(
+      `当前知识库：${active.name || 'default'}（${active.path}）`,
+      `Current knowledge base: ${active.name || 'default'} (${active.path})`,
+    )]
     try {
       const tree = await c.listBundle(active.path)
-      if (tree.length) lines.push(`可用目录：${tree.map((t) => t.dir || '(root)').join('、')}`)
+      if (tree.length) {
+        const dirs = tree.map((entry) => entry.dir || '(root)').join(t('、', ', '))
+        lines.push(t(`可用目录：${dirs}`, `Available directories: ${dirs}`))
+      }
     } catch {
       // 读盘失败不影响规则注入
     }
@@ -489,9 +621,12 @@ export function apply(ctx, config) {
     try {
       const prompts = await c.collectInjectPrompts(active.path)
       if (prompts.length) {
-        lines.push('', '【知识库自定义规则】以下内容来自各目录 APPEND_SYSTEM_PROMPT.md（用户为该分类定义的 system prompt 追加）：', '')
+        lines.push('', t(
+          '【知识库自定义规则】以下内容来自各目录 APPEND_SYSTEM_PROMPT.md（用户为该分类定义的 system prompt 追加）：',
+          '【Knowledge base custom rules】The content below comes from each directory’s APPEND_SYSTEM_PROMPT.md (user-defined additions to the system prompt for that category):',
+        ), '')
         for (const p of prompts) {
-          lines.push(p.dir ? `### [${p.dir}]` : '### (bundle 根规则)', '', p.content, '')
+          lines.push(p.dir ? `### [${p.dir}]` : t('### (bundle 根规则)', '### (bundle root rules)'), '', p.content, '')
         }
       }
     } catch {
@@ -499,7 +634,10 @@ export function apply(ctx, config) {
     }
     let text = lines.join('\n')
     const maxContext = effectiveConfig().maxContextChars
-    if (text.length > maxContext) text = text.slice(0, maxContext) + '\n…（会话上下文快照超限截断）'
+    if (text.length > maxContext) text = text.slice(0, maxContext) + t(
+      '\n…（会话上下文快照超限截断）',
+      '\n… (session context snapshot truncated at limit)',
+    )
     return text
   }
 
@@ -507,9 +645,9 @@ export function apply(ctx, config) {
     const now = Date.now()
     const cfg = effectiveConfig()
     const hit = contextCache
-    if (hit && hit.name === active.name && hit.path === active.path && hit.epoch === configEpoch && now - hit.at < cfg.cacheTtlMs) return hit.text
+    if (hit && hit.name === active.name && hit.path === active.path && hit.epoch === configEpoch && hit.locale === getLocale() && now - hit.at < cfg.cacheTtlMs) return hit.text
     const text = await buildContext(active)
-    contextCache = { name: active.name, path: active.path, text, at: now, epoch: configEpoch }
+    contextCache = { name: active.name, path: active.path, text, at: now, epoch: configEpoch, locale: getLocale() }
     return text
   }
 
@@ -608,7 +746,10 @@ export function apply(ctx, config) {
         const existing = assembly.contexts.findIndex((c) => c?.name === WORKSPACE_CONTEXT_NAME)
         if (dirs) {
           const c = await loadCore()
-          const text = await c.buildLocalWikiContext(dirs, { label: '当前工作区', commands: '`wiki_local`' })
+          const text = await c.buildLocalWikiContext(dirs, {
+            label: t('当前工作区', 'Current working directory'),
+            commands: '`wiki_local`',
+          })
           const context = { name: WORKSPACE_CONTEXT_NAME, order: effectiveConfig().contextOrder + 1, text, interpolate: false }
           if (existing >= 0) assembly.contexts[existing] = context
           else assembly.contexts.push(context)
@@ -623,15 +764,44 @@ export function apply(ctx, config) {
   })
 
   const out = textOutput()
+  // 工具定义（description / parameters）是注册时字段：语言切换后 dispose 旧注册并重注册，
+  // 下一模型步骤读到新定义；已捕获的 ToolStep/在途调用仍按其捕获的定义执行，不受影响。
+  const registeredTools = []
+  function registerTool(registry, build, options) {
+    const entry = { registry, build, options, dispose: null }
+    entry.dispose = registry.register(build(), options)
+    registeredTools.push(entry)
+    return entry
+  }
+  function refreshToolDefinitions() {
+    for (const entry of registeredTools) {
+      try { if (typeof entry.dispose === 'function') entry.dispose() } catch { /* 已释放的宿主注册 */ }
+      try {
+        entry.dispose = entry.registry.register(entry.build(), entry.options)
+      } catch (error) {
+        entry.dispose = null
+        if (ctx.logger && typeof ctx.logger.warn === 'function') {
+          ctx.logger.warn(`dsh-wiki: failed to refresh tool definition: ${error && error.message ? error.message : String(error)}`)
+        }
+      }
+    }
+  }
+
+  let localToolEntry = null
   ctx.inject(['workspaceRegistry', 'tools'], (workspaceCtx) => {
     if (!workspaceCtx.get?.('workspaceRegistry')) return
-    workspaceCtx.tools.register({
-      ...LOCAL_WIKI_TOOL,
+    if (localToolEntry) {
+      const idx = registeredTools.indexOf(localToolEntry)
+      if (idx >= 0) registeredTools.splice(idx, 1)
+      try { if (typeof localToolEntry.dispose === 'function') localToolEntry.dispose() } catch { /* 已释放 */ }
+    }
+    localToolEntry = registerTool(workspaceCtx.tools, () => ({
+      ...buildLocalWikiToolNow(),
       output: out,
       async execute(args, exec) {
         try {
           const dirs = await workspaceDirs(exec?.agent)
-          if (!dirs) return { text: '当前会话未加入 DSH 工作区' }
+          if (!dirs) return { text: t('当前会话未加入 DSH 工作区', 'This session is not part of a DSH workspace') }
           const c = await loadCore()
           const text = await c.runLocalWiki(dirs, args, { producer: 'dsh-wiki', version: PLUGIN_VERSION })
           return { text: c.truncateByLine(text, effectiveConfig().maxGetChars) }
@@ -639,11 +809,18 @@ export function apply(ctx, config) {
           return strErr(error)
         }
       },
-    }, { when: async ({ agent }) => Boolean(await workspaceDirs(agent)) })
+    }), { when: async ({ agent }) => Boolean(await workspaceDirs(agent)) })
   })
-  const needConfirmed = (reason) => ({
-    text: `该写入需用户确认（AGENTS.md 门控规则：${reason || '内容需 human 确认'}）。请先向用户展示拟改动内容并获得明确同意，同意后以 confirmed: true 重新调用（写入将带 verified: {by: human:<user>}）。`,
-  })
+  const needConfirmed = (reason) => {
+    const fallback = t('内容需 human 确认', 'content requires human confirmation')
+    const why = reason || fallback
+    return {
+      text: t(
+        `该写入需用户确认（AGENTS.md 门控规则：${why}）。请先向用户展示拟改动内容并获得明确同意，同意后以 confirmed: true 重新调用（写入将带 verified: {by: human:<user>}）。`,
+        `This write requires user confirmation (AGENTS.md gate rule: ${why}). First show the proposed change to the user and get explicit consent; then call again with confirmed: true (the write will include verified: {by: human:<user>}).`,
+      ),
+    }
+  }
 
   /** 配置 / bundle 变更后让注入缓存与全局解析缓存失效（下轮 assemble 重建）。 */
   function invalidateCaches() {
@@ -654,22 +831,31 @@ export function apply(ctx, config) {
 
   // —— 配置页 RPC（可选服务 webServer；非 web 部署不注册）——
   ctx.inject(['webServer'], (webCtx) => {
-    registerWebRoutes(webCtx, { effectiveConfig, loadCore, invalidateCaches })
+    registerWebRoutes(webCtx, { effectiveConfig, loadCore, invalidateCaches, refreshToolDefinitions })
   })
 
   // —— wiki_list ——
-  ctx.tools.register({
+  registerTool(ctx.tools, () => ({
     name: 'wiki_list',
     description: [
-      '列出 llm-wiki 知识库（OKF v0.2 bundle）的目录概览（目录 → 概念数 + 类型分布 + 少量示例）。',
-      '【硬要求】做任何知识相关工作的第一步，必须先调用本工具看全貌，再决定下一步。',
-      '本工具只给目录概览，不给全部条目：取具体内容用 wiki_search，已知 id 用 wiki_get。',
+      t(
+        '列出 llm-wiki 知识库（OKF v0.2 bundle）的目录概览（目录 → 概念数 + 类型分布 + 少量示例）。',
+        'Show a directory overview of the llm-wiki knowledge base (OKF v0.2 bundle): directories → concept counts, type distribution, and a few examples.',
+      ),
+      t(
+        '【硬要求】做任何知识相关工作的第一步，必须先调用本工具看全貌，再决定下一步。',
+        '【Hard requirement】As the first step of any knowledge-related work, call this tool to see the full picture before deciding what to do next.',
+      ),
+      t(
+        '本工具只给目录概览，不给全部条目：取具体内容用 wiki_search，已知 id 用 wiki_get。',
+        'This tool only returns the directory overview, not every entry: use wiki_search for specific content, and wiki_get when you already know the id.',
+      ),
     ].join('\n'),
     parameters: {
       type: 'object',
       properties: {
-        type: { type: 'string', description: '按 type 过滤（如 Table / Attested Computation / Pitfall）' },
-        status: { type: 'string', description: '按 status 过滤（draft/stable/deprecated）' },
+        type: { type: 'string', description: t('按 type 过滤（如 Table / Attested Computation / Pitfall）', 'Filter by type (e.g. Table / Attested Computation / Pitfall)') },
+        status: { type: 'string', description: t('按 status 过滤（draft/stable/deprecated）', 'Filter by status (draft/stable/deprecated)') },
       },
     },
     output: out,
@@ -678,29 +864,38 @@ export function apply(ctx, config) {
         const c = await loadCore()
         const dataDir = (await resolveActive()).path
         const tree = await c.listBundle(dataDir, { type: args.type, status: args.status })
-        if (!tree.length) return { text: '（知识库为空或过滤后无概念）' }
+        if (!tree.length) return { text: t('（知识库为空或过滤后无概念）', '(The knowledge base is empty or no concepts match the filter)') }
         const scopeNote = [args.type ? `type=${args.type}` : '', args.status ? `status=${args.status}` : ''].filter(Boolean).join(' ')
         const text = c.renderOverview(tree, { scopeNote })
         return { text: c.truncateByLine(text, effectiveConfig().maxGetChars) }
       } catch (e) { return strErr(e) }
     },
-  })
+  }))
 
   // —— wiki_search ——
-  ctx.tools.register({
+  registerTool(ctx.tools, () => ({
     name: 'wiki_search',
     description: [
-      '搜索 llm-wiki 知识库：匹配 frontmatter（type/title/description/tags）+ 正文；支持词元拆分与量词后缀兜底；强匹配标 ★ 排前。',
-      '支持 type 与 tag 过滤。未命中会提示用 wiki_list / wiki_lint。',
-      '结果行尾的 `-> <路径>` 是该条目的真实文件路径，引用时用 `[标题](<路径>)` 原样复制（尖括号必须保留）。',
+      t(
+        '搜索 llm-wiki 知识库：匹配 frontmatter（type/title/description/tags）+ 正文；支持词元拆分与量词后缀兜底；强匹配标 ★ 排前。',
+        'Search the llm-wiki knowledge base across frontmatter (type/title/description/tags) and body text; supports token splitting and a suffix fallback for unit words; strong matches are marked ★ and ranked first.',
+      ),
+      t(
+        '支持 type 与 tag 过滤。未命中会提示用 wiki_list / wiki_lint。',
+        'Supports type and tag filters. On no match, suggests wiki_list / wiki_lint.',
+      ),
+      t(
+        '结果行尾的 `-> <路径>` 是该条目的真实文件路径，引用时用 `[标题](<路径>)` 原样复制（尖括号必须保留）。',
+        'Each result line ends with `-> <path>`, the entry’s real file path; when citing it, copy `[Title](<path>)` verbatim (keep the angle brackets).',
+      ),
     ].join('\n'),
     parameters: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: '关键词（可空格分隔多词，任一词命中即命中）' },
-        type: { type: 'string', description: '限定 type' },
-        tag: { type: 'string', description: '限定标签（tags 精确包含）' },
-        limit: { type: 'number', description: '最多返回条数（默认 20）' },
+        query: { type: 'string', description: t('关键词（可空格分隔多词，任一词命中即命中）', 'Keywords (space-separated; any term may match)') },
+        type: { type: 'string', description: t('限定 type', 'Restrict to this type') },
+        tag: { type: 'string', description: t('限定标签（tags 精确包含）', 'Restrict to this tag (exact membership in tags)') },
+        limit: { type: 'number', description: t('最多返回条数（默认 20）', 'Maximum number of results (default 20)') },
       },
       required: ['query'],
     },
@@ -708,28 +903,37 @@ export function apply(ctx, config) {
     async execute(args, exec) {
       try {
         const q = String(args.query || '').trim()
-        if (!q) return { text: 'query 不能为空' }
+        if (!q) return { text: t('query 不能为空', 'query must not be empty') }
         const c = await loadCore()
         const dataDir = (await resolveActive()).path
         const graph = await c.buildGraph(dataDir)
         const res = c.searchGraph(graph, q, { type: args.type, tag: args.tag, limit: Number(args.limit) || 20 })
-        if (!res.length) return { text: '无匹配。若你正在用的知识确实不在库中，这是主动记录信号——用 wiki_create 建概念（探查类事实可直接记；口径/约定类先向用户展示确认）。也可 wiki_list 看全貌或 wiki_lint 看缺失清单。' }
+        if (!res.length) return { text: t(
+          '无匹配。若你正在用的知识确实不在库中，这是主动记录信号——用 wiki_create 建概念（探查类事实可直接记；口径/约定类先向用户展示确认）。也可 wiki_list 看全貌或 wiki_lint 看缺失清单。',
+          'No matches. If the knowledge you need is genuinely not in the base, treat this as a signal to record it — use wiki_create to add a concept (exploratory facts can be recorded directly; metrics and conventions should be shown to the user for confirmation first). You can also use wiki_list for an overview or wiki_lint for a gap list.',
+        ) }
         const lines = res.map((r) => `${c.formatConceptRef(dataDir, r, { typePrefix: r.strong ? '★' : '' })}\n    ${r.description || ''}`)
         return { text: lines.join('\n').slice(0, effectiveConfig().maxGetChars) }
       } catch (e) { return strErr(e) }
     },
-  })
+  }))
 
   // —— wiki_get ——
-  ctx.tools.register({
+  registerTool(ctx.tools, () => ({
     name: 'wiki_get',
     description: [
-      '读取单个概念完整正文（id 或 title）。自动附 backlinks：引用它的概念（坑点/口径等），无需额外字段。',
-      '标题行与 backlinks 行尾的 `-> <路径>` 是该条目的真实文件路径，引用时用 `[标题](<路径>)` 原样复制（尖括号必须保留）。',
+      t(
+        '读取单个概念完整正文（id 或 title）。自动附 backlinks：引用它的概念（坑点/口径等），无需额外字段。',
+        'Read a full concept by id or title. Automatically includes backlinks: concepts that reference it (pitfalls, definitions, etc.), with no extra fields needed.',
+      ),
+      t(
+        '标题行与 backlinks 行尾的 `-> <路径>` 是该条目的真实文件路径，引用时用 `[标题](<路径>)` 原样复制（尖括号必须保留）。',
+        'Title and backlink lines end with `-> <path>`, the entry’s real file path; when citing it, copy `[Title](<path>)` verbatim (keep the angle brackets).',
+      ),
     ].join('\n'),
     parameters: {
       type: 'object',
-      properties: { id: { type: 'string', description: 'Concept ID（如 tables/orders）或 title' } },
+      properties: { id: { type: 'string', description: t('Concept ID（如 tables/orders）或 title', 'Concept ID (e.g. tables/orders) or title') } },
       required: ['id'],
     },
     output: out,
@@ -738,8 +942,14 @@ export function apply(ctx, config) {
         const c = await loadCore()
         const dataDir = (await resolveActive()).path
         const got = await c.getConcept(dataDir, args.id)
-        if (!got) return { text: `未找到: ${args.id}。若这是你工作中真实存在的概念，可用 wiki_create 主动补录（探查类事实可直接记）。或 wiki_list 看全貌。` }
-        if (got.ambiguous) return { text: `标题「${args.id}」有多个候选: ${got.candidates.join(', ')}。请用完整 id。` }
+        if (!got) return { text: t(
+          `未找到: ${args.id}。若这是你工作中真实存在的概念，可用 wiki_create 主动补录（探查类事实可直接记）。或 wiki_list 看全貌。`,
+          `Not found: ${args.id}. If this concept genuinely exists in your work, use wiki_create to add it (exploratory facts can be recorded directly). Or use wiki_list for an overview.`,
+        ) }
+        if (got.ambiguous) return { text: t(
+          `标题「${args.id}」有多个候选: ${got.candidates.join(', ')}。请用完整 id。`,
+          `Title "${args.id}" has multiple candidates: ${got.candidates.join(', ')}. Please use the full id.`,
+        ) }
         const lines = [
           `${c.formatConceptRef(dataDir, got, { typePrefix: '# ' })}`,
           `type: ${got.type}${got.meta.status ? ` | status: ${got.meta.status}` : ''}${got.meta.runtime ? ` | runtime: ${got.meta.runtime}` : ''}`,
@@ -747,7 +957,7 @@ export function apply(ctx, config) {
           got.desc || '',
           '',
           `--- backlinks (${got.backlinks.length}) ---`,
-          ...(got.backlinks.length ? got.backlinks.map((b) => `  ${c.formatConceptRef(dataDir, b)}`) : ['  （无入链）']),
+          ...(got.backlinks.length ? got.backlinks.map((b) => `  ${c.formatConceptRef(dataDir, b)}`) : [t('  （无入链）', '  (no incoming links)')]),
           '',
           '--- body ---',
           got.body.trim(),
@@ -755,30 +965,39 @@ export function apply(ctx, config) {
         return { text: lines.join('\n').slice(0, effectiveConfig().maxGetChars) }
       } catch (e) { return strErr(e) }
     },
-  })
+  }))
 
   // —— wiki_create ——
-  ctx.tools.register({
+  registerTool(ctx.tools, () => ({
     name: 'wiki_create',
     description: [
-      '新增概念到 llm-wiki 知识库（纯 OKF frontmatter：type 必填 + title/description/tags/…）。',
-      '完整字段说明查 wiki help frontmatter：sources（来源，{id,resource,…}，正文用[^id]引用）/ stale_after（绝对过期时刻 ISO8601）/ status 按需手写；generated 与 verified 由 confirmed 自动维护，一般不用手写。',
-      '写入门控：是否需要用户确认，完全由目标目录 AGENTS.md 的「## 门控」声明决定（该声明列出需 human 确认的 type；未声明则全部自动记录）。各分类可自行定义；confirmed: true 调用带 human verified。',
-      '写入后自动维护 log.md 与 index.md。',
+      t(
+        '新增概念到 llm-wiki 知识库（纯 OKF frontmatter：type 必填 + title/description/tags/…）。',
+        'Add a concept to the llm-wiki knowledge base (pure OKF frontmatter: type required + title/description/tags/…).',
+      ),
+      t(
+        '完整字段说明查 wiki help frontmatter：sources（来源，{id,resource,…}，正文用[^id]引用）/ stale_after（绝对过期时刻 ISO8601）/ status 按需手写；generated 与 verified 由 confirmed 自动维护，一般不用手写。',
+        'For full field docs, run wiki help frontmatter: sources (sources, {id,resource,…}, cited in the body with [^id]) / stale_after (absolute expiry, ISO 8601) / status when needed; generated and verified are maintained automatically, so you rarely write them by hand.',
+      ),
+      t(
+        '写入门控：是否需要用户确认，完全由目标目录 AGENTS.md 的「## 门控」声明决定（该声明列出需 human 确认的 type；未声明则全部自动记录）。各分类可自行定义；confirmed: true 调用带 human verified。',
+        'Write gate: whether user confirmation is required is determined entirely by the `## 门控` declaration in the target directory’s AGENTS.md (it lists the types requiring human confirmation; if absent, everything is auto-recorded). Each category can define its own rules; confirmed: true writes human verified.',
+      ),
+      t('写入后自动维护 log.md 与 index.md。', 'Automatically maintains log.md and index.md after writing.'),
     ].join('\n'),
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        path: { type: 'string', description: 'Concept ID（bundle 相对路径，不含 .md，如 tables/orders 或 术语表/发布流程）' },
-        type: { type: 'string', description: 'OKF type，必填（Table / Attested Computation / Pitfall / Reference / Metric / Playbook…）' },
-        title: { type: 'string', description: '显示名，缺省用文件名' },
-        description: { type: 'string', description: '一句话摘要' },
-        body: { type: 'string', description: 'markdown 正文（# Schema / # Computation / # Gotchas…）' },
-        tags: { type: 'string', description: '逗号分隔标签' },
+        path: { type: 'string', description: t('Concept ID（bundle 相对路径，不含 .md，如 tables/orders 或 术语表/发布流程）', 'Concept ID (bundle-relative path, omit .md, e.g. tables/orders or glossary/release-process)') },
+        type: { type: 'string', description: t('OKF type，必填（Table / Attested Computation / Pitfall / Reference / Metric / Playbook…）', 'OKF type, required (Table / Attested Computation / Pitfall / Reference / Metric / Playbook…)') },
+        title: { type: 'string', description: t('显示名，缺省用文件名', 'Display name; defaults to the file name') },
+        description: { type: 'string', description: t('一句话摘要', 'One-sentence summary') },
+        body: { type: 'string', description: t('markdown 正文（# Schema / # Computation / # Gotchas…）', 'Markdown body (# Schema / # Computation / # Gotchas…)') },
+        tags: { type: 'string', description: t('逗号分隔标签', 'Comma-separated tags') },
         status: { type: 'string', description: 'draft/stable/deprecated' },
-        confirmed: { type: 'boolean', description: 'true=用户已确认（写入带 human verified）' },
-        user: { type: 'string', description: '确认人标识，形如 alice' },
+        confirmed: { type: 'boolean', description: t('true=用户已确认（写入带 human verified）', 'true = user confirmed (writes human verified)') },
+        user: { type: 'string', description: t('确认人标识，形如 alice', 'Confirmer identifier, e.g. alice') },
       },
       required: ['path', 'type'],
     },
@@ -792,7 +1011,9 @@ export function apply(ctx, config) {
         // 链上无声明则默认全部自动记录——通用库不做任何 type 硬编码假设）
         const gate = await c.gateForType(dataDir, dir, args.type)
         if (gate.needConfirm && !args.confirmed) {
-          return needConfirmed(gate.via ? `目录规则 ${gate.via} 要求 ${args.type} 类写入需 human 确认` : `${args.type} 类写入需 human 确认`)
+          return needConfirmed(gate.via
+            ? t(`目录规则 ${gate.via} 要求 ${args.type} 类写入需 human 确认`, `Directory rule ${gate.via} requires human confirmation for writes of type ${args.type}`)
+            : t(`${args.type} 类写入需 human 确认`, `Writes of type ${args.type} require human confirmation`))
         }
         const created = await c.createConcept(dataDir, {
           id: args.path,
@@ -809,22 +1030,26 @@ export function apply(ctx, config) {
             version: PLUGIN_VERSION,
           },
         })
-        return { text: `已创建 ${await withAbsRef(dataDir, created.id)}${c.formatLinkReport(created.linkReport)}` }
+        const ref = await withAbsRef(dataDir, created.id)
+        return { text: t(`已创建 ${ref}${c.formatLinkReport(created.linkReport)}`, `Created ${ref}${c.formatLinkReport(created.linkReport)}`) }
       } catch (e) { return strErr(e) }
     },
-  })
+  }))
 
   // —— wiki_update ——
-  ctx.tools.register({
+  registerTool(ctx.tools, () => ({
     name: 'wiki_update',
-    description: '更新已有概念：只更新传入字段；trust 自动刷新；confirmed 追加 human verified。',
+    description: t(
+      '更新已有概念：只更新传入字段；trust 自动刷新；confirmed 追加 human verified。',
+      'Update an existing concept: only supplied fields change; trust is refreshed automatically; confirmed appends human verified.',
+    ),
     parameters: {
       type: 'object',
       properties: {
         id: { type: 'string', description: 'Concept ID' },
         title: { type: 'string' }, description: { type: 'string' }, body: { type: 'string' },
         type: { type: 'string' }, status: { type: 'string' }, tags: { type: 'string' },
-        confirmed: { type: 'boolean', description: 'true=用户已确认' },
+        confirmed: { type: 'boolean', description: t('true=用户已确认', 'true = user confirmed') },
         user: { type: 'string' },
       },
       required: ['id'],
@@ -841,15 +1066,19 @@ export function apply(ctx, config) {
           opts: { confirmed: args.confirmed === true, user: args.user || 'human:unknown', producer: 'dsh-wiki', version: PLUGIN_VERSION },
         }
         const updated = await c.updateConcept(dataDir, args.id, patch)
-        return { text: `已更新 ${await withAbsRef(dataDir, args.id)}${c.formatLinkReport(updated.linkReport)}` }
+        const ref = await withAbsRef(dataDir, args.id)
+        return { text: t(`已更新 ${ref}${c.formatLinkReport(updated.linkReport)}`, `Updated ${ref}${c.formatLinkReport(updated.linkReport)}`) }
       } catch (e) { return strErr(e) }
     },
-  })
+  }))
 
   // —— wiki_validate ——
-  ctx.tools.register({
+  registerTool(ctx.tools, () => ({
     name: 'wiki_validate',
-    description: '校验知识库是否 OKF v0.2 合规（每个非保留 .md 有 frontmatter + 非空 type；保留文件结构）。缺可选字段/断链不判失败。',
+    description: t(
+      '校验知识库是否 OKF v0.2 合规（每个非保留 .md 有 frontmatter + 非空 type；保留文件结构）。缺可选字段/断链不判失败。',
+      'Validate that the knowledge base complies with OKF v0.2 (every non-reserved .md has frontmatter + non-empty type; reserved files follow their structure). Missing optional fields or broken links do not fail validation.',
+    ),
     parameters: { type: 'object', properties: {} },
     output: out,
     async execute(_args, exec) {
@@ -857,23 +1086,26 @@ export function apply(ctx, config) {
         const c = await loadCore()
         const dataDir = (await resolveActive()).path
         const v = await c.validateBundle(dataDir)
-        const lines = [v.ok ? 'OKF v0.2 合规 ✓' : '不合规：']
+        const lines = [v.ok ? t('OKF v0.2 合规 ✓', 'OKF v0.2 compliant ✓') : t('不合规：', 'Not compliant:')]
         for (const e of v.errors) lines.push('ERROR ' + e)
         for (const w of v.warnings) lines.push('warn ' + w)
         return { text: lines.join('\n') }
       } catch (e) { return strErr(e) }
     },
-  })
+  }))
 
   // —— wiki_lint ——
-  ctx.tools.register({
+  registerTool(ctx.tools, () => ({
     name: 'wiki_lint',
-    description: '知识库体检：断链（提及但无目标，=未写入知识）、模糊链接（路径已失效/靠短名命中，fix 可改写）、孤儿页、过期（stale_after）、缺 index、缺 description、重复标题。',
+    description: t(
+      '知识库体检：断链（提及但无目标，=未写入知识）、模糊链接（路径已失效/靠短名命中，fix 可改写）、孤儿页、过期（stale_after）、缺 index、缺 description、重复标题。',
+      'Knowledge base health check: broken links (mentioned but no target = knowledge not yet written), fuzzy links (stale path / matched by short name; fix can rewrite them), orphan pages, stale pages (stale_after), missing index, missing description, duplicate titles.',
+    ),
     parameters: {
       type: 'object',
       properties: {
-        fix: { type: 'boolean', description: 'true=顺带改写模糊链接（默认只返回将改写的清单）' },
-        apply: { type: 'boolean', description: '配合 fix：true 才真正落盘，缺省干跑' },
+        fix: { type: 'boolean', description: t('true=顺带改写模糊链接（默认只返回将改写的清单）', 'true = also rewrite fuzzy links (by default only returns the pending list)') },
+        apply: { type: 'boolean', description: t('配合 fix：true 才真正落盘，缺省干跑', 'With fix: true writes changes to disk; default is a dry run') },
       },
     },
     output: out,
@@ -890,17 +1122,20 @@ export function apply(ctx, config) {
         return { text: lines.join('\n').slice(0, effectiveConfig().maxGetChars) }
       } catch (e) { return strErr(e) }
     },
-  })
+  }))
 
   // —— wiki_ingest ——
-  ctx.tools.register({
+  registerTool(ctx.tools, () => ({
     name: 'wiki_ingest',
-    description: '登记外部源文件进知识库（copy 不改源，生成 type: Reference 来源概念页），供后续提炼写入。',
+    description: t(
+      '登记外部源文件进知识库（copy 不改源，生成 type: Reference 来源概念页），供后续提炼写入。',
+      'Register an external source file into the knowledge base (copy only, source untouched; creates a type: Reference source concept) for later synthesis.',
+    ),
     parameters: {
       type: 'object',
       properties: {
-        source: { type: 'string', description: '外部源文件绝对路径' },
-        ref_dir: { type: 'string', description: '登记目录（缺省 references）' },
+        source: { type: 'string', description: t('外部源文件绝对路径', 'Absolute path to the external source file') },
+        ref_dir: { type: 'string', description: t('登记目录（缺省 references）', 'Reference directory (default references)') },
       },
       required: ['source'],
     },
@@ -910,18 +1145,24 @@ export function apply(ctx, config) {
         const c = await loadCore()
         const dataDir = (await resolveActive()).path
         const r = await c.ingestSource(dataDir, { source: args.source, refDir: args.ref_dir }, { producer: 'dsh-wiki', version: PLUGIN_VERSION })
-        return { text: `ingested → ${r.refPath}${r.existed ? ' (existed)' : ''}; 来源概念 ${r.sourceConceptId}` }
+        return { text: t(
+          `ingested → ${r.refPath}${r.existed ? ' (existed)' : ''}; 来源概念 ${r.sourceConceptId}`,
+          `ingested → ${r.refPath}${r.existed ? ' (existed)' : ''}; source concept ${r.sourceConceptId}`,
+        ) }
       } catch (e) { return strErr(e) }
     },
-  })
+  }))
 
   // —— wiki_deprecate ——
-  ctx.tools.register({
+  registerTool(ctx.tools, () => ({
     name: 'wiki_deprecate',
-    description: '目录级批量停用：把某目录（含子目录）下全部概念标 status: deprecated（数据零删除，可恢复）。',
+    description: t(
+      '目录级批量停用：把某目录（含子目录）下全部概念标 status: deprecated（数据零删除，可恢复）。',
+      'Directory-level deprecation: mark all concepts in a directory (including subdirectories) status: deprecated (no data deleted; reversible).',
+    ),
     parameters: {
       type: 'object',
-      properties: { path: { type: 'string', description: '目录（bundle 相对，如 tables；空=全库）' } },
+      properties: { path: { type: 'string', description: t('目录（bundle 相对，如 tables；空=全库）', 'Directory (bundle-relative, e.g. tables; empty = entire bundle)') } },
     },
     output: out,
     async execute(args, exec) {
@@ -930,18 +1171,21 @@ export function apply(ctx, config) {
         const dataDir = (await resolveActive()).path
         const dir = String(args.path || '').replace(/^\/+|\/+$/g, '')
         const r = await c.deprecateDir(dataDir, dir)
-        return { text: `已停用 ${r.deprecated}/${r.total} 个概念` }
+        return { text: t(`已停用 ${r.deprecated}/${r.total} 个概念`, `Deprecated ${r.deprecated}/${r.total} ${r.total === 1 ? 'concept' : 'concepts'}`) }
       } catch (e) { return strErr(e) }
     },
-  })
+  }))
 
   // —— wiki_rules ——
-  ctx.tools.register({
+  registerTool(ctx.tools, () => ({
     name: 'wiki_rules',
-    description: '查看某目录生效的规则：APPEND_SYSTEM_PROMPT.md（行为规则，= 已注入 system prompt 的内容）+ AGENTS.md（门控/写入规则，向上遍历取最近、子覆盖父）。不带 path 时返回本 bundle 全部 APPEND + 根 AGENTS.md。写入前先看它确认门控。',
+    description: t(
+      '查看某目录生效的规则：APPEND_SYSTEM_PROMPT.md（行为规则，= 已注入 system prompt 的内容）+ AGENTS.md（门控/写入规则，向上遍历取最近、子覆盖父）。不带 path 时返回本 bundle 全部 APPEND + 根 AGENTS.md。写入前先看它确认门控。',
+      'View the effective rules for a directory: APPEND_SYSTEM_PROMPT.md (behavioral rules = what is injected into the system prompt) + AGENTS.md (gate/write rules, resolved upward to the nearest and overridden by children). With no path, returns all APPENDs in this bundle + the root AGENTS.md. Check it before writing to confirm the gate.',
+    ),
     parameters: {
       type: 'object',
-      properties: { path: { type: 'string', description: '目录（bundle 相对，空=根；不传则返回全部 APPEND）' } },
+      properties: { path: { type: 'string', description: t('目录（bundle 相对，空=根；不传则返回全部 APPEND）', 'Directory (bundle-relative; empty = root; omit to return all APPENDs)') } },
     },
     output: out,
     async execute(args, exec) {
@@ -953,20 +1197,31 @@ export function apply(ctx, config) {
           ? c.formatRuleContext(await c.ruleContextFor(dataDir, dir))
           : c.formatRuleContext(
               { dir: '', appends: await c.collectInjectPrompts(dataDir), rules: await c.resolveRules(dataDir, '') },
-              { title: '【本 bundle 全部规则】（APPEND 为行为规则，= 已注入 system prompt 的全文）' },
+              { title: t(
+                '【本 bundle 全部规则】（APPEND 为行为规则，= 已注入 system prompt 的全文）',
+                '[All rules in this bundle] (APPEND files are behavioral rules = full text injected into the system prompt)',
+              ) },
             )
-        return { text: (text || (dir ? `（${dir} 无生效规则）` : '（无规则：既无 APPEND_SYSTEM_PROMPT.md 也无 AGENTS.md）')).slice(0, effectiveConfig().maxGetChars) }
+        return { text: (text || (dir
+          ? t(`（${dir} 无生效规则）`, `(no effective rules for ${dir})`)
+          : t('（无规则：既无 APPEND_SYSTEM_PROMPT.md 也无 AGENTS.md）', '(no rules: neither APPEND_SYSTEM_PROMPT.md nor AGENTS.md exists)'))).slice(0, effectiveConfig().maxGetChars) }
       } catch (e) { return strErr(e) }
     },
-  })
+  }))
 
   // —— wiki_dirs ——
-  ctx.tools.register({
+  registerTool(ctx.tools, () => ({
     name: 'wiki_dirs',
     description: [
-      '查看全部 wiki 目录分支（命名 bundle）与当前激活项。',
-      'bundle 来源：注册表 ~/.agents/wiki-registry.json ∪ 插件配置 dataDirs（同名配置优先）；隐式 default = dataDir 兜底。',
-      '注册新目录：设置 → llm-wiki 知识库（或直接编辑注册表 / 插件配置 dataDirs）；切换用 wiki_use。详见 wiki_help bundle。',
+      t('查看全部 wiki 目录分支（命名 bundle）与当前激活项。', 'List all wiki directory branches (named bundles) and the currently active one.'),
+      t(
+        'bundle 来源：注册表 ~/.agents/wiki-registry.json ∪ 插件配置 dataDirs（同名配置优先）；隐式 default = dataDir 兜底。',
+        'Bundle sources: registry ~/.agents/wiki-registry.json ∪ plugin config dataDirs (same-name config wins); implicit default = dataDir fallback.',
+      ),
+      t(
+        '注册新目录：设置 → llm-wiki 知识库（或直接编辑注册表 / 插件配置 dataDirs）；切换用 wiki_use。详见 wiki_help bundle。',
+        'Register a new directory: Settings → llm-wiki knowledge base (or edit the registry / plugin config dataDirs); switch with wiki_use. See wiki_help bundle.',
+      ),
     ].join('\n'),
     parameters: { type: 'object', properties: {} },
     output: out,
@@ -976,27 +1231,33 @@ export function apply(ctx, config) {
         const rows = await c.listBundles(effectiveConfig())
         const active = await globalActive()
         const lines = rows.map((r) => {
-          const m = r.active ? '  ← 全局默认' : ''
+          const m = r.active ? t('  ← 全局默认', '  ← global default') : ''
           return `[${r.name}] ${r.path}${m}`
         })
-        lines.push('', `当前生效目录：${active.path}`)
-        lines.push('', '切换：wiki_use <name>；注册新目录：~/.agents/wiki-registry.json 或插件配置 dataDirs（详见 wiki_help bundle）。')
+        lines.push('', t(`当前生效目录：${active.path}`, `Active directory: ${active.path}`))
+        lines.push('', t(
+          '切换：wiki_use <name>；注册新目录：~/.agents/wiki-registry.json 或插件配置 dataDirs（详见 wiki_help bundle）。',
+          'Switch: wiki_use <name>; register a new directory: ~/.agents/wiki-registry.json or plugin config dataDirs (see wiki_help bundle).',
+        ))
         return { text: lines.join('\n').slice(0, effectiveConfig().maxGetChars) }
       } catch (e) { return strErr(e) }
     },
-  })
+  }))
 
   // —— wiki_use ——
-  ctx.tools.register({
+  registerTool(ctx.tools, () => ({
     name: 'wiki_use',
     description: [
-      '切换当前 wiki 目录分支（全局默认）。name = bundle 名（wiki_dirs 查看）或 default。',
-      '写注册表 active，影响所有形态与新会话。',
+      t(
+        '切换当前 wiki 目录分支（全局默认）。name = bundle 名（wiki_dirs 查看）或 default。',
+        'Switch the current wiki directory branch (global default). name = bundle name (see wiki_dirs) or default.',
+      ),
+      t('写注册表 active，影响所有形态与新会话。', 'Writes active to the registry; affects all forms and new sessions.'),
     ].join('\n'),
     parameters: {
       type: 'object',
       properties: {
-        name: { type: 'string', description: 'bundle 名（wiki_dirs 查看）或 default' },
+        name: { type: 'string', description: t('bundle 名（wiki_dirs 查看）或 default', 'Bundle name (see wiki_dirs) or default') },
       },
       required: ['name'],
     },
@@ -1007,18 +1268,24 @@ export function apply(ctx, config) {
         const resolved = await c.resolveBundleRoot(effectiveConfig(), { name: String(args.name) })
         await c.writeRegistryActive(resolved.name)
         invalidateCaches()
-        return { text: `已切换到 ${resolved.name} → ${resolved.path}\n（已设为全局默认，所有形态与新会话生效）` }
+        return { text: t(
+          `已切换到 ${resolved.name} → ${resolved.path}\n（已设为全局默认，所有形态与新会话生效）`,
+          `Switched to ${resolved.name} → ${resolved.path}\n(set as the global default; affects all forms and new sessions)`,
+        ) }
       } catch (e) { return strErr(e) }
     },
-  })
+  }))
 
   // —— wiki_help ——
-  ctx.tools.register({
+  registerTool(ctx.tools, () => ({
     name: 'wiki_help',
-    description: '查 llm-wiki 机制文档：保留文件一览 / 怎么写目录 AGENTS.md / 怎么写 APPEND_SYSTEM_PROMPT.md（分类行为注入）/ OKF frontmatter 速查 / 门控判定逻辑 / 在线同步（Git 远端）。想给某分类加行为规则或门控时先查它。',
+    description: t(
+      '查 llm-wiki 机制文档：保留文件一览 / 怎么写目录 AGENTS.md / 怎么写 APPEND_SYSTEM_PROMPT.md（分类行为注入）/ OKF frontmatter 速查 / 门控判定逻辑 / 在线同步（Git 远端）。想给某分类加行为规则或门控时先查它。',
+      'Look up llm-wiki mechanics documentation: reserved files / how to write directory AGENTS.md / how to write APPEND_SYSTEM_PROMPT.md (category behavior injection) / OKF frontmatter cheat sheet / gate logic / online sync (Git remote). Check it before adding behavior rules or gates to a category.',
+    ),
     parameters: {
       type: 'object',
-      properties: { topic: { type: 'string', description: '主题：quickstart | files | agents | append | frontmatter | gate | bundle | sync（缺省 quickstart）' } },
+      properties: { topic: { type: 'string', description: t('主题：quickstart | files | agents | append | frontmatter | gate | bundle | sync（缺省 quickstart）', 'Topic: quickstart | files | agents | append | frontmatter | gate | bundle | sync (default quickstart)') } },
     },
     output: out,
     async execute(args) {
@@ -1027,29 +1294,38 @@ export function apply(ctx, config) {
         return { text: c.getHelp(args.topic).slice(0, effectiveConfig().maxGetChars) }
       } catch (e) { return strErr(e) }
     },
-  })
+  }))
 
   // —— wiki_sync ——（本地目录 → Git 远端）
-  ctx.tools.register({
+  registerTool(ctx.tools, () => ({
     name: 'wiki_sync',
     description: [
-      '在线知识库同步（多台机器/多人/多个 agent 读写同一份 bundle）：本地目录 bundle 走 Git 远端。',
-      'status 看远端/分支/ahead-behind/脏文件/冲突；sync 提交+拉取合并+推送；pull 只拉；push 只推；init 挂远端并首推；clone 克隆远端。',
-      '冲突策略：index.md 本地重生成、log.md 取并集 → 永不阻塞；概念/AGENTS.md 两侧都改会停止同步并报清单，绝不 force/覆盖。',
-      '凭证与认证交给 git。详见 wiki_help sync。',
+      t(
+        '在线知识库同步（多台机器/多人/多个 agent 读写同一份 bundle）：本地目录 bundle 走 Git 远端。',
+        'Online knowledge base sync (multiple machines / people / agents read and write the same bundle): local directory bundles use a Git remote.',
+      ),
+      t(
+        'status 看远端/分支/ahead-behind/脏文件/冲突；sync 提交+拉取合并+推送；pull 只拉；push 只推；init 挂远端并首推；clone 克隆远端。',
+        'status shows remote/branch/ahead-behind/dirty files/conflicts; sync commits + fetches/merges + pushes; pull only pulls; push only pushes; init attaches a remote and pushes the first time; clone clones a remote.',
+      ),
+      t(
+        '冲突策略：index.md 本地重生成、log.md 取并集 → 永不阻塞；概念/AGENTS.md 两侧都改会停止同步并报清单，绝不 force/覆盖。',
+        'Conflict strategy: index.md is regenerated locally and log.md is merged as a union → never blocks; if concepts/AGENTS.md changed on both sides, sync stops and reports the list, never forcing or overwriting.',
+      ),
+      t('凭证与认证交给 git。详见 wiki_help sync。', 'Credentials and authentication are left to git. See wiki_help sync.'),
     ].join('\n'),
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', description: 'status=只读 | sync=双向同步 | pull=只拉 | push=只推 | init=初始化（git 远端） | clone=克隆 git 远端', enum: ['status', 'sync', 'pull', 'push', 'init', 'clone'] },
-        message: { type: 'string', description: 'git sync 时的提交信息（缺省自动生成）' },
-        bundle: { type: 'string', description: '目标命名 bundle（缺省=当前生效目录）' },
-        remote: { type: 'string', description: 'init：远端 URL' },
-        url: { type: 'string', description: 'clone：远端 URL' },
-        dir: { type: 'string', description: 'clone：本地目标目录（须不存在或为空）' },
-        name: { type: 'string', description: 'init/clone：同时注册为命名 bundle（各形态共享注册表）' },
-        use: { type: 'boolean', description: 'init/clone：注册后设为全局默认分支' },
-        branch: { type: 'string', description: 'init：初始分支名（缺省 main）' },
+        action: { type: 'string', description: t('status=只读 | sync=双向同步 | pull=只拉 | push=只推 | init=初始化（git 远端） | clone=克隆 git 远端', 'status=read-only | sync=two-way sync | pull=pull only | push=push only | init=initialize (Git remote) | clone=clone Git remote'), enum: ['status', 'sync', 'pull', 'push', 'init', 'clone'] },
+        message: { type: 'string', description: t('git sync 时的提交信息（缺省自动生成）', 'Commit message for git sync (auto-generated if omitted)') },
+        bundle: { type: 'string', description: t('目标命名 bundle（缺省=当前生效目录）', 'Target named bundle (default = currently active directory)') },
+        remote: { type: 'string', description: t('init：远端 URL', 'init: remote URL') },
+        url: { type: 'string', description: t('clone：远端 URL', 'clone: remote URL') },
+        dir: { type: 'string', description: t('clone：本地目标目录（须不存在或为空）', 'clone: local target directory (must not exist or must be empty)') },
+        name: { type: 'string', description: t('init/clone：同时注册为命名 bundle（各形态共享注册表）', 'init/clone: also register as a named bundle (shared registry across forms)') },
+        use: { type: 'boolean', description: t('init/clone：注册后设为全局默认分支', 'init/clone: set as global default after registering') },
+        branch: { type: 'string', description: t('init：初始分支名（缺省 main）', 'init: initial branch name (default main)') },
       },
       required: ['action'],
     },
@@ -1060,7 +1336,7 @@ export function apply(ctx, config) {
         const action = String(args.action || '')
 
         if (action === 'clone') {
-          if (!args.url || !args.dir) return { text: 'clone 需要 url 与 dir 参数。' }
+          if (!args.url || !args.dir) return { text: t('clone 需要 url 与 dir 参数。', 'clone requires url and dir.') }
           const r = await c.gitClone(String(args.url), String(args.dir), { name: args.name, use: args.use === true })
           if (r.ok) invalidateCaches()
           return { text: formatGitResult(action, r) }
@@ -1083,8 +1359,11 @@ export function apply(ctx, config) {
           invalidateCaches()
           return { text: formatGitResult('init', { ...r, bundle: active }) }
         }
-        return { text: `未知 action「${args.action}」：可用 status | sync | pull | push | init | clone。` }
+        return { text: t(
+          `未知 action「${args.action}」：可用 status | sync | pull | push | init | clone。`,
+          `Unknown action "${args.action}": use status | sync | pull | push | init | clone.`,
+        ) }
       } catch (e) { return strErr(e) }
     },
-  })
+  }))
 }

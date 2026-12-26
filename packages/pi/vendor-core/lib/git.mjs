@@ -23,6 +23,7 @@ import { writeFile, access, readdir, realpath } from 'node:fs/promises'
 import { join, dirname, basename } from 'node:path'
 import { mergeLogText, refreshIndex } from './indexlog.mjs'
 import { writeRegistry, expandTilde } from './registry.mjs'
+import { t } from './i18n.mjs'
 
 /** 默认超时（ms）：fetch/push 走网络，但工具调用不能无限等。 */
 export const DEFAULT_GIT_TIMEOUT_MS = 60000
@@ -64,9 +65,22 @@ async function run(root, args, opts = {}) {
         const code = typeof err.code === 'number' ? err.code : null
         const ecode = typeof err.code === 'string' ? err.code : null
         let error
-        if (ecode === 'ENOENT') error = `未找到可执行的 git（${gitBin(opts)}）；安装 git 或用 WIKI_GIT_BIN 指定路径`
-        else if (err.killed || code === null) error = `git 执行超时（${timeoutMs}ms）：git ${args.join(' ')}`
-        else error = (errText || out || `git ${args.join(' ')} 失败（exit ${code}）`).trim()
+        if (ecode === 'ENOENT') {
+          error = t(
+            `未找到可执行的 git（${gitBin(opts)}）；安装 git 或用 WIKI_GIT_BIN 指定路径`,
+            `No executable git found (${gitBin(opts)}); install git or set WIKI_GIT_BIN to its path`,
+          )
+        } else if (err.killed || code === null) {
+          error = t(
+            `git 执行超时（${timeoutMs}ms）：git ${args.join(' ')}`,
+            `git timed out after ${timeoutMs}ms: git ${args.join(' ')}`,
+          )
+        } else {
+          error = (errText || out || t(
+            `git ${args.join(' ')} 失败（exit ${code}）`,
+            `git ${args.join(' ')} failed (exit ${code})`,
+          )).trim()
+        }
         resolve({ ok: false, code, error, stdout: out, stderr: errText })
       },
     )
@@ -81,7 +95,12 @@ export async function gitAvailable(opts = {}) {
 }
 
 /** concept 冲突时不可自动合并的说明。 */
-const CONCEPT_CONFLICT_NEXT = '这些是人工/agent 撰写的知识，不自动合并：请人工解决冲突后重跑同步（工作区已恢复到同步前状态）。'
+function conceptConflictNext() {
+  return t(
+    '这些是人工/agent 撰写的知识，不自动合并：请人工解决冲突后重跑同步（工作区已恢复到同步前状态）。',
+    'These are human/agent-authored knowledge files and are not auto-merged: resolve the conflicts manually and rerun sync (the working tree has been restored to its pre-sync state).',
+  )
+}
 
 async function pathExists(p) {
   try {
@@ -128,15 +147,29 @@ async function upstreamOf(root, opts = {}) {
 /** 前置检查：git 可用 / 是仓库 / 是仓库顶层 / 无中断态。返回 {ok} 或 {ok:false, step, error, next}。 */
 async function precheck(root, opts = {}) {
   const git = await gitAvailable(opts)
-  if (!git.ok) return { ok: false, step: 'git', error: git.error, next: '安装 git 或用 WIKI_GIT_BIN 指定 git 路径。' }
+  if (!git.ok) return { ok: false, step: 'git', error: git.error, next: t('安装 git 或用 WIKI_GIT_BIN 指定 git 路径。', 'Install git or point WIKI_GIT_BIN to the git executable.') }
 
   const inRepo = await run(root, ['rev-parse', '--git-dir'], opts)
   if (!inRepo.ok) {
-    return { ok: false, step: 'repo', isRepo: false, error: `${root} 不是 git 仓库`, next: '先用 action=init 初始化远端，或用 action=clone 克隆已有知识库。' }
+    return {
+      ok: false,
+      step: 'repo',
+      isRepo: false,
+      error: t(`${root} 不是 git 仓库`, `${root} is not a git repository`),
+      next: t('先用 action=init 初始化远端，或用 action=clone 克隆已有知识库。', 'Run action=init to set up a remote first, or action=clone to clone an existing Wiki.'),
+    }
   }
   const top = await run(root, ['rev-parse', '--show-toplevel'], opts)
   const topLevel = top.ok ? top.stdout.trim() : null
-  if (!topLevel) return { ok: false, step: 'repo', isRepo: true, error: '无法解析仓库顶层', next: '检查 .git 是否损坏。' }
+  if (!topLevel) {
+    return {
+      ok: false,
+      step: 'repo',
+      isRepo: true,
+      error: t('无法解析仓库顶层', 'Unable to resolve the repository top level'),
+      next: t('检查 .git 是否损坏。', 'Check whether .git is corrupted.'),
+    }
+  }
 
   let realRoot = root
   let realTop = topLevel
@@ -148,14 +181,26 @@ async function precheck(root, opts = {}) {
       step: 'guard',
       isRepo: true,
       topLevel,
-      error: `bundle（${root}）不是 git 仓库顶层（顶层是 ${topLevel}）`,
-      next: '为避免把该仓库其它内容一起 commit/pull：请把 bundle 拆成独立仓库，或用仓库顶层作为 bundle 根。',
+      error: t(
+        `bundle（${root}）不是 git 仓库顶层（顶层是 ${topLevel}）`,
+        `bundle (${root}) is not the git repository top level (top level is ${topLevel})`,
+      ),
+      next: t(
+        '为避免把该仓库其它内容一起 commit/pull：请把 bundle 拆成独立仓库，或用仓库顶层作为 bundle 根。',
+        'To avoid committing/pulling other content in this repository: split the bundle into its own repository, or use the repository top level as the bundle root.',
+      ),
     }
   }
 
   const pending = await inProgressOperation(root, opts)
   if (pending) {
-    return { ok: false, step: 'pending', isRepo: true, error: `仓库有未完成的 ${pending}（merge/rebase 进行中）`, next: '请先人工完成或中止该操作，再重跑同步（本工具不会替你 abort）。' }
+    return {
+      ok: false,
+      step: 'pending',
+      isRepo: true,
+      error: t(`仓库有未完成的 ${pending}（merge/rebase 进行中）`, `The repository has an unfinished ${pending} operation (merge/rebase in progress)`),
+      next: t('请先人工完成或中止该操作，再重跑同步（本工具不会替你 abort）。', 'Finish or abort that operation manually, then rerun sync (this tool will not abort it for you).'),
+    }
   }
   return { ok: true, isRepo: true, topLevel, realRoot }
 }
@@ -226,26 +271,48 @@ export async function gitSync(root, opts = {}) {
   const steps = []
   const remote = await resolveRemote(root, opts.remote, opts)
   if (!remote) {
-    return { ok: false, step: 'remote', error: '仓库未配置远端', next: '用 action=init 添加远端，或手动 `git remote add origin <url>`。' }
+    return {
+      ok: false,
+      step: 'remote',
+      error: t('仓库未配置远端', 'No remote is configured for this repository'),
+      next: t('用 action=init 添加远端，或手动 `git remote add origin <url>`。', 'Use action=init to add a remote, or run `git remote add origin <url>` manually.'),
+    }
   }
 
   // 1) 提交本地改动（保证不丢），无改动则跳过
   let committed = 0
   const add = await run(root, ['add', '-A', '.'], opts)
-  if (!add.ok) return { ok: false, step: 'add', error: add.error, next: '检查工作区是否有不可读文件。' }
+  if (!add.ok) return { ok: false, step: 'add', error: add.error, next: t('检查工作区是否有不可读文件。', 'Check whether the working tree contains unreadable files.') }
   const staged = await run(root, ['diff', '--cached', '--name-only'], opts)
   const stagedFiles = staged.ok ? staged.stdout.split('\n').map((s) => s.trim()).filter(Boolean) : []
   if (stagedFiles.length) {
-    const msg = opts.message || `wiki: sync ${stagedFiles.length} 个文件`
+    const msg = opts.message || t(
+      `wiki: sync ${stagedFiles.length} 个文件`,
+      `wiki: sync ${stagedFiles.length} ${stagedFiles.length === 1 ? 'file' : 'files'}`,
+    )
     const ci = await run(root, ['commit', '-m', msg], opts)
-    if (!ci.ok) return { ok: false, step: 'commit', error: ci.error, next: '检查是否有 git hook 失败或用户身份未配置（user.name/user.email）。' }
+    if (!ci.ok) {
+      return {
+        ok: false,
+        step: 'commit',
+        error: ci.error,
+        next: t('检查是否有 git hook 失败或用户身份未配置（user.name/user.email）。', 'Check whether a git hook failed or the user identity (user.name/user.email) is not configured.'),
+      }
+    }
     committed = stagedFiles.length
-    steps.push(`本地提交 ${committed} 个文件`)
+    steps.push(t(`本地提交 ${committed} 个文件`, `Committed ${committed} local ${committed === 1 ? 'file' : 'files'}`))
   }
 
   // 2) fetch
   const fetch = await run(root, ['fetch', '--prune', remote], { ...opts, timeoutMs: opts.timeoutMs })
-  if (!fetch.ok) return { ok: false, step: 'fetch', error: fetch.error, next: '检查网络与凭证（本工具不保存 token；SSH 需免密/agent）。' }
+  if (!fetch.ok) {
+    return {
+      ok: false,
+      step: 'fetch',
+      error: fetch.error,
+      next: t('检查网络与凭证（本工具不保存 token；SSH 需免密/agent）。', 'Check network access and credentials (this tool does not store tokens; SSH requires passwordless auth or an agent).'),
+    }
+  }
 
   const upstream = (await upstreamOf(root, opts)) || (await remoteUpstream(root, remote, opts))
   const before = await run(root, ['rev-list', '--left-right', '--count', `${upstream}...HEAD`], opts)
@@ -262,9 +329,16 @@ export async function gitSync(root, opts = {}) {
   if (behind > 0) {
     if (ahead === 0) {
       const ff = await run(root, ['merge', '--ff-only', upstream], opts)
-      if (!ff.ok) return { ok: false, step: 'merge', error: ff.error, next: '远端历史与本地不兼容，请人工检查。' }
+      if (!ff.ok) {
+        return {
+          ok: false,
+          step: 'merge',
+          error: ff.error,
+          next: t('远端历史与本地不兼容，请人工检查。', 'Remote history is incompatible with local history; please inspect manually.'),
+        }
+      }
       merged = true
-      steps.push(`快进 ${behind} 个远端提交`)
+      steps.push(t(`快进 ${behind} 个远端提交`, `Fast-forwarded ${behind} remote ${behind === 1 ? 'commit' : 'commits'}`))
     } else {
       const mg = await run(root, ['merge', '--no-ff', '--no-commit', upstream], opts)
       const unmergedR = await run(root, ['diff', '--name-only', '--diff-filter=U'], opts)
@@ -276,8 +350,11 @@ export async function gitSync(root, opts = {}) {
           ok: false,
           step: 'merge',
           conflicts: unmerged,
-          error: `${conceptConflicts.length} 个概念/配置文件冲突：${conceptConflicts.join('、')}`,
-          next: CONCEPT_CONFLICT_NEXT,
+          error: t(
+            `${conceptConflicts.length} 个概念/配置文件冲突：${conceptConflicts.join('、')}`,
+            `${conceptConflicts.length} concept/config ${conceptConflicts.length === 1 ? 'file conflict' : 'file conflicts'}: ${conceptConflicts.join(', ')}`,
+          ),
+          next: conceptConflictNext(),
           committed,
         }
       }
@@ -288,21 +365,21 @@ export async function gitSync(root, opts = {}) {
         const mergedText = mergeLogText(ours, theirs)
         await writeFile(join(root, 'log.md'), mergedText)
         const a2 = await run(root, ['add', '--', 'log.md'], opts)
-        if (!a2.ok) return { ok: false, step: 'merge', error: a2.error, next: 'log.md 合并写回失败。' }
-        steps.push('合并 log.md（并集）')
+        if (!a2.ok) return { ok: false, step: 'merge', error: a2.error, next: t('log.md 合并写回失败。', 'Failed to write the merged log.md back.') }
+        steps.push(t('合并 log.md（并集）', 'Merged log.md (union)'))
       }
       // index.md：派生文件，先取任一侧占位，merge 后统一重生成
       for (const p of unmerged.filter((x) => basename(x) === 'index.md')) {
-        const t = await run(root, ['checkout', '--theirs', '--', p], opts)
-        if (!t.ok) await run(root, ['checkout', '--ours', '--', p], opts)
+        const checkout = await run(root, ['checkout', '--theirs', '--', p], opts)
+        if (!checkout.ok) await run(root, ['checkout', '--ours', '--', p], opts)
         await run(root, ['add', '--', p], opts)
-        steps.push(`index.md 冲突占位待重生成：${p}`)
+        steps.push(t(`index.md 冲突占位待重生成：${p}`, `index.md conflict placeholder pending regeneration: ${p}`))
       }
       mergeConflicts = unmerged
       const mc = await run(root, ['commit', '--no-edit'], opts)
-      if (!mc.ok) return { ok: false, step: 'merge', error: mc.error, next: '合并提交失败，请人工检查工作区。' }
+      if (!mc.ok) return { ok: false, step: 'merge', error: mc.error, next: t('合并提交失败，请人工检查工作区。', 'The merge commit failed; please inspect the working tree manually.') }
       merged = true
-      steps.push(`合并 ${behind} 个远端提交`)
+      steps.push(t(`合并 ${behind} 个远端提交`, `Merged ${behind} remote ${behind === 1 ? 'commit' : 'commits'}`))
     }
   }
   // 3) 重生成 index（派生文件）：无论是否 merge 都做，保证与目录树一致
@@ -312,7 +389,7 @@ export async function gitSync(root, opts = {}) {
   if (indexChanged) {
     await run(root, ['add', '-A', '--', 'index.md'], opts)
     const ci = await run(root, ['commit', '-m', 'wiki: refresh index'], opts)
-    if (ci.ok) steps.push('重生成 index.md')
+    if (ci.ok) steps.push(t('重生成 index.md', 'Regenerated index.md'))
   }
 
   // 4) push（不 force）
@@ -330,7 +407,9 @@ export async function gitSync(root, opts = {}) {
         ok: false,
         step: 'push',
         error: p.error,
-        next: rejected ? '远端在同步期间又前进了：重跑同步即可（不做 force push）。' : '检查推送权限与网络；本工具不保存凭证。',
+        next: rejected
+          ? t('远端在同步期间又前进了：重跑同步即可（不做 force push）。', 'The remote advanced during sync: rerun sync (no force push is performed).')
+          : t('检查推送权限与网络；本工具不保存凭证。', 'Check push permissions and network access; this tool does not store credentials.'),
         committed,
         merged,
       }
@@ -367,7 +446,7 @@ async function remoteUpstream(root, remote, opts = {}) {
  */
 export async function gitInit(root, opts = {}) {
   const git = await gitAvailable(opts)
-  if (!git.ok) return { ok: false, step: 'git', error: git.error, next: '安装 git 或用 WIKI_GIT_BIN 指定 git 路径。' }
+  if (!git.ok) return { ok: false, step: 'git', error: git.error, next: t('安装 git 或用 WIKI_GIT_BIN 指定 git 路径。', 'Install git or point WIKI_GIT_BIN to the git executable.') }
 
   const branch = opts.branch || 'main'
   const inRepo = await run(root, ['rev-parse', '--git-dir'], opts)
@@ -377,16 +456,16 @@ export async function gitInit(root, opts = {}) {
     if (!init.ok) {
       // 老版本 git 无 -b
       const legacy = await run(root, ['init'], opts)
-      if (!legacy.ok) return { ok: false, step: 'init', error: legacy.error, next: '检查目录权限。' }
+      if (!legacy.ok) return { ok: false, step: 'init', error: legacy.error, next: t('检查目录权限。', 'Check directory permissions.') }
       await run(root, ['checkout', '-b', branch], opts)
     }
-    steps.push(`git init（分支 ${branch}）`)
+    steps.push(t(`git init（分支 ${branch}）`, `git init (branch ${branch})`))
   }
 
   const ignorePath = join(root, '.gitignore')
   if (!(await pathExists(ignorePath))) {
     await writeFile(ignorePath, DEFAULT_GITIGNORE)
-    steps.push('创建最小 .gitignore')
+    steps.push(t('创建最小 .gitignore', 'Created minimal .gitignore'))
   }
 
   const remotesR = await run(root, ['remote'], opts)
@@ -395,32 +474,43 @@ export async function gitInit(root, opts = {}) {
   if (opts.remote) {
     if (!remote) {
       const add = await run(root, ['remote', 'add', 'origin', expandTilde(opts.remote)], opts)
-      if (!add.ok) return { ok: false, step: 'remote', error: add.error, next: '检查远端 URL 是否合法/可访问。' }
+      if (!add.ok) return { ok: false, step: 'remote', error: add.error, next: t('检查远端 URL 是否合法/可访问。', 'Check whether the remote URL is valid and reachable.') }
       remote = 'origin'
-      steps.push(`添加远端 origin → ${opts.remote}`)
+      steps.push(t(`添加远端 origin → ${opts.remote}`, `Added remote origin → ${opts.remote}`))
     } else if (remote !== 'origin' || opts.remote) {
       const urlR = await run(root, ['remote', 'get-url', remote], opts)
       const cur = urlR.ok ? urlR.stdout.trim() : ''
       if (cur !== expandTilde(opts.remote)) {
-        return { ok: false, step: 'remote', error: `仓库已有远端 ${remote} → ${cur}`, next: '如需更换请手动 `git remote set-url`，或用 action=sync 走既有远端。' }
+        return {
+          ok: false,
+          step: 'remote',
+          error: t(`仓库已有远端 ${remote} → ${cur}`, `Repository already has remote ${remote} → ${cur}`),
+          next: t('如需更换请手动 `git remote set-url`，或用 action=sync 走既有远端。', 'To change it, run `git remote set-url` manually, or use action=sync with the existing remote.'),
+        }
       }
     }
   }
 
   const add = await run(root, ['add', '-A', '.'], opts)
-  if (!add.ok) return { ok: false, step: 'add', error: add.error, next: '检查工作区是否有不可读文件。' }
+  if (!add.ok) return { ok: false, step: 'add', error: add.error, next: t('检查工作区是否有不可读文件。', 'Check whether the working tree contains unreadable files.') }
   const staged = await run(root, ['diff', '--cached', '--name-only'], opts)
   if (staged.ok && staged.stdout.trim()) {
     const ci = await run(root, ['commit', '-m', opts.message || 'wiki: initial commit'], opts)
-    if (!ci.ok) return { ok: false, step: 'commit', error: ci.error, next: '配置 git 用户身份（user.name/user.email）后重试。' }
-    steps.push('首个提交')
+    if (!ci.ok) return { ok: false, step: 'commit', error: ci.error, next: t('配置 git 用户身份（user.name/user.email）后重试。', 'Configure the git user identity (user.name/user.email) and retry.') }
+    steps.push(t('首个提交', 'Initial commit'))
   }
 
   let pushed = false
   if (remote && opts.push !== false) {
     const p = await run(root, ['push', '-u', remote, `HEAD:refs/heads/${branch}`], opts)
     if (!p.ok) {
-      return { ok: false, step: 'push', error: p.error, next: '远端可能已有内容或凭证不可用：检查后重跑（不 force push）。', steps }
+      return {
+        ok: false,
+        step: 'push',
+        error: p.error,
+        next: t('远端可能已有内容或凭证不可用：检查后重跑（不 force push）。', 'The remote may already contain content or credentials may be unavailable: check and rerun (no force push).'),
+        steps,
+      }
     }
     pushed = true
     steps.push('push -u')
@@ -431,7 +521,7 @@ export async function gitInit(root, opts = {}) {
     const name = String(opts.name).trim()
     await writeRegistry({ bundles: { [name]: root }, ...(opts.use ? { active: name } : {}) })
     registered = name
-    steps.push(`注册命名 bundle「${name}」`)
+    steps.push(t(`注册命名 bundle「${name}」`, `Registered named bundle "${name}"`))
   }
 
   return { ok: true, root, branch, remote, pushed, registered, steps }
@@ -446,27 +536,48 @@ export async function gitInit(root, opts = {}) {
  */
 export async function gitClone(url, dir, opts = {}) {
   const git = await gitAvailable(opts)
-  if (!git.ok) return { ok: false, step: 'git', error: git.error, next: '安装 git 或用 WIKI_GIT_BIN 指定 git 路径。' }
-  if (!url || !dir) return { ok: false, step: 'args', error: 'clone 需要 url 与目标目录', next: '用法：wiki sync clone <url> <dir> [--name N] [--use]。' }
+  if (!git.ok) return { ok: false, step: 'git', error: git.error, next: t('安装 git 或用 WIKI_GIT_BIN 指定 git 路径。', 'Install git or point WIKI_GIT_BIN to the git executable.') }
+  if (!url || !dir) {
+    return {
+      ok: false,
+      step: 'args',
+      error: t('clone 需要 url 与目标目录', 'clone requires a url and a target directory'),
+      next: t('用法：wiki sync clone <url> <dir> [--name N] [--use]。', 'Usage: wiki sync clone <url> <dir> [--name N] [--use].'),
+    }
+  }
 
   const target = expandTilde(dir)
   if (await pathExists(target)) {
     const entries = await readdir(target).catch(() => null)
-    if (entries === null) return { ok: false, step: 'target', error: `${target} 不可读`, next: '检查路径权限。' }
-    if (entries.length) return { ok: false, step: 'target', error: `${target} 已存在且非空`, next: '换一个目标目录，或直接对已有目录用 action=sync。' }
+    if (entries === null) {
+      return {
+        ok: false,
+        step: 'target',
+        error: t(`${target} 不可读`, `${target} is not readable`),
+        next: t('检查路径权限。', 'Check path permissions.'),
+      }
+    }
+    if (entries.length) {
+      return {
+        ok: false,
+        step: 'target',
+        error: t(`${target} 已存在且非空`, `${target} already exists and is not empty`),
+        next: t('换一个目标目录，或直接对已有目录用 action=sync。', 'Choose another target directory, or use action=sync on the existing directory.'),
+      }
+    }
   }
 
   const parent = dirname(target)
   const clone = await run(parent, ['clone', url, basename(target)], opts)
-  if (!clone.ok) return { ok: false, step: 'clone', error: clone.error, next: '检查 URL、网络与凭证（不保存 token）。' }
+  if (!clone.ok) return { ok: false, step: 'clone', error: clone.error, next: t('检查 URL、网络与凭证（不保存 token）。', 'Check the URL, network access, and credentials (tokens are not stored).') }
 
-  const steps = [`克隆到 ${target}`]
+  const steps = [t(`克隆到 ${target}`, `Cloned to ${target}`)]
   let registered = null
   if (opts.name && String(opts.name).trim()) {
     const name = String(opts.name).trim()
     await writeRegistry({ bundles: { [name]: target }, ...(opts.use ? { active: name } : {}) })
     registered = name
-    steps.push(`注册命名 bundle「${name}」`)
+    steps.push(t(`注册命名 bundle「${name}」`, `Registered named bundle "${name}"`))
   }
   return { ok: true, dir: target, registered, steps }
 }

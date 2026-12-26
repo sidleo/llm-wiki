@@ -1,3 +1,5 @@
+import './locale-zh.mjs'
+
 /**
  * tests/dsh-client-bundle-test.mjs —— DSH 客户端半（配置页）验收。
  *
@@ -16,6 +18,7 @@ import { join, dirname } from 'node:path'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { test, describe, before } from 'node:test'
+import { makeLocaleService } from './dsh-locale-stub.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(__dirname, '..')
@@ -133,7 +136,7 @@ describe('DSH 配置页（jsdom 渲染冒烟）', { skip }, () => {
       throw new Error('unexpected require: ' + spec)
     })
     assert.equal(typeof exports_.apply, 'function')
-    assert.deepEqual(exports_.inject, ['slots'])
+    assert.deepEqual(exports_.inject, ['slots', 'locale'])
 
     // 打桩 slots 服务：真实宿主里 slot 由官方包声明，声明出现后回调；这里立即回调
     registrations = []
@@ -141,7 +144,12 @@ describe('DSH 配置页（jsdom 渲染冒烟）', { skip }, () => {
       inject(_name, cb) { cb() },
       register(opts, Comp) { registrations.push({ opts, Comp }); return () => {} },
     }
-    exports_.apply({ get: (n) => (n === 'slots' ? slots : undefined) })
+    const locale = makeLocaleService('zh')
+    exports_.apply({
+      get: (n) => (n === 'slots' ? slots : n === 'locale' ? locale : undefined),
+      locale,
+      effect(fn) { return fn() },
+    })
 
     container = document.getElementById('root')
     const root = createRoot(container)
@@ -159,7 +167,8 @@ describe('DSH 配置页（jsdom 渲染冒烟）', { skip }, () => {
     const section = registrations[0].opts
     assert.equal(section.id, 'llm-wiki', 'settings.section 的 id 就是导航项 key')
     assert.equal(typeof section.order, 'number')
-    assert.equal(section.label, 'llm-wiki 知识库')
+    const sectionLabel = typeof section.label === 'function' ? section.label() : section.label
+    assert.equal(sectionLabel, 'llm-wiki 知识库')
 
     const bundle = registrations[1].opts
     assert.equal(bundle.key, '@sidleo3/dsh-wiki', 'plugins.bundle.config 的 key = bundle 包名')

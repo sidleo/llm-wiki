@@ -17,6 +17,7 @@ import { join } from 'node:path'
 import { buildGraph } from './bundle.mjs'
 import { splitFrontmatter, serializeDoc, normalizeLink } from './doc.mjs'
 import { appendLog } from './indexlog.mjs'
+import { t } from './i18n.mjs'
 
 const MD_LINK = /(\[[^\]]*\]\()(<[^>]*>|[^()\s]+)(\))/g
 const WIKI_LINK = /\[\[([^\]|]+)(\|[^\]]*)?\]\]/g
@@ -129,10 +130,13 @@ export async function relinkBundle(root, opts = {}) {
 
 /** relink 结果的文本形态（供各形态工具拼进 lint 输出） */
 export function formatRelinkReport(r) {
-  if (!r || !r.rewrites.length) return '\nrelink: 没有可改写的模糊链接 ✓'
-  const lines = [`\nrelink: ${r.applied ? '已改写' : '将改写'} ${r.rewrites.length} 条链接（${r.files.length} 个文件）`]
+  if (!r || !r.rewrites.length) return t('\nrelink: 没有可改写的模糊链接 ✓', '\nrelink: no fuzzy links to rewrite ✓')
+  const lines = [t(
+    `\nrelink: ${r.applied ? '已改写' : '将改写'} ${r.rewrites.length} 条链接（${r.files.length} 个文件）`,
+    `\nrelink: ${r.applied ? 'rewrote' : 'would rewrite'} ${r.rewrites.length} ${r.rewrites.length === 1 ? 'link' : 'links'} (${r.files.length} ${r.files.length === 1 ? 'file' : 'files'})`,
+  )]
   for (const x of r.rewrites.slice(0, 30)) lines.push(`- ${x.src}: \`${x.from}\` → \`${x.target}\``)
-  if (r.rewrites.length > 30) lines.push(`- …共 ${r.rewrites.length} 条`)
-  if (!r.applied) lines.push('（干跑未落盘；确认后加 apply: true）')
+  if (r.rewrites.length > 30) lines.push(t(`- …共 ${r.rewrites.length} 条`, `- …${r.rewrites.length} total`))
+  if (!r.applied) lines.push(t('（干跑未落盘；确认后加 apply: true）', '(dry run; nothing written. Add apply: true after confirming)'))
   return lines.join('\n')
 }

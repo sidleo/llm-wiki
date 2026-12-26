@@ -2,12 +2,18 @@
 import { loadCore } from '../lib/core.mjs'
 import { DEFAULTS, MCP_VERSION, PRODUCER } from '../lib/config.mjs'
 import { resolveProjectWiki } from '../lib/project-wiki.mjs'
+import { t } from '../vendor-core/lib/i18n.mjs'
 
 async function main() {
   // The Codex shell provides the current session ID. The caller supplies only
   // wiki actions, so an unassigned chat cannot select a different project.
   const project = await resolveProjectWiki(process.env.CODEX_THREAD_ID || process.env.CODEX_SESSION_ID)
-  if (!project) throw new Error('当前 ChatGPT Work / Codex 会话没有可用的项目主目录')
+  if (!project) {
+    throw new Error(t(
+      '当前 ChatGPT Work / Codex 会话没有可用的项目主目录',
+      'The current ChatGPT Work / Codex session has no available project root directory',
+    ))
+  }
   const input = process.argv[2]
   let text = input || ''
   if (!input) {
@@ -20,6 +26,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  process.stderr.write(`错误：${error.message}\n`)
+  process.stderr.write(t('错误：', 'Error: ') + `${error.message}\n`)
   process.exitCode = 1
 })

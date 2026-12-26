@@ -32,6 +32,12 @@ node packages/skill/bin/wiki.mjs get computations/revenue  # read it — backlin
 
 Then wire it into your agent: pick the row for your host in [Consumption Forms](#consumption-forms) below.
 
+## Language
+
+Every plugin-owned string is available in Chinese and English and switches automatically. The DSH settings page and injected guidance follow the DSH interface language; all other forms follow `WIKI_LANG` (`zh`, `en`, or `auto`), then the terminal or system locale (`LC_ALL` / `LC_MESSAGES` / `LANG`, then the OS locale). Any language other than Chinese falls back to English. Tool descriptions, results, errors, help text, and `wiki prompt` output follow the same rule.
+
+User-authored content is never translated: `APPEND_SYSTEM_PROMPT.md`, `AGENTS.md`, concept pages, bundle names, and paths are used exactly as stored. Static files that hosts read without a runtime language hook (`SKILL.md`, hook manifest labels) include both Chinese and English; runtime prompts and messages switch automatically.
+
 ## Consumption Forms
 
 | Form | Install |
@@ -216,21 +222,24 @@ The default data directory is `~/.agents/wiki`. To manage several wiki directori
 ## Testing
 
 ```bash
-node --test                               # whole suite, 257 checks — do not use a `tests/*.test.mjs` glob: it silently skips the `*-test.mjs` DSH files
+node --import ./tests/locale-zh.mjs --test   # whole suite, 323 checks — do not use a `tests/*.test.mjs` glob: it silently skips the `*-test.mjs` DSH files
 node scripts/smoke-test.mjs              # 36 checks: core tool chain + registry + ingest/lint end-to-end
 node tests/dsh-mock-test.mjs             # 35 checks: DSH plugin (mock host) tools + injection layers + gates + multi-bundle + sync
 node --test tests/dsh-config-test.mjs    # 9 checks: configuration page host half (/api/dsh-wiki/* routes, incl. handler execution)
 node --test tests/git-sync.test.mjs      # 8 checks: Git remote sync (sequential writes / concurrent log / index / concept conflicts)
 node --test tests/dsh-client-bundle-test.mjs   # 8 checks: config page bundle contract (both slots) + jsdom render smoke
-node --test tests/dsh-020-contract-test.mjs    # 9 checks: DSH 0.2.0 contract pinned offline (baseline modules / peer gate / both slots / host tools + routes)
-(cd packages/pi && npm install --legacy-peer-deps && npm test)   # 20 + 8 checks: pi extension (mock pi) + vendor-sync
-(cd packages/mcp && npm install && npm test)   # 17 + 8 checks: MCP form (SDK stdio client end-to-end + tool/output parity with the DSH plugin + stdout purity) + vendor-sync
-(cd packages/codex && npm test)               # 14 + 8 checks: Codex plugin (manifest/hook, project scope, zero-dependency MCP + tool-contract parity) + vendor-sync
-(cd packages/claude && npm test)              # 25 checks: Claude Code plugin (hooks, 15-tool MCP, workspace wiki, vendor parity)
-(cd packages/opencode && npm install && npm test)  # 12 + 8 checks: OpenCode V2 plugin (context hook, 15 JSON-Schema tools, session workspace) + vendor-sync
-(cd packages/trae && npm test)               # 4 + 14 checks: Trae CLI 2.0 Codex-compatible adapter + Codex plugin tests
-(cd packages/mimo && npm install && npm test)   # 9 + 8 checks: MiMo Code plugin (mock host: tools, zod args, per-call prompt injection, global default switch) + vendor-sync
-(cd packages/doubao && npm test)              # 16 + 8 checks: Doubao Work plugin package (build/ZIP/plugin.json/icon/validation/skill CLI parity) + vendor-sync guard
+node --test tests/dsh-020-contract-test.mjs    # 10 checks: DSH 0.2.0 contract pinned offline (baseline modules / peer gate / both slots / host tools + routes)
+node --test tests/i18n.test.mjs           # 6 checks: core + MCP Chinese/English auto-switch
+node --test packages/dsh/test/i18n.test.mjs   # 4 checks: DSH host/client locale switch
+(cd packages/pi && npm install --legacy-peer-deps && npm test)   # 37 + 8 checks: pi extension (mock pi, zh/en) + vendor-sync
+(cd packages/mcp && npm install && npm test)   # 19 + 8 checks: MCP form (SDK stdio client end-to-end + zh/en parity with the DSH plugin + stdout purity) + vendor-sync
+(cd packages/codex && npm test)               # 19 + 8 checks: Codex plugin (manifest/hook, project scope, zero-dependency MCP + zh/en tool-contract parity) + vendor-sync
+(cd packages/claude && npm test)              # 31 checks: Claude Code plugin (hooks, 15-tool MCP, workspace wiki, zh/en, vendor parity)
+(cd packages/opencode && npm install && npm test)  # 14 + 8 checks: OpenCode V2 plugin (context hook, 15 JSON-Schema tools, session workspace, zh/en) + vendor-sync
+(cd packages/trae && npm test)               # 4 + 19 checks: Trae CLI 2.0 Codex-compatible adapter + Codex plugin tests
+(cd packages/mimo && npm install && npm test)   # 10 + 8 checks: MiMo Code plugin (mock host: tools, zod args, per-call prompt injection, global default switch, zh/en) + vendor-sync
+(cd packages/doubao && npm test)              # 21 + 8 checks: Doubao Work plugin package (build/ZIP/plugin.json/icon/validation/skill CLI parity, zh/en) + vendor-sync guard
+(cd packages/skill && npm test)               # 4 checks: skill CLI Chinese/English output
 node --test tests/local-wiki.test.mjs    # 13 checks: workspace scope, local OKF writes, multi-root root/alias selection, primary-skeleton ordering, DSH 0.4 fallbacks, and concurrent updates
 node --test tests/three-forms.test.mjs   # 5 checks: all three forms read/write the same bundle consistently
 node --test tests/ref-abs-path.test.mjs  # 19 checks: concept refs carry a real absolute path (angle-bracketed), id semantics intact, cwd-mismatch dead link locked out
@@ -240,6 +249,8 @@ node --test tests/vendor-sync.test.mjs   # 8 checks: vendor-core snapshots (dsh/
 #   ^ also appended to packages/{mcp,pi,codex,doubao,mimo} test scripts (claude and opencode include equivalent package-local vendor/tool-layer checks; OpenCode's npm test also runs this root gate): those load vendor-core first, so a
 #     stale snapshot makes them silently run old logic — the guard has to run where they do.
 ```
+
+The baseline assertions pin Chinese through `tests/locale-zh.mjs`; new bilingual cases set `WIKI_LANG=en` explicitly. Set `WIKI_LANG=en` when invoking a test yourself to run it against the English copy.
 
 Optional: set `WIKI_REAL_BUNDLE` to a local bundle path to run the read-only real-bundle checks in `tests/overview.test.mjs` and `tests/ref-abs-path.test.mjs`; they are skipped when the variable is unset.
 

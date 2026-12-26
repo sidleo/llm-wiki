@@ -1,3 +1,5 @@
+import './locale-zh.mjs'
+
 /**
  * tests/ref-abs-path.test.mjs —— 概念引用「真实绝对路径」渲染回归测试。
  *

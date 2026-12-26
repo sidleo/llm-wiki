@@ -1,5 +1,5 @@
 {
-  "description": "llm-wiki：在会话开始与规则变化时注入当前知识库上下文。",
+  "description": "llm-wiki: injects the current knowledge base context at session start and when rules change. / 在会话开始与规则变化时注入当前知识库上下文。",
   "hooks": {
     "SessionStart": [
       {
@@ -8,7 +8,7 @@
           {
             "type": "command",
             "command": "node \"${PLUGIN_ROOT}/hooks/inject-context.mjs\"",
-            "statusMessage": "加载 llm-wiki 规则",
+            "statusMessage": "加载 llm-wiki 规则 / Loading llm-wiki rules",
             "timeout": 5,
             "additionalContextLimit": 3500
           }
@@ -21,7 +21,7 @@
           {
             "type": "command",
             "command": "node \"${PLUGIN_ROOT}/hooks/inject-context.mjs\"",
-            "statusMessage": "检查 llm-wiki 规则更新",
+            "statusMessage": "检查 llm-wiki 规则更新 / Checking llm-wiki rule updates",
             "timeout": 5,
             "additionalContextLimit": 3500
           }

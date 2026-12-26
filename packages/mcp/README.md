@@ -89,6 +89,7 @@ wiki-mcp [--data-dir DIR] [--bundles 名=路径[,名=路径]] [--check]
 | `--bundles` / `WIKI_BUNDLES` | 声明命名 bundle（如 `--bundles 工作=/abs/wiki,个人=~/notes/wiki`），与注册表合并、同名优先 |
 | `--check` | 安装自检：打印生效目录 + `instructions` + 工具清单后退出 |
 | `WIKI_REGISTRY_FILE` | 命名 bundle 注册表路径覆盖（默认 `~/.agents/wiki-registry.json`） |
+| `WIKI_LANG` | 插件自有文案的语言：`zh` / `en` / `auto`；缺省依次跟随终端或系统 locale（非中文用英文）。用户 APPEND/AGENTS/知识条目不翻译 |
 
 命名 bundle 注册表与另四形态**共享同一份**：`wiki_dirs` 查看、`wiki_use <名字>` 切换全局默认。
 

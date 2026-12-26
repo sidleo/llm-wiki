@@ -15,6 +15,7 @@
 import { chmod, copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { PACKAGE_ROOT, VERSION } from "./core.mjs";
+import { t } from "../vendor-core/lib/i18n.mjs";
 
 export const PLUGIN_NAME = "llm-wiki";
 export const SKILL_NAME = "llm-wiki";
@@ -28,7 +29,7 @@ export async function collectFiles(root) {
   async function walk(dir) {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       const full = join(dir, entry.name);
-      if (entry.isSymbolicLink()) throw new Error("插件包内不允许符号链接：" + full);
+      if (entry.isSymbolicLink()) throw new Error(t("插件包内不允许符号链接：", "Symbolic links are not allowed in the plugin package: ") + full);
       if (entry.isDirectory()) {
         await walk(full);
         continue;

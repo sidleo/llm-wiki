@@ -1,3 +1,5 @@
+import './locale-zh.mjs'
+
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'

@@ -1,3 +1,5 @@
+import './locale-zh.mjs'
+
 /**
  * tests/new-forms.test.mjs —— 新增形态的独立验收测试。
  *

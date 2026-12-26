@@ -18,9 +18,10 @@ import { posix } from 'node:path'
 import { DEFAULTS, MIMO_VERSION, PRODUCER, buildConfig } from './config.mjs'
 import { loadCore } from './core.mjs'
 import { createWiki } from './tools.mjs'
+import { t } from '../vendor-core/lib/i18n.mjs'
 
 /** 恒定层正文（与 DSH 的 SECTION_TEXT 同句，仅形态相关的那行不同）。 */
-const SECTION_TEXT = [
+const SECTION_TEXT_ZH = [
   '## 通用知识库（llm-wiki · OKF v0.2）',
   '> 收录反复要用到的知识：事实与结构、约定与口径、流程与规范、经验与坑点；目录自由分层（type 由各库自定），概念间用真实链接交叉引用。',
   '> 【硬要求】涉及知识检索/写入的第一步：先 `wiki_list` 看全貌（渐进披露），再决定下一步——不要凭印象直接搜或写。',
@@ -38,12 +39,42 @@ const SECTION_TEXT = [
   '- wiki_help — 查机制文档（保留文件/怎么写 AGENTS.md/怎么写 APPEND_SYSTEM_PROMPT.md/frontmatter/门控/多目录）。想给某分类加行为规则 → 在该目录建 APPEND_SYSTEM_PROMPT.md（正文即追加的 system prompt）；想定写门控 → 在该目录 AGENTS.md 写「## 门控」节。详情 wiki help。',
 ].join('\n')
 
-const RULES_TITLE =
-  '【知识库自定义规则】以下内容来自各目录 APPEND_SYSTEM_PROMPT.md（用户为该分类定义的 system prompt 追加）：'
+const SECTION_TEXT_EN = [
+  '## Common knowledge base (llm-wiki · OKF v0.2)',
+  '> Stores knowledge you will use repeatedly: facts and structures, conventions and definitions, processes and standards, experience and pitfalls. Directories are freely layered (each bundle defines its own types), and concepts cross-reference one another with real links.',
+  '> 【Hard requirement】Whenever a task involves knowledge retrieval or writing, start by calling `wiki_list` to see the full picture (progressive disclosure), then decide the next step — do not search or write from memory.',
+  '> 【When you must consult the knowledge base】When you need to cite existing facts or structures (fields, interfaces, lists, glossaries), follow established conventions or definitions (algorithms, naming, processes, permissions), respect existing practices or red lines before acting, investigate a mismatch or inconsistency, or the user mentions “per our rules” or “the pitfall from last time” — consult the knowledge base before answering.',
+  '- Step 1 wiki_list — directory tree + concept index (type/title/id)',
+  '- Step 2 wiki_search — keyword search (matches frontmatter + body)',
+  '- Step 3 wiki_get — read one concept in full (automatically includes backlinks: pitfalls and concepts that reference it)',
+  '- wiki_create / wiki_update — write (the gate reads the directory AGENTS.md rules; confirmed writes carry human verified)',
+  '- wiki_validate — OKF v0.2 compliance check; wiki_lint — health check (broken links, orphans, stale pages, missing index)',
+  '- wiki_ingest — register an external source file in the bundle; wiki_deprecate — directory-level bulk deprecation (status: deprecated)',
+  '- wiki_dirs — list configured directory branches; wiki_use <name> — switch the global default branch (writes active to the registry; affects all forms and new sessions)',
+  '- wiki_sync — online knowledge base sync (Git remote, status/sync/pull/push/init/clone): commit + fetch/merge + push; on conflicts, stop and report the list, never force or overwrite. See wiki_help sync.',
+  '- wiki_local — current workspace/project Wiki (list/search/get/rules/create/update/validate); available automatically when a workspace exists.',
+  '- Named directories: list with wiki_dirs, switch with wiki_use; to register a new directory, edit `~/.agents/wiki-registry.json` or set `WIKI_BUNDLES`. This form has no GUI configuration.',
+  '- wiki_help — read mechanics docs (reserved files / how to write AGENTS.md / how to write APPEND_SYSTEM_PROMPT.md / frontmatter / gate / multiple directories). To add behavior rules to a category, create APPEND_SYSTEM_PROMPT.md in that directory (its body is appended to the system prompt); to define a write gate, add a `## 门控` section to that directory’s AGENTS.md. Run wiki help for details.',
+].join('\n')
+
+function buildSectionText() {
+  return t(SECTION_TEXT_ZH, SECTION_TEXT_EN)
+}
+
+function buildRulesTitle() {
+  return t(
+    '【知识库自定义规则】以下内容来自各目录 APPEND_SYSTEM_PROMPT.md（用户为该分类定义的 system prompt 追加）：',
+    '【Knowledge base custom rules】The content below comes from each directory’s APPEND_SYSTEM_PROMPT.md (user-defined additions to the system prompt for that category):',
+  )
+}
 
 /** 只属于 MCP 形态的说法 → MiMo 形态的说法。 */
 const DESCRIPTION_REPLACEMENTS = [
   ['（行为规则，= 连接时经 instructions 下发的内容）', '（行为规则，= 每轮注入 system prompt 的内容）'],
+  [
+    '(behavioral rules = what is delivered via instructions at connect time)',
+    '(behavioral rules = injected into the system prompt every turn)',
+  ],
 ]
 
 /**
@@ -53,9 +84,12 @@ const DESCRIPTION_REPLACEMENTS = [
  */
 function adaptDescription(text) {
   let s = String(text || '')
-  if (s.startsWith('【何时用】')) {
-    const i = s.indexOf('\n')
-    s = i >= 0 ? s.slice(i + 1) : ''
+  for (const prefix of ['【何时用】', '【When to use】']) {
+    if (s.startsWith(prefix)) {
+      const i = s.indexOf('\n')
+      s = i >= 0 ? s.slice(i + 1) : ''
+      break
+    }
   }
   for (const [from, to] of DESCRIPTION_REPLACEMENTS) s = s.split(from).join(to)
   return s
@@ -67,12 +101,22 @@ function adaptDescription(text) {
  * 用 scanConceptPaths 取目录名（只走目录，不解析概念正文），每次调用现读。
  */
 async function buildContextText(core, active, maxChars) {
-  const lines = [`当前知识库：${active.name || 'default'}（${active.path}）`]
+  const lines = [
+    t(
+      `当前知识库：${active.name || 'default'}（${active.path}）`,
+      `Current knowledge base: ${active.name || 'default'} (${active.path})`,
+    ),
+  ]
   try {
     const paths = await core.scanConceptPaths(active.path)
     const dirs = [...new Set(paths.map((p) => posix.dirname(p)))].sort()
     if (dirs.length) {
-      lines.push(`可用目录：${dirs.map((d) => (d === '.' ? '(root)' : d)).join('、')}`)
+      lines.push(
+        t(
+          `可用目录：${dirs.map((d) => (d === '.' ? '(root)' : d)).join('、')}`,
+          `Available directories: ${dirs.map((d) => (d === '.' ? '(root)' : d)).join(', ')}`,
+        ),
+      )
     }
   } catch {
     // 目录读取失败不影响规则注入
@@ -80,16 +124,25 @@ async function buildContextText(core, active, maxChars) {
   try {
     const prompts = await core.collectInjectPrompts(active.path)
     if (prompts.length) {
-      lines.push('', RULES_TITLE, '')
+      lines.push('', buildRulesTitle(), '')
       for (const p of prompts) {
-        lines.push(p.dir ? `### [${p.dir}]` : '### (bundle 根规则)', '', p.content, '')
+        lines.push(
+          p.dir ? `### [${p.dir}]` : t('### (bundle 根规则)', '### (bundle root rules)'),
+          '',
+          p.content,
+          '',
+        )
       }
     }
   } catch {
     // 规则读取失败不影响恒定层注入（静默降级）
   }
   let text = lines.join('\n')
-  if (text.length > maxChars) text = text.slice(0, maxChars) + '\n…（会话上下文快照超限截断）'
+  if (text.length > maxChars) {
+    text =
+      text.slice(0, maxChars) +
+      t('\n…（会话上下文快照超限截断）', '\n… (session context snapshot truncated at limit)')
+  }
   return text
 }
 
@@ -140,24 +193,32 @@ export async function createMimoPlugin({ tool, input, options, env = process.env
           const r = await def.run(args || {})
           return r && typeof r.text === 'string' ? r.text : String(r && r.text)
         } catch (e) {
-          return `错误：${e && e.message ? e.message : String(e)}`
+          return t(
+            `错误：${e && e.message ? e.message : String(e)}`,
+            `Error: ${e && e.message ? e.message : String(e)}`,
+          )
         }
       },
     })
   }
 
   // wiki_local —— 当前工作区/项目 Wiki（与 DSH 的 wiki_local 同一 core 实现）
-  const localDef = core.LOCAL_WIKI_TOOL
+  const localDef = (core.buildLocalWikiTool && core.buildLocalWikiTool()) || core.LOCAL_WIKI_TOOL
   tools[localDef.name] = tool({
     description: localDef.description,
     args: zodShapeFromParameters(localDef.parameters, z),
     async execute(args) {
       try {
-        if (!workspaceRoot) return '错误：当前会话没有工作区目录'
+        if (!workspaceRoot) {
+          return t('错误：当前会话没有工作区目录', 'Error: the current session has no workspace directory')
+        }
         const text = await core.runLocalWiki(workspaceRoot, args || {}, { producer: PRODUCER, version: MIMO_VERSION })
         return core.truncateByLine(text, DEFAULTS.maxGetChars)
       } catch (e) {
-        return `错误：${e && e.message ? e.message : String(e)}`
+        return t(
+          `错误：${e && e.message ? e.message : String(e)}`,
+          `Error: ${e && e.message ? e.message : String(e)}`,
+        )
       }
     },
   })
@@ -174,10 +235,15 @@ export async function createMimoPlugin({ tool, input, options, env = process.env
         if (!output || !Array.isArray(output.system)) return
         const active = await proto.state.resolveActive()
         const context = await buildContextText(core, active, DEFAULTS.maxContextChars)
-        const injected = [`${SECTION_TEXT}\n\n${context}`]
+        const injected = [`${buildSectionText()}\n\n${context}`]
         if (workspaceRoot) {
           try {
-            injected.push(await core.buildLocalWikiContext(workspaceRoot, { label: '当前工作区', commands: '`wiki_local`' }))
+            injected.push(
+              await core.buildLocalWikiContext(workspaceRoot, {
+                label: t('当前工作区', 'Current workspace'),
+                commands: '`wiki_local`',
+              }),
+            )
           } catch {
             // 工作区上下文读取失败不影响全局规则注入
           }

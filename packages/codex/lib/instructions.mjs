@@ -11,6 +11,7 @@
  */
 
 import { DEFAULTS } from './config.mjs'
+import { getLocale, t as tr } from '../vendor-core/lib/i18n.mjs'
 
 /**
  * 恒定层正文：所有 bundle / 所有会话都适用。
@@ -18,7 +19,7 @@ import { DEFAULTS } from './config.mjs'
  * - 「图形化配置…卡片」→ 本形态的目录管理入口；
  * - 补一行 MCP 工具名前缀说明（宿主可能显示为 mcp__<server>__wiki_*）。
  */
-export const SECTION_TEXT = [
+const SECTION_ZH = [
   '## 通用知识库（llm-wiki · OKF v0.2）',
   '> 收录反复要用到的知识：事实与结构、约定与口径、流程与规范、经验与坑点；目录自由分层（type 由各库自定），概念间用真实链接交叉引用。',
   '> 【硬要求】涉及知识检索/写入的第一步：先 `wiki_list` 看全貌（渐进披露），再决定下一步——不要凭印象直接搜或写。',
@@ -34,11 +35,38 @@ export const SECTION_TEXT = [
   '- wiki_sync — 在线知识库同步（Git 远端，status/sync/pull/push/init/clone）：提交+拉取合并+推送；冲突停下来报清单，绝不 force/覆盖。见 wiki_help sync。',
   '- 命名目录：wiki_dirs 查看、wiki_use 切换；注册新目录编辑 `~/.agents/wiki-registry.json`，或用环境变量 `WIKI_BUNDLES`（本形态无 GUI 配置）。',
   '- wiki_help — 查机制文档（保留文件/怎么写 AGENTS.md/怎么写 APPEND_SYSTEM_PROMPT.md/frontmatter/门控/多目录）。想给某分类加行为规则 → 在该目录建 APPEND_SYSTEM_PROMPT.md（正文即追加的 system prompt）；想定写门控 → 在该目录 AGENTS.md 写「## 门控」节。详情 wiki help。',
-].join('\n')
+]
+
+const SECTION_EN = [
+  '## Common knowledge base (llm-wiki · OKF v0.2)',
+  '> Stores knowledge you will use repeatedly: facts and structures, conventions and definitions, processes and standards, experience and pitfalls. Directories are freely layered (each bundle defines its own types), and concepts cross-reference one another with real links.',
+  '> 【Hard requirement】Whenever a task involves knowledge retrieval or writing, start by calling `wiki_list` to see the full picture (progressive disclosure), then decide the next step — do not search or write from memory.',
+  '> 【When you must consult the knowledge base】When you need to cite existing facts or structures (fields, interfaces, lists, glossaries), follow established conventions or definitions (algorithms, naming, processes, permissions), respect existing practices or red lines before acting, investigate a mismatch or inconsistency, or the user mentions “per our rules” or “the pitfall from last time” — consult the knowledge base before answering.',
+  '> Tool names start with `wiki_`; some hosts prefix MCP tools (e.g. `mcp__<server>__wiki_search`) and still refer to the same tool.',
+  '- Step 1 wiki_list — directory tree + concept index (type/title/id)',
+  '- Step 2 wiki_search — keyword search (matches frontmatter + body)',
+  '- Step 3 wiki_get — read one concept in full (automatically includes backlinks: pitfalls and concepts that reference it)',
+  '- wiki_create / wiki_update — write (the gate reads the directory AGENTS.md rules; confirmed writes carry human verified)',
+  '- wiki_validate — OKF v0.2 compliance check; wiki_lint — health check (broken links, orphans, stale pages, missing index)',
+  '- wiki_ingest — register an external source file in the bundle; wiki_deprecate — directory-level bulk deprecation (status: deprecated)',
+  '- wiki_dirs — list configured directory branches; wiki_use <name> — switch the global default branch (writes active to the registry; affects all forms and new sessions)',
+  '- wiki_sync — online knowledge base sync (Git remote, status/sync/pull/push/init/clone): commit + fetch/merge + push; on conflicts, stop and report the list, never force or overwrite. See wiki_help sync.',
+  '- Named directories: list with wiki_dirs, switch with wiki_use; to register a new directory, edit `~/.agents/wiki-registry.json` or set `WIKI_BUNDLES` (this form has no GUI configuration).',
+  '- wiki_help — read mechanics docs (reserved files / how to write AGENTS.md / how to write APPEND_SYSTEM_PROMPT.md / frontmatter / gate / multiple directories). To add behavior rules to a category, create APPEND_SYSTEM_PROMPT.md in that directory (its body is appended to the system prompt); to define a write gate, add a `## 门控` section to that directory’s AGENTS.md. Run wiki help for details.',
+]
+
+/** 恒定层正文（当前语言）。 */
+export function buildSectionText() {
+  return (getLocale() === 'zh' ? SECTION_ZH : SECTION_EN).join('\n')
+}
+
+export const SECTION_TEXT = buildSectionText()
 
 /** 会话层标题（与 dsh 插件同一句话，便于跨形态辨认）。 */
-export const RULES_TITLE =
-  '【知识库自定义规则】以下内容来自各目录 APPEND_SYSTEM_PROMPT.md（用户为该分类定义的 system prompt 追加）：'
+const rulesTitle = () => tr(
+  '【知识库自定义规则】以下内容来自各目录 APPEND_SYSTEM_PROMPT.md（用户为该分类定义的 system prompt 追加）：',
+  '【Knowledge base custom rules】The content below comes from each directory’s APPEND_SYSTEM_PROMPT.md (user-defined additions to the system prompt for that category):',
+)
 
 /**
  * 会话层正文：当前 bundle（名 + 路径）+ 目录名清单 + 各目录 APPEND_SYSTEM_PROMPT.md 规则。
@@ -46,31 +74,37 @@ export const RULES_TITLE =
  * 与 packages/dsh/wiki.mjs 的 buildContext 同结构、同措辞。
  */
 export async function buildContextText({ core, active, maxChars = DEFAULTS.maxContextChars }) {
-  const lines = [`当前知识库：${active.name || 'default'}（${active.path}）`]
+  const lines = [tr(
+    `当前知识库：${active.name || 'default'}（${active.path}）`,
+    `Current knowledge base: ${active.name || 'default'} (${active.path})`,
+  )]
   try {
     const tree = await core.listBundle(active.path)
-    if (tree.length) lines.push(`可用目录：${tree.map((t) => t.dir || '(root)').join('、')}`)
+    if (tree.length) lines.push(tr(
+      `可用目录：${tree.map((t) => t.dir || '(root)').join('、')}`,
+      `Available directories: ${tree.map((t) => t.dir || '(root)').join(', ')}`,
+    ))
   } catch {
     // 读盘失败不影响规则注入
   }
   try {
     const prompts = await core.collectInjectPrompts(active.path)
     if (prompts.length) {
-      lines.push('', RULES_TITLE, '')
+      lines.push('', rulesTitle(), '')
       for (const p of prompts) {
-        lines.push(p.dir ? `### [${p.dir}]` : '### (bundle 根规则)', '', p.content, '')
+        lines.push(p.dir ? `### [${p.dir}]` : tr('### (bundle 根规则)', '### (bundle root rules)'), '', p.content, '')
       }
     }
   } catch {
     // 注入失败不影响描述层（静默降级）
   }
   let text = lines.join('\n')
-  if (text.length > maxChars) text = text.slice(0, maxChars) + '\n…（instructions 超限截断）'
+  if (text.length > maxChars) text = text.slice(0, maxChars) + tr('\n…（instructions 超限截断）', '\n… (instructions truncated at limit)')
   return text
 }
 
 /** 完整的 instructions：恒定层 + 会话层。 */
 export async function buildInstructions({ core, active, maxChars }) {
   const context = await buildContextText({ core, active, maxChars })
-  return `${SECTION_TEXT}\n\n${context}`
+  return `${buildSectionText()}\n\n${context}`
 }

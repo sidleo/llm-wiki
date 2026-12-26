@@ -1,3 +1,5 @@
+import './locale-zh.mjs'
+
 /**
  * tests/link-resolution.test.mjs —— 链接解析与写时自查。
  *

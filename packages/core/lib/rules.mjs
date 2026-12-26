@@ -9,6 +9,7 @@
 
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { t } from './i18n.mjs'
 
 /**
  * 返回目录 dir（bundle 相对，如 'tables' 或 '' 表示根）到 bundle 根路径上
@@ -104,11 +105,14 @@ export function formatRuleContext(ctx, opts = {}) {
   const appends = (ctx && ctx.appends) || []
   const rules = (ctx && ctx.rules) || []
   if (!appends.length && !rules.length) return ''
-  const dir = ctx && ctx.dir ? ctx.dir : 'bundle 根'
-  const title = (opts && opts.title) || `【${dir} 生效规则】（根→近，后者优先）`
+  const dir = ctx && ctx.dir ? ctx.dir : t('bundle 根', 'bundle root')
+  const title = (opts && opts.title) || t(
+    `【${dir} 生效规则】（根→近，后者优先）`,
+    `Active rules for ${dir} (root → nearest; nearest wins)`,
+  )
   const blocks = []
-  for (const a of appends) blocks.push(`===== ${a.path}（行为规则 = system prompt 注入内容）=====\n${String(a.content).trimEnd()}`)
-  for (const r of rules) blocks.push(`===== ${r.path}（门控/写入规则）=====\n${String(r.content).trimEnd()}`)
+  for (const a of appends) blocks.push(`${t(`===== ${a.path}（行为规则 = system prompt 注入内容）=====`, `===== ${a.path} (behavior rules = injected into system prompt) =====`)}\n${String(a.content).trimEnd()}`)
+  for (const r of rules) blocks.push(`${t(`===== ${r.path}（门控/写入规则）=====`, `===== ${r.path} (gate/write rules) =====`)}\n${String(r.content).trimEnd()}`)
   return `${title}\n\n${blocks.join('\n\n')}`
 }
 
@@ -140,13 +144,16 @@ export async function formatRuleAppendix(root, dir = '') {
   const appends = await readAppends(root, dir)
   const rules = await readRules(root, dir)
   const parts = []
-  for (const a of appends) parts.push(`===== ${a.path}（行为规则 = system prompt 注入内容）=====\n${a.content.trimEnd()}`)
+  for (const a of appends) parts.push(`${t(`===== ${a.path}（行为规则 = system prompt 注入内容）=====`, `===== ${a.path} (behavior rules = injected into system prompt) =====`)}\n${a.content.trimEnd()}`)
   for (const r of rules) {
     const section = extractGateSection(r.content)
-    if (section) parts.push(`===== ${r.path}（「## 门控」节）=====\n${section}`)
+    if (section) parts.push(`${t(`===== ${r.path}（「## 门控」节）=====`, `===== ${r.path} ("## 门控" section) =====`)}\n${section}`)
   }
   if (!parts.length) return ''
-  return `【${dir || 'bundle 根'} 生效规则】（规则随响应附带；各形态的注入通道见 instructions / SKILL.md）\n\n${parts.join('\n\n')}`
+  return t(
+    `【${dir || 'bundle 根'} 生效规则】（规则随响应附带；各形态的注入通道见 instructions / SKILL.md）\n\n${parts.join('\n\n')}`,
+    `Active rules for ${dir || 'bundle root'} (attached to this response; see instructions / SKILL.md for each form's injection channel)\n\n${parts.join('\n\n')}`,
+  )
 }
 
 /**

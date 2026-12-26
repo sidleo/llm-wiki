@@ -26,6 +26,7 @@ dsh plugin --profile web add link:/path/to/packages/dsh
 - 模块表基线种子 0.2.1 为 11 项：`react`、`react/jsx-runtime`、`react-dom`、`react-dom/client`、`@deepseek-ai/cordis`、`zod`、`@tanstack/react-virtual`、`@deepseek-ai/dsh-client-store`、`@deepseek-ai/dsh-client-ui-slots`、`@deepseek-ai/dsh-client-ui-primitives`、`@deepseek-ai/dsh-client-ui-dockkit`；0.2.0 及更早为 9 项（无 `zod`、`@tanstack/react-virtual`，旧 9 项是子集）。本插件只 require `react`，故不需要 `dsh.client.external`。
 - **非基线模块必须写进 `dsh.client.external`**：漏了不是单插件静默失效，而是 factory 物化时抛错、**整个 web boot 失败**（`web boot: N entries did not activate`）。
 - slot 的声明方与 key 语义：`settings.section`（list，声明方 `dsh-client-ui-settings-general`，`id` 即导航项）与 `plugins.bundle.config`（keyed，声明方 `dsh-client-ui-plugin-manager`，key = 包名）。
+- **界面语言**：配置页文案走 DSH 客户端 locale 服务（`ctx.locale.register` / `bind`，zh/en 两套字典，其他语言回落 en），slot 注册带 `locale` 且导航 label 是随渲染求值的函数；客户端在 apply 时与 locale 切换时把语言上报 `/api/dsh-wiki/locale`（zh* → zh，其他 → en），宿主据此切换提示词、上下文、工具定义与报错并让相关缓存失效。`@deepseek-ai/dsh-client-locale` 自 0.1.7-rc.2 起已存在（已核对 npm 包 0.1.7-rc.2 的 register/bind/subscribe/getSnapshot API），manifest 的 `dsh.client.inject` 已声明该包，无需 `dsh.client.external`。未连接客户端时宿主按 `WIKI_LANG` / 系统 locale 自动判定；用户 APPEND/AGENTS 正文、知识条目与库名路径不翻译。
 
 **版本门**：
 

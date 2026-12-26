@@ -27,6 +27,7 @@ import { join } from 'node:path'
 import { buildConfig, DEFAULTS } from '../lib/config.mjs'
 import { loadCore } from '../lib/core.mjs'
 import { SECTION_TEXT, buildHookContext, clipText } from '../lib/instructions.mjs'
+import { t } from '../vendor-core/lib/i18n.mjs'
 
 const EVENTS = new Set(['SessionStart', 'UserPromptSubmit'])
 
@@ -100,7 +101,14 @@ async function main() {
   }
   if (typeof text !== 'string' || !text.trim()) return
   if (text.length > DEFAULTS.hookMaxChars) {
-    text = clipText(text, DEFAULTS.hookMaxChars, '…（注入上下文超限截断；用 wiki_rules / wiki_local rules 查看完整内容）')
+    text = clipText(
+      text,
+      DEFAULTS.hookMaxChars,
+      t(
+        '…（注入上下文超限截断；用 wiki_rules / wiki_local rules 查看完整内容）',
+        '…(injected context truncated due to length limit; use wiki_rules / wiki_local rules to see the full content)',
+      ),
+    )
   }
 
   const digest = sha256(text)

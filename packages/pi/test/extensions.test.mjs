@@ -37,8 +37,12 @@ describe("pi-wiki extension", () => {
   let registered;
   let handlers;
   let prevRegEnv;
+  let prevLang;
 
   before(async () => {
+    // 该套件断言中文模式下的既有文案；固定 WIKI_LANG，避免受宿主 locale 影响
+    prevLang = process.env.WIKI_LANG;
+    process.env.WIKI_LANG = "zh";
     tmpDir = await mkdtemp(join(tmpdir(), "pi-wiki-"));
     await cp(join(__dirname, "..", "..", "..", "examples", "demo-bundle"), tmpDir, { recursive: true });
     process.env.PI_WIKI_DATA_DIR = tmpDir;
@@ -54,6 +58,8 @@ describe("pi-wiki extension", () => {
   });
 
   after(async () => {
+    if (prevLang === undefined) delete process.env.WIKI_LANG;
+    else process.env.WIKI_LANG = prevLang;
     delete process.env.PI_WIKI_DATA_DIR;
     if (prevRegEnv === undefined) delete process.env.WIKI_REGISTRY_FILE;
     else process.env.WIKI_REGISTRY_FILE = prevRegEnv;

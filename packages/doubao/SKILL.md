@@ -1,12 +1,17 @@
 ---
 name: llm-wiki
-description: 使用 llm-wiki 工作知识库（OKF v0.2 markdown bundle，插件自带 CLI）检索与沉淀知识。当任务要引用既有事实或结构（表、字段、接口、清单、术语、组织）、遵守既有约定或口径（指标算法、命名、流程、权限、过滤范围）、按既有做法执行（写 SQL、写代码、配环境、出报表、发布）、排查数据或结果不一致、复盘踩坑，或用户提到「按我们的规定」「上次那个坑」「库里的口径」「知识库」「llm-wiki」「OKF」「豆包工作知识库」时，先查库再回答或动手。也负责把探查结论、业务规则和坑点主动写回库，以及维护当前项目/工作区自己的知识。
+description: 使用 llm-wiki 工作知识库（OKF v0.2 markdown bundle，插件自带 CLI）检索与沉淀知识。当任务要引用既有事实或结构（表、字段、接口、清单、术语、组织）、遵守既有约定或口径（指标算法、命名、流程、权限、过滤范围）、按既有做法执行（写 SQL、写代码、配环境、出报表、发布）、排查数据或结果不一致、复盘踩坑，或用户提到「按我们的规定」「上次那个坑」「库里的口径」「知识库」「llm-wiki」「OKF」「豆包工作知识库」时，先查库再回答或动手。也负责把探查结论、业务规则和坑点主动写回库，以及维护当前项目/工作区自己的知识。 Use the llm-wiki working knowledge base (OKF v0.2 markdown bundle, bundled CLI) to retrieve and record knowledge. Query the wiki before answering or acting when a task needs existing facts or structures (tables, fields, APIs, lists, terms, org), existing conventions or definitions (metric formulas, naming, workflows, permissions, filters), existing practices (SQL, code, environment setup, reports, releases), inconsistency investigation, or pitfall review; or when the user mentions rules, a previous pitfall, wiki definitions, knowledge base, llm-wiki, OKF, or the Doubao work knowledge base. Also proactively write investigation conclusions, business rules, and pitfalls back to the wiki, and maintain the current project/workspace wiki.
 metadata:
-  display_name: llm-wiki 知识库
-  display_description: 检索与沉淀可复用的工作知识（表结构、指标口径、流程规范、踩坑）；自带命令行，先查库再动手，把确认过的结论写回库。
+  display_name: llm-wiki 知识库 / Knowledge Base
+  display_description: 检索与沉淀可复用的工作知识（表结构、指标口径、流程规范、踩坑）；自带命令行，先查库再动手，把确认过的结论写回库。 / Retrieve and record reusable work knowledge (table structures, metric definitions, workflows, pitfalls); bundled CLI; check the wiki before acting and write confirmed findings back.
 ---
 
-# llm-wiki 知识库
+# llm-wiki 知识库 / Knowledge Base
+
+> **Language / 语言**：若用户使用中文，按下方「中文指南」执行；否则按「English Guide」执行。两套指令等价，命令、工具名、路径与格式字面量一致；静态文件不读取运行时 locale，只需按其中一套执行，不要混用。
+> **Language / 语言**: If the user communicates in Chinese, follow the Chinese guide（中文指南）below; otherwise follow the English guide. Both guides are equivalent; commands, tool names, paths, and format literals are identical. This static file does not read the runtime locale; follow only one guide, not both.
+
+# 中文指南
 
 本插件把 llm-wiki 知识库接入豆包工作。**插件自带 CLI**：命令和 core 都在本技能目录的
 `scripts/` 下，不需要额外安装、不需要网络或 API Key：
@@ -119,3 +124,117 @@ node "<本技能目录>/scripts/wiki.mjs" prompt
 - 路径含空格时命令必须加引号；不确定技能目录时，先按本 SKILL.md 所在目录解析。
 - 数据目录若不存在，先 `list` 会报错——用 demo bundle 参考，或先 `create` 建第一个概念。
 - Git 远端写入冲突：同步会停下报清单，按提示人工处理一侧后重跑，不要绕过。
+
+# English Guide
+
+This plugin connects the llm-wiki knowledge base to Doubao Work. **The plugin bundles its own CLI**: the command and core live in
+this skill directory's `scripts/`; no extra installation, network, or API key is required:
+
+```bash
+node "<this skill directory>/scripts/wiki.mjs" <subcommand>
+```
+
+> Always wrap the path in double quotes when it contains spaces (Doubao app skill directories often contain spaces).
+> The syntax is the same as the `wiki` command; if the host PATH happens to contain `wiki`, you may use it directly.
+
+The default data directory is `~/.agents/wiki` (the same bundle as DSH / Codex / Pi / skill forms);
+manage multiple named libraries with the registry `~/.agents/wiki-registry.json`.
+
+## 0. Proactive-use clause (core value of this skill)
+
+**Query the wiki first, then act.** In the following cases you **must** query the wiki first; do not answer from memory:
+
+- Need to cite **existing facts or structures** (fields / APIs / inventories / glossaries / org charts) → search first; on a hit, read the full text
+- Need to follow **existing conventions or definitions** (algorithms, naming, workflows, permissions, filters and time ranges) → search first; if nothing matches, investigate for real before answering; do not invent
+- **Before acting** (writing SQL / code / configuring environments / building reports / releasing) → first read that category's rules and red lines; any Pitfall you read must be followed
+- **Mismatch / inconsistency / errors to investigate** → check similar pitfall records first, then investigate, then conclude
+- The user says "per our rules", "that pitfall from last time", or "the definition in the wiki" → query the wiki first
+
+**Record proactively** (no need to wait for the user to ask; the detailed rules are defined by the `rules` output):
+
+- Use a **fact/structure** not in the wiki (new table, new API, new system, new term) → after investigating, add it with `create`
+- Hit a pitfall / find a root cause → record `Pitfall`; definitions/conventions confirmed with the user → record `Metric` or `Attested Computation`
+- Types that the rules declare need human confirmation → show the user first; after consent add `--confirmed` (and set `WIKI_USER` to the user name)
+- At the end you may run `lint` to see broken links / missing entries
+
+## 1. Standard flow (progressive disclosure)
+
+First replace `$W` below with the actual command:
+
+```bash
+W='node "<this skill directory>/scripts/wiki.mjs"'
+```
+
+0. `$W rules` — **the first step of any work**: load the full behavior rules from each category's `APPEND_SYSTEM_PROMPT.md`
+   (this form has no system prompt injection hook; this step is the replacement entry point; `get/create/update` responses
+   also automatically attach the target directory's rules, as a safety net for forgetting)
+1. `$W list` — directory tree and all concepts (type/title/id)
+2. `$W search <keyword> [--type T] [--tag TAG]` — keyword search (frontmatter + body)
+3. `$W get <id or title>` — read one concept in full, **with backlinks attached automatically** (pitfalls/concepts that reference it) + the directory's effective rules
+4. Validation/health check when needed: `$W validate` / `$W lint`
+
+## 2. Command cheat sheet
+
+| Command | Purpose |
+|---------|---------|
+| `$W rules [DIR]` | Load rules: no DIR = all APPEND bodies + root AGENTS.md; with DIR = that directory's effective rule chain |
+| `$W list [--type T] [--status S]` | List all concepts (grouped by directory) |
+| `$W search QUERY [--type T] [--tag TAG]` | Keyword search |
+| `$W get ID` | Read one concept (id or title), with backlinks |
+| `$W create PATH --type TYPE [--title T] [--description D] [--body TEXT\|@file] [--tags a,b] [--confirmed]` | Create a concept |
+| `$W update ID [--title T] [--description D] [--body @file] [--status S] [--confirmed]` | Update a concept |
+| `$W validate` / `$W lint [--fix [--apply]]` | OKF compliance validation / health check (broken links / fuzzy links / orphans / stale / missing index); `--fix` rewrites stale paths to canonical `/id.md` (dry run by default; `--apply` persists) |
+| `$W status` | One-screen health summary: concepts / directories, OKF, lint counts, online sync |
+| `$W ingest SOURCE [--ref-dir DIR]` | Register an external source file into the bundle (copy; source unchanged) |
+| `$W deprecate DIR` | Batch-mark a directory as `status: deprecated` |
+| `$W dirs` / `$W use NAME` / `$W use NAME --local` | List named libraries / switch the machine-wide global default / switch **this project's** default library (writes `<project>/.llm-wiki/bundle`) |
+| `$W sync [status\|pull\|push]` / `$W sync init --remote URL` | Online sync (Git remote) |
+| `$W local <list\|search\|get\|rules\|create\|update\|validate> [--root DIR]` | **Current project/workspace Wiki** (see next section) |
+
+## 3. Writing conventions (gates and trust)
+
+- **Before writing, run `$W rules <target directory>`**: if the `## 门控` section of that directory's `AGENTS.md` requires human confirmation,
+  show the proposed content to the user and get consent, then write with `--confirmed`.
+- Investigated facts (table structures etc.) can be `create`d directly (automatically writes `generated: {by: agent:…}`,
+  no verified = unconfirmed state, still consumable); definitions/conventions need confirmation first.
+- Frontmatter uses only OKF fields: `type`(required) / `title` / `description` / `tags` / `sources` /
+  `generated` / `verified` / `status` / `stale_after`. **Do not introduce custom fields**.
+- Cross-reference related concepts in the body with markdown links `/path.md` or `[[wiki-link]]`; broken links = not yet written and do not block saving.
+- Do not write secrets, full conversations, or temporary process notes into the wiki.
+
+## 4. Project/workspace Wiki (wiki local)
+
+Knowledge that belongs only to the **current project/workspace** (that project's conventions, decisions, pitfalls) goes here, not into the global library:
+
+- Location: `<project root>/.llm-wiki/workspace/` (the same layout as DSH workspaces; created on first write);
+- Usage: `$W local create notes/decision --type Reference --body "..." --root "<project root>"`;
+  search/read similarly; without `--root`, use the current directory;
+- Before writing, use `$W local rules --root "<project root>"` to read the content conventions in that Wiki root/subdirectory `AGENTS.md`;
+  writes here **execute directly** (project Wikis are maintained autonomously by the agent, with no human gate);
+- Only facts belonging to the current project go here; knowledge reused across projects/teams repeatedly goes into the global library.
+
+## 5. Persistent requirements (optional, improves trigger reliability)
+
+This plugin has no session injection hook: the skill triggers via `description` matching; personal plugin hooks currently only support interception/feedback, not context injection, so rules arrive via `rules` + response attachments.
+If you want "check the wiki first every turn", put a persistent requirement into **the project's main folder `AGENTS.md`**,
+or Doubao's "Settings → Custom Instructions / System Prompt". Generate the text:
+
+```bash
+node "<this skill directory>/scripts/wiki.mjs" prompt
+```
+
+(If the host has the wiki MCP server configured, use the `prompt --mcp` variant.)
+
+## 6. Multiple libraries and sync
+
+- `dirs` lists named libraries and the global default; `use NAME` switches the global default (`--local` writes the current project pointer).
+- `sync status` is read-only; `sync` syncs both ways; conflicts stop and report a list; **never force / never delete either side**.
+
+## 7. Pitfalls and boundaries
+
+- **The knowledge base is local**: tasks must be run on "Local computer (本地电脑)" in Doubao Work; a cloud computer cannot see the local `~/.agents/wiki` or project files.
+- Node.js (≥18) is required locally to run `scripts/wiki.mjs`; if `node -v` is unavailable, ask the user to install Node or switch to the MCP form.
+- Doubao Work's Bash runs directly on the local machine; both `~/.agents/wiki` and project directories are readable/writable, but still avoid writing private content into the wiki.
+- Quote commands when paths contain spaces; if unsure of the skill directory, resolve it from the directory containing this SKILL.md first.
+- If the data directory does not exist, `list` errors first — use the demo bundle as a reference, or `create` the first concept first.
+- Git remote write conflicts: sync stops and reports a list; follow the prompt to resolve one side manually and rerun; do not bypass.

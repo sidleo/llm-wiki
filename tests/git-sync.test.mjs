@@ -1,3 +1,5 @@
+import './locale-zh.mjs'
+
 /**
  * tests/git-sync.test.mjs —— 在线知识库（Git 远端同步）验收。
  *

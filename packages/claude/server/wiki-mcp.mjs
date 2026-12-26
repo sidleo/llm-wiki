@@ -22,12 +22,15 @@ import { loadCore } from '../lib/core.mjs'
 import { createClaudeWiki } from '../lib/claude-wiki.mjs'
 import { resolveWorkspaceRoot } from '../lib/local-wiki.mjs'
 import { SECTION_TEXT, buildServerInstructions } from '../lib/instructions.mjs'
+import { t } from '../vendor-core/lib/i18n.mjs'
 
 const argv = process.argv.slice(2)
 const SUPPORTED_PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const LATEST_PROTOCOL = SUPPORTED_PROTOCOLS[0]
 
-const HELP = `llm-wiki Claude Code MCP 服务端 ${MCP_VERSION}（stdio）
+function helpText() {
+  return t(
+    `llm-wiki Claude Code MCP 服务端 ${MCP_VERSION}（stdio）
 
 用法：
   node server/wiki-mcp.mjs [--data-dir DIR] [--bundles 名=路径[,名=路径]] [--check]
@@ -41,10 +44,27 @@ const HELP = `llm-wiki Claude Code MCP 服务端 ${MCP_VERSION}（stdio）
 环境变量：WIKI_DATA_DIR / WIKI_BUNDLES / WIKI_REGISTRY_FILE
 工作区 Wiki：CLAUDE_PROJECT_DIR（Claude Code 为插件 MCP 服务注入）；未设置时用 cwd
 数据目录默认：${DEFAULTS.dataDir}
-`
+`,
+    `llm-wiki Claude Code MCP server ${MCP_VERSION} (stdio)
+
+Usage:
+  node server/wiki-mcp.mjs [--data-dir DIR] [--bundles name=path[,name=path]] [--check]
+
+Options:
+  --data-dir, --dataDir DIR   Data directory (default: $WIKI_DATA_DIR or ~/.agents/wiki)
+  --bundles SPEC              Declare named bundles, e.g. --bundles work=/abs/wiki,personal=~/notes/wiki
+  --check                     Print the effective directories / instructions / tools / workspace root, then exit
+  --version, --help
+
+Environment variables: WIKI_DATA_DIR / WIKI_BUNDLES / WIKI_REGISTRY_FILE
+Workspace Wiki: CLAUDE_PROJECT_DIR (injected by Claude Code for the plugin MCP server); cwd when unset
+Default data directory: ${DEFAULTS.dataDir}
+`,
+  )
+}
 
 if (argv.includes('--help') || argv.includes('-h')) {
-  process.stdout.write(HELP)
+  process.stdout.write(helpText())
   process.exit(0)
 }
 if (argv.includes('--version') || argv.includes('-V')) {
@@ -84,32 +104,50 @@ async function main() {
   }
 
   if (argv.includes('--check')) {
-    let workspace = '（无法定位）'
+    let workspace = t('（无法定位）', '(cannot be located)')
     let localWiki = ''
     try {
       const resolved = resolveWorkspaceRoot()
-      workspace = `${resolved.root}（来源：${resolved.source}）`
+      workspace = t(
+        `${resolved.root}（来源：${resolved.source}）`,
+        `${resolved.root} (source: ${resolved.source})`,
+      )
       localWiki = join(resolved.root, '.llm-wiki', 'workspace')
     } catch (error) {
-      workspace = `（错误：${error && error.message ? error.message : String(error)}）`
+      const message = error && error.message ? error.message : String(error)
+      workspace = t(`（错误：${message}）`, `(error: ${message})`)
     }
+    const bundles = Object.keys(config.dataDirs)
+    const activeLine = active
+      ? t(
+          `${active.name}（${active.kind}）→ ${active.path}`,
+          `${active.name} (${active.kind}) → ${active.path}`,
+        )
+      : t('（无法解析）', '(could not be resolved)')
     const lines = [
-      `llm-wiki Claude Code MCP 服务端 ${MCP_VERSION}`,
-      `数据目录：${config.dataDir}`,
-      `命名 bundle：${Object.keys(config.dataDirs).length ? Object.keys(config.dataDirs).join('、') : '（仅注册表）'}`,
-      `当前生效：${active ? `${active.name}（${active.kind}）→ ${active.path}` : '（无法解析）'}`,
-      `工作区根：${workspace}`,
-      ...(localWiki ? [`工作区 Wiki：${localWiki}`] : []),
+      t(`llm-wiki Claude Code MCP 服务端 ${MCP_VERSION}`, `llm-wiki Claude Code MCP server ${MCP_VERSION}`),
+      t(`数据目录：${config.dataDir}`, `Data directory: ${config.dataDir}`),
+      t(
+        `命名 bundle：${bundles.length ? bundles.join('、') : '（仅注册表）'}`,
+        `Named bundles: ${bundles.length ? bundles.join(', ') : '(registry only)'}`,
+      ),
+      t(`当前生效：${activeLine}`, `Active: ${activeLine}`),
+      t(`工作区根：${workspace}`, `Workspace root: ${workspace}`),
+      ...(localWiki ? [t(`工作区 Wiki：${localWiki}`, `Workspace Wiki: ${localWiki}`)] : []),
       '',
-      `--- instructions（${instructions.length} 字符，本包上限 ${DEFAULTS.instructionsMaxChars}；Claude Code 在 4,096 处截断）---`,
+      t(
+        `--- instructions（${instructions.length} 字符，本包上限 ${DEFAULTS.instructionsMaxChars}；Claude Code 在 4,096 处截断）---`,
+        `--- instructions (${instructions.length} chars; package limit ${DEFAULTS.instructionsMaxChars}; Claude Code truncates at 4,096) ---`,
+      ),
       instructions,
       '',
-      `--- tools（${wiki.tools.size}）---`,
+      t(`--- tools（${wiki.tools.size}）---`, `--- tools (${wiki.tools.size}) ---`),
       ...[...wiki.tools.values()].map(
-        (t) => `  ${t.name}  (${Object.keys(t.parameters.properties || {}).join(', ') || '无参数'})`,
+        (tool) =>
+          `  ${tool.name}  (${Object.keys(tool.parameters.properties || {}).join(', ') || t('无参数', 'no parameters')})`,
       ),
       '',
-      'OK：.mcp.json 已指向本文件。',
+      t('OK：.mcp.json 已指向本文件。', 'OK: .mcp.json points to this file.'),
     ]
     process.stdout.write(lines.join('\n') + '\n')
     return null
@@ -164,7 +202,13 @@ async function main() {
         const tool = wiki.tools.get(name)
         if (!tool) {
           await ok(id, {
-            content: [{ type: 'text', text: `未知工具：${name}。可用：${[...wiki.tools.keys()].join(' | ')}` }],
+            content: [{
+              type: 'text',
+              text: t(
+                `未知工具：${name}。可用：${[...wiki.tools.keys()].join(' | ')}`,
+                `Unknown tool: ${name}. Available: ${[...wiki.tools.keys()].join(' | ')}`,
+              ),
+            }],
             isError: true,
           })
           return
@@ -174,7 +218,10 @@ async function main() {
           await ok(id, { content: [{ type: 'text', text: result.text }] })
         } catch (e) {
           await ok(id, {
-            content: [{ type: 'text', text: `错误：${e && e.message ? e.message : String(e)}` }],
+            content: [{
+              type: 'text',
+              text: t('错误：', 'Error: ') + (e && e.message ? e.message : String(e)),
+            }],
             isError: true,
           })
         }
@@ -212,6 +259,11 @@ async function main() {
 }
 
 main().catch((e) => {
-  process.stderr.write(`wiki-mcp 启动失败：${e && e.stack ? e.stack : e}\n`)
+  process.stderr.write(
+    t(
+      `wiki-mcp 启动失败：${e && e.stack ? e.stack : e}\n`,
+      `wiki-mcp failed to start: ${e && e.stack ? e.stack : e}\n`,
+    ),
+  )
   process.exit(1)
 })

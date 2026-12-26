@@ -33,6 +33,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { t } from './wiki-core/lib/i18n.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -117,7 +118,10 @@ async function resolveDataDir(argv, core) {
       // 注意：resolveBundleRoot 是 async，必须 await，否则 rejected promise 不会进 catch
       return await core.resolveBundleRoot({ dataDir: dataDirFromArgs(argv) }, { name: local })
     } catch {
-      console.error(`提示：${projectBundleFile()} 指向的库「${local}」不存在，已回退全局默认。用 wiki use <名字> --local 重新指定。`)
+      console.error(t(
+        `提示：${projectBundleFile()} 指向的库「${local}」不存在，已回退全局默认。用 wiki use <名字> --local 重新指定。`,
+        `Note: the bundle "${local}" referenced by ${projectBundleFile()} does not exist; falling back to the global default. Re-select it with "wiki use <name> --local".`,
+      ))
     }
   }
   return core.resolveBundleRoot({}, {})
@@ -164,33 +168,54 @@ function bodyFrom(p) {
 function printSync(action, r) {
   if (action === 'status') {
     if (!r.ok) {
-      console.log(`同步状态：不可用\n- ${r.error}${r.next ? `\n- 下一步：${r.next}` : ''}`)
+      console.log(t(
+        `同步状态：不可用\n- ${r.error}${r.next ? `\n- 下一步：${r.next}` : ''}`,
+        `Sync status: unavailable\n- ${r.error}${r.next ? `\n- Next step: ${r.next}` : ''}`,
+      ))
       return
     }
-    console.log(`同步状态：${r.remote || '(未配置远端)'}`)
-    console.log(`- 分支：${r.branch || '(detached)'}${r.upstream ? ` → ${r.upstream}` : '（未设 upstream）'}`)
-    console.log(`- 领先 ${r.ahead} / 落后 ${r.behind}`)
-    console.log(`- 工作区改动：${r.dirty.length} 个文件`)
-    if (r.conflicts.length) console.log(`- 冲突：${r.conflicts.join('、')}`)
-    console.log(`- 最后提交：${r.lastCommit || '(无)'}`)
+    console.log(t(
+      `同步状态：${r.remote || '(未配置远端)'}`,
+      `Sync status: ${r.remote || '(no remote configured)'}`,
+    ))
+    console.log(t(
+      `- 分支：${r.branch || '(detached)'}${r.upstream ? ` → ${r.upstream}` : '（未设 upstream）'}`,
+      `- Branch: ${r.branch || '(detached)'}${r.upstream ? ` → ${r.upstream}` : ' (no upstream)'}`,
+    ))
+    console.log(t(`- 领先 ${r.ahead} / 落后 ${r.behind}`, `- Ahead ${r.ahead} / behind ${r.behind}`))
+    console.log(t(`- 工作区改动：${r.dirty.length} 个文件`, `- Working tree changes: ${r.dirty.length} files`))
+    if (r.conflicts.length) console.log(t(`- 冲突：${r.conflicts.join('、')}`, `- Conflicts: ${r.conflicts.join(', ')}`))
+    console.log(t(`- 最后提交：${r.lastCommit || '(无)'}`, `- Last commit: ${r.lastCommit || '(none)'}`))
     return
   }
   if (r.ok) {
     if (action === 'clone') {
-      console.log(`已克隆：${r.dir}${r.registered ? `（注册为「${r.registered}」）` : ''}`)
+      console.log(t(
+        `已克隆：${r.dir}${r.registered ? `（注册为「${r.registered}」）` : ''}`,
+        `Cloned: ${r.dir}${r.registered ? ` (registered as "${r.registered}")` : ''}`,
+      ))
     } else {
-      console.log(`${action === 'init' ? '初始化完成' : '同步完成'}${r.bundle ? `：${r.bundle.name ? `${r.bundle.name} → ` : ''}${r.bundle.path}` : ''}`)
-      if (r.committed) console.log(`- 本地提交：${r.committed} 个文件`)
-      if (r.merged) console.log('- 已合并远端变更')
-      if (r.pushed) console.log('- 已推送')
-      if (r.status) console.log(`- 现在：领先 ${r.status.ahead} / 落后 ${r.status.behind}`)
+      console.log(t(
+        `${action === 'init' ? '初始化完成' : '同步完成'}${r.bundle ? `：${r.bundle.name ? `${r.bundle.name} → ` : ''}${r.bundle.path}` : ''}`,
+        `${action === 'init' ? 'Initialized' : 'Sync complete'}${r.bundle ? `: ${r.bundle.name ? `${r.bundle.name} → ` : ''}${r.bundle.path}` : ''}`,
+      ))
+      if (r.committed) console.log(t(`- 本地提交：${r.committed} 个文件`, `- Local commit: ${r.committed} files`))
+      if (r.merged) console.log(t('- 已合并远端变更', '- Merged remote changes'))
+      if (r.pushed) console.log(t('- 已推送', '- Pushed'))
+      if (r.status) console.log(t(
+        `- 现在：领先 ${r.status.ahead} / 落后 ${r.status.behind}`,
+        `- Now: ahead ${r.status.ahead} / behind ${r.status.behind}`,
+      ))
     }
     for (const s of r.steps || []) console.log(`  · ${s}`)
     return
   }
-  console.error(`${action === 'init' ? '初始化' : '同步'}失败（${r.step || 'unknown'}）：${r.error || '未知错误'}`)
-  if (r.conflicts && r.conflicts.length) console.error(`- 冲突文件：${r.conflicts.join('、')}`)
-  if (r.next) console.error(`- 下一步：${r.next}`)
+  console.error(t(
+    `${action === 'init' ? '初始化' : '同步'}失败（${r.step || 'unknown'}）：${r.error || '未知错误'}`,
+    `${action === 'init' ? 'Initialization' : 'Sync'} failed (${r.step || 'unknown'}): ${r.error || 'unknown error'}`,
+  ))
+  if (r.conflicts && r.conflicts.length) console.error(t(`- 冲突文件：${r.conflicts.join('、')}`, `- Conflicted files: ${r.conflicts.join(', ')}`))
+  if (r.next) console.error(t(`- 下一步：${r.next}`, `- Next step: ${r.next}`))
 }
 
 /** 项目/工作区 Wiki 的可用动作（core local-wiki 语义）。 */
@@ -244,7 +269,7 @@ async function main() {
       const listType = arg(rest, '--type')
       const listStatus = arg(rest, '--status')
       const tree = await core.listBundle(dataDir, { type: listType, status: listStatus })
-      if (!tree.length) { console.log('知识库为空或过滤后无概念'); break }
+      if (!tree.length) { console.log(t('知识库为空或过滤后无概念', 'The knowledge base is empty or no concepts match the filter')); break }
       const scopeNote = [listType ? `type=${listType}` : '', listStatus ? `status=${listStatus}` : ''].filter(Boolean).join(' ')
       console.log(core.truncateByLine(core.renderOverview(tree, { scopeNote }), MAX_OUT_CHARS))
       break
@@ -259,7 +284,10 @@ async function main() {
         limit: Number(arg(rest, '--limit', '20')),
       })
       if (!res.length) {
-        console.log('无匹配。若这是工作中遇到的真实表/知识：可 `wiki create` 主动补录（Table 自动记录；新口径先与用户确认）。或 `wiki list` 看全貌 / `wiki lint` 看缺失。')
+        console.log(t(
+          '无匹配。若这是工作中遇到的真实表/知识：可 `wiki create` 主动补录（Table 自动记录；新口径先与用户确认）。或 `wiki list` 看全貌 / `wiki lint` 看缺失。',
+          'No matches. If this is a real table/concept you encountered while working, you can add it proactively with `wiki create` (Tables are recorded automatically; confirm new definitions with the user first). Or run `wiki list` for an overview / `wiki lint` to see what is missing.',
+        ))
         break
       }
       for (const r of res) console.log(fmtTitle(r))
@@ -269,8 +297,8 @@ async function main() {
       const id = positional(rest).join(' ') || arg(rest, '--id')
       if (!id) { console.error('usage: wiki get ID'); process.exit(1) }
       const got = await core.getConcept(dataDir, id)
-      if (!got) { console.error(`未找到: ${id}。若这是真实表/概念可用 wiki create 主动补录。`); process.exit(1) }
-      if (got.ambiguous) { console.error(`标题「${id}」有多个候选: ${got.candidates.join(', ')}`); process.exit(1) }
+      if (!got) { console.error(t(`未找到: ${id}。若这是真实表/概念可用 wiki create 主动补录。`, `Not found: ${id}. If this is a real table/concept, you can add it proactively with wiki create.`)); process.exit(1) }
+      if (got.ambiguous) { console.error(t(`标题「${id}」有多个候选: ${got.candidates.join(', ')}`, `Multiple candidates for title "${id}": ${got.candidates.join(', ')}`)); process.exit(1) }
       console.log(`${core.formatConceptRef(dataDir, got, { typePrefix: '# ' })}`)
       console.log(`type: ${got.type} | status: ${got.meta.status || 'stable'}`)
       if (got.meta.runtime) console.log(`runtime: ${got.meta.runtime}`)
@@ -290,7 +318,10 @@ async function main() {
         const dir = dirname(id).replace(/\\/g, '/') === '.' ? '' : dirname(id).replace(/\\/g, '/')
         const gate = await core.gateForType(dataDir, dir, createType)
         if (gate.needConfirm && !has(rest, '--confirmed')) {
-          console.error(`该写入需用户确认（AGENTS.md 门控规则${gate.via ? ' ' + gate.via : ''}要求 ${createType} 类写入需 human 确认）。先向用户展示并征得同意后加 --confirmed 重试。`)
+          console.error(t(
+            `该写入需用户确认（AGENTS.md 门控规则${gate.via ? ' ' + gate.via : ''}要求 ${createType} 类写入需 human 确认）。先向用户展示并征得同意后加 --confirmed 重试。`,
+            `This write requires user confirmation (AGENTS.md gate rule${gate.via ? ' ' + gate.via : ''} requires human confirmation for ${createType} writes). Show the proposed write to the user, get their approval, then retry with --confirmed.`,
+          ))
           process.exit(2)
         }
       }
@@ -332,17 +363,35 @@ async function main() {
       const tree = await core.listBundle(dataDir)
       const dirCount = tree.filter((t) => t.dir !== '').length
       const lines = []
-      lines.push(`库：${resolvedBundle.name || 'default'}（${dataDir}）｜本地目录`)
-      lines.push(`概念 ${l.summary.concepts} 个 ｜ 目录 ${dirCount} 个`)
-      lines.push(`OKF：${v.ok ? '合规 ✓' : `不合规（${v.errors.length} 错 / ${v.warnings.length} 警）`}`)
-      lines.push(`体检：断链 ${l.summary.broken} ｜ 模糊链接 ${l.summary.fuzzy ?? 0} ｜ 孤儿 ${l.summary.orphans} ｜ 过期 ${l.summary.stale} ｜ 问题合计 ${l.issues.length}`)
+      lines.push(t(
+        `库：${resolvedBundle.name || 'default'}（${dataDir}）｜本地目录`,
+        `Bundle: ${resolvedBundle.name || 'default'} (${dataDir}) | local directory`,
+      ))
+      lines.push(t(
+        `概念 ${l.summary.concepts} 个 ｜ 目录 ${dirCount} 个`,
+        `Concepts: ${l.summary.concepts} | Directories: ${dirCount}`,
+      ))
+      lines.push(t(
+        `OKF：${v.ok ? '合规 ✓' : `不合规（${v.errors.length} 错 / ${v.warnings.length} 警）`}`,
+        `OKF: ${v.ok ? 'compliant ✓' : `non-compliant (${v.errors.length} errors / ${v.warnings.length} warnings)`}`,
+      ))
+      lines.push(t(
+        `体检：断链 ${l.summary.broken} ｜ 模糊链接 ${l.summary.fuzzy ?? 0} ｜ 孤儿 ${l.summary.orphans} ｜ 过期 ${l.summary.stale} ｜ 问题合计 ${l.issues.length}`,
+        `Lint: broken links ${l.summary.broken} | fuzzy links ${l.summary.fuzzy ?? 0} | orphans ${l.summary.orphans} | stale ${l.summary.stale} | total issues ${l.issues.length}`,
+      ))
       try {
         const st = await core.gitStatus(dataDir)
-        if (!st.ok) lines.push(`在线同步：未配置远端（wiki sync init --remote URL）`)
-        else if (!st.remote) lines.push('在线同步：未配置远端（wiki sync init --remote URL）')
-        else lines.push(`在线同步：${st.branch || '?'} → ${st.remote} ｜ 领先 ${st.ahead ?? 0} ｜ 落后 ${st.behind ?? 0}${st.dirty && st.dirty.length ? ` ｜ 未提交 ${st.dirty.length}` : ''}`)
+        if (!st.ok) lines.push(t('在线同步：未配置远端（wiki sync init --remote URL）', 'Online sync: no remote configured (wiki sync init --remote URL)'))
+        else if (!st.remote) lines.push(t('在线同步：未配置远端（wiki sync init --remote URL）', 'Online sync: no remote configured (wiki sync init --remote URL)'))
+        else lines.push(t(
+          `在线同步：${st.branch || '?'} → ${st.remote} ｜ 领先 ${st.ahead ?? 0} ｜ 落后 ${st.behind ?? 0}${st.dirty && st.dirty.length ? ` ｜ 未提交 ${st.dirty.length}` : ''}`,
+          `Online sync: ${st.branch || '?'} → ${st.remote} | ahead ${st.ahead ?? 0} | behind ${st.behind ?? 0}${st.dirty && st.dirty.length ? ` | uncommitted ${st.dirty.length}` : ''}`,
+        ))
       } catch (e) {
-        lines.push(`在线同步：读取失败（${e instanceof Error ? e.message : String(e)}）`)
+        lines.push(t(
+          `在线同步：读取失败（${e instanceof Error ? e.message : String(e)}）`,
+          `Online sync: failed to read status (${e instanceof Error ? e.message : String(e)})`,
+        ))
       }
       console.log(lines.join('\n'))
       break
@@ -383,8 +432,13 @@ async function main() {
         // 不带目录 = 载入「本应被注入 system prompt」的规则全文（skill 形态没有注入钩子，这是替代入口）
         const appends = await core.collectInjectPrompts(dataDir)
         const rules = await core.resolveRules(dataDir, '')
-        const text = core.formatRuleContext({ dir: '', appends, rules }, { title: '【本 bundle 全部规则】（APPEND 为行为规则 = 本应被注入 system prompt 的全文）' })
-        console.log(text || '(no rules: 既无 APPEND_SYSTEM_PROMPT.md 也无 AGENTS.md)')
+        const text = core.formatRuleContext({ dir: '', appends, rules }, {
+          title: t(
+            '【本 bundle 全部规则】（APPEND 为行为规则 = 本应被注入 system prompt 的全文）',
+            '[All rules in this bundle] (APPEND files are behavior rules = the full text that would be injected into the system prompt)',
+          ),
+        })
+        console.log(text || t('(no rules: 既无 APPEND_SYSTEM_PROMPT.md 也无 AGENTS.md)', '(no rules: neither APPEND_SYSTEM_PROMPT.md nor AGENTS.md found)'))
         break
       }
       const text = core.formatRuleContext(await core.ruleContextFor(dataDir, dir))
@@ -395,7 +449,10 @@ async function main() {
       const pos = positional(rest)
       const sub = pos[0] || 'sync'
       if (!['status', 'sync', 'pull', 'push', 'init', 'clone'].includes(sub)) {
-        console.error(`未知 sync 子命令「${pos[0]}」：可用 status | sync | pull | push | init | clone。`)
+        console.error(t(
+          `未知 sync 子命令「${pos[0]}」：可用 status | sync | pull | push | init | clone。`,
+          `Unknown sync subcommand "${pos[0]}": use one of status | sync | pull | push | init | clone.`,
+        ))
         process.exit(1)
       }
 
@@ -444,10 +501,13 @@ async function main() {
     case 'dirs': {
       const rows = await core.listBundles({ dataDir: dataDirFromArgs(args) })
       for (const r of rows) {
-        console.log(`${r.active ? '*' : ' '} ${kind}[${r.name}] ${r.path}${r.active ? '  ← 全局默认' : ''}`)
+        console.log(`${r.active ? '*' : ' '} ${kind}[${r.name}] ${r.path}${r.active ? t('  ← 全局默认', '  ← global default') : ''}`)
       }
-      console.log(`\n当前生效目录：${dataDir}`)
-      console.log('\n切换：wiki use <name>（全局默认）或用 --local 写当前项目指针；注册新目录：编辑 ~/.agents/wiki-registry.json（详见 wiki help bundle）')
+      console.log(t(`\n当前生效目录：${dataDir}`, `\nActive directory: ${dataDir}`))
+      console.log(t(
+        '\n切换：wiki use <name>（全局默认）或用 --local 写当前项目指针；注册新目录：编辑 ~/.agents/wiki-registry.json（详见 wiki help bundle）',
+        '\nSwitch: wiki use <name> (global default), or --local to write this project\'s pointer; register a new directory by editing ~/.agents/wiki-registry.json (see wiki help bundle)',
+      ))
       break
     }
     case 'use': {
@@ -458,10 +518,16 @@ async function main() {
         // 项目级默认：只影响本目录及其子目录里的命令，不写全局注册表
         await mkdir(dirname(projectBundleFile()), { recursive: true })
         await writeFile(projectBundleFile(), `${resolved.name}\n`)
-        console.log(`[${resolved.name}] ${resolved.path}（已写进 ${projectBundleFile()}，本项目内的命令都用它）`)
+        console.log(t(
+          `[${resolved.name}] ${resolved.path}（已写进 ${projectBundleFile()}，本项目内的命令都用它）`,
+          `[${resolved.name}] ${resolved.path} (written to ${projectBundleFile()}; commands in this project will use it)`,
+        ))
       } else {
         await core.writeRegistryActive(resolved.name)
-        console.log(`[${resolved.name}] ${resolved.path}（已设为全局默认，所有形态与新会话生效）`)
+        console.log(t(
+          `[${resolved.name}] ${resolved.path}（已设为全局默认，所有形态与新会话生效）`,
+          `[${resolved.name}] ${resolved.path} (set as the global default; applies to all forms and new sessions)`,
+        ))
       }
       break
     }
@@ -492,7 +558,7 @@ async function main() {
       break
     }
     default:
-      console.log(`wiki CLI — llm-wiki core 工具
+      console.log(t(`wiki CLI — llm-wiki core 工具
 用法: wiki <status|list|search|get|create|update|validate|lint|ingest|deprecate|rules|prompt|index|dirs|use|sync|local|help> [args] [--dataDir DIR] [--wiki NAME]
        wiki sync [status|pull|push] [--message M] | wiki sync init --remote URL
        wiki sync init --folder-token URL|TOKEN [--name N] | wiki sync init --new-folder 名称 --name N
@@ -500,7 +566,15 @@ async function main() {
        wiki prompt [--raw] [--full]   # 生成「宿主常驻要求」文本（贴进宿主的自定义指令/系统提示词）
        wiki local <list|search|get|rules|create|update|validate> [--root DIR] [--path P] [--query Q]
        # 项目/工作区 Wiki：落点 <root>/.llm-wiki/workspace/（缺省 root = 当前目录）
-主题: wiki help [quickstart|files|agents|append|frontmatter|gate|bundle|sync|prompt]`)
+主题: wiki help [quickstart|files|agents|append|frontmatter|gate|bundle|sync|prompt]`, `wiki CLI — llm-wiki core tools
+Usage: wiki <status|list|search|get|create|update|validate|lint|ingest|deprecate|rules|prompt|index|dirs|use|sync|local|help> [args] [--dataDir DIR] [--wiki NAME]
+   wiki sync [status|pull|push] [--message M] | wiki sync init --remote URL
+   wiki sync init --folder-token URL|TOKEN [--name N] | wiki sync init --new-folder NAME --name N
+   wiki sync clone URL DIR [--name N] [--use]
+   wiki prompt [--raw] [--full]   # generate the "host standing instructions" text (paste into host custom instructions / system prompt)
+   wiki local <list|search|get|rules|create|update|validate> [--root DIR] [--path P] [--query Q]
+   # Project/workspace Wiki: stored under <root>/.llm-wiki/workspace/ (default root = current directory)
+Topics: wiki help [quickstart|files|agents|append|frontmatter|gate|bundle|sync|prompt]`))
       process.exit(cmd ? 1 : 0)
   }
 }

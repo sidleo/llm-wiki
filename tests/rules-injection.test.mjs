@@ -1,3 +1,5 @@
+import './locale-zh.mjs'
+
 /**
  * tests/rules-injection.test.mjs —— 三形态「分类行为规则」到达 agent 的通道验证。
  *

@@ -18,6 +18,7 @@ import { ROOT, DEMO, TOOL_NAMES, DIVERGENT, WHEN_PREFIXED, loadDshTools, stripDe
 import { createWiki } from '../lib/tools.mjs'
 import { loadCore } from '../lib/core.mjs'
 import { MCP_VERSION } from '../lib/config.mjs'
+import { getLocale } from '../../core/lib/i18n.mjs'
 
 describe('MCP 形态与 DSH 插件对拍', () => {
   let tmp
@@ -75,7 +76,8 @@ describe('MCP 形态与 DSH 插件对拍', () => {
       assert.ok(mine.description && mine.description.length > 0, `${name} 描述为空`)
       if (WHEN_PREFIXED.has(name)) {
         // MCP 无保证注入通道：读类工具必须首行给触发条件（否则 agent 不会主动查库）
-        assert.ok(mine.description.startsWith('【何时用】'), `${name} 缺少首行「何时用」触发段`)
+        const prefix = getLocale() === 'zh' ? '【何时用】' : '【When to use】'
+        assert.ok(mine.description.startsWith(prefix), `${name} 缺少首行触发段`)
       }
       if (DIVERGENT.has(name)) continue
       if (WHEN_PREFIXED.has(name)) {

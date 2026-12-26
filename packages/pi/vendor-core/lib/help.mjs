@@ -6,13 +6,15 @@
  * 不依赖猜测。内容随本项目规范版本走（SPEC-EXTENSIONS.md 的执行摘要）。
  */
 
+import { t } from './i18n.mjs'
+
 export const HELP_TOPICS = ['quickstart', 'files', 'agents', 'append', 'frontmatter', 'gate', 'bundle', 'sync', 'prompt']
 
 function doc(title, body) {
   return `# ${title}\n\n${body.trim()}\n`
 }
 
-const SECTIONS = {
+const SECTIONS_ZH = {
   quickstart: doc(
     'llm-wiki 快速上手',
     `
@@ -230,12 +232,231 @@ Codex 用 ~/.codex/AGENTS.md）。DSH / pi 不需要（已自动注入同一套�
   ),
 }
 
+const SECTIONS_EN = {
+  quickstart: doc(
+    'llm-wiki Quickstart',
+    `
+A knowledge base = an OKF v0.2 bundle: a directory tree of markdown. Each concept = one .md file
+(YAML frontmatter + body). Workflow:
+
+1. wiki_list — get the overview (directory tree + concept list; the first step of progressive disclosure)
+2. wiki_search <keyword> — search (frontmatter + body)
+3. wiki_get <id or title> — read one concept in full (backlinks are attached automatically)
+4. wiki_validate / wiki_lint — schema validation / health check
+5. Write: wiki_create / wiki_update; deprecate: wiki_deprecate; check rules: wiki_rules
+6. Multiple directories: wiki_dirs lists bundles, wiki_use <name> switches the global default
+
+More topics: wiki help files | agents | append | frontmatter | gate | bundle | sync (Git remotes) | prompt (configure persistent instructions for a host)`,
+  ),
+
+  files: doc(
+    'Reserved Files at a Glance',
+    `
+Each directory may contain three types of reserved files (at any level; exempt from the type check, not treated as concepts):
+
+| Filename | Reader | When | Purpose |
+|----------|--------|------|---------|
+| index.md | humans/agents | read on demand | directory index (entry point for progressive disclosure; the root file may carry okf_version) |
+| log.md | humans/agents | read on demand | chronological change history (ISO-8601 date headings) |
+| AGENTS.md | core tool code | resolveRules during wiki_create/update; when wiki_rules is called | directory rules: how to write, whether confirmation is required before writing (the \`## 门控\` section) |
+| APPEND_SYSTEM_PROMPT.md | the agent using the bundle | injected into the system prompt every turn on the description layer (pi injects every turn; the skill loads it with \`wiki rules\` and attaches it to get/create/update responses) | custom appended behavior guidance for that directory |
+
+Every other .md file is a concept document (with frontmatter where type is required).`,
+  ),
+
+  agents: doc(
+    'How to Write AGENTS.md (Directory Rules)',
+    `
+Location: any directory (e.g. the bundle root, or 业务/sql/). Multiple levels are allowed: for a directory D,
+the effective rules are the nearest AGENTS.md along the D → bundle root chain; multiple files stack level by level, and child overrides parent.
+
+Purpose: read by the write tools (wiki_create/update) as a deterministic gate — not behavior guidance for the LLM.
+
+Format: plain markdown, no frontmatter. Optional gate convention section (the heading must stay literally \`## 门控\`):
+
+## 门控
+
+- 需 human 确认: Metric, Attested Computation
+- 自动记录: Table, Pitfall
+
+- Types listed under \`需 human 确认\`: writes without confirmed:true are rejected, requiring you to show them to the user and get confirmation first.
+- Not listed / no gate section: everything is recorded automatically by default (generic bundles are open by default).
+- A child directory's declaration overrides the parent's (the nearest declaration with a gate section on the chain is used).
+- Beyond the gate section, you may freely write other conventions for that directory (for humans to read, or for future tool extensions to parse).`,
+  ),
+
+  append: doc(
+    'How to Write APPEND_SYSTEM_PROMPT.md (Directory Prompt Injection)',
+    `
+Location: any directory (e.g. 业务/sql/APPEND_SYSTEM_PROMPT.md). Whatever the body contains is appended
+verbatim to the system prompt of any agent using the bundle.
+
+How it lands in the three forms (same content, different mechanisms):
+- DSH plugin: injected every turn on the system-prompt waterfall (description layer).
+- pi extension: the before_agent_start hook reads it fresh each turn and replaces the system prompt for that turn.
+- skill/CLI: the host has no injection hook → \`wiki rules\` (without a directory) loads the full text of all
+  APPEND files at once, and get/create/update responses automatically append the effective rules for that directory
+  (rules arrive with the data, so the agent does not have to remember to load them first).
+
+Purpose: define the category's "behavior rules" — for example proactive recording conventions (when to record automatically
+vs. when to ask first), conventions to query the wiki before acting, and red lines for that category (definitions / naming / permissions / staleness and review). The plugin itself hardcodes no domain-specific prompts;
+every category's behavior is determined solely by this file.
+
+Format: plain markdown, no frontmatter. Suggested structure:
+
+# <category> knowledge work rules
+
+When working on <category> tasks, follow:
+
+## Query the wiki first; don't write from memory
+
+1. Narrow the scope with wiki_search, then read details with wiki_get (read both examples and data).
+2. When reading details, pay attention to related entries attached via backlinks; read them first to avoid repeating known pitfalls.
+
+## Record proactively (don't wait for the user to ask)
+
+- <trigger 1> → wiki_create (type: X) to record automatically, no confirmation needed
+- <trigger 2, needs confirmation> → show the user; after confirmation, wiki_create (type: Y, with confirmed)
+
+## <category-specific red lines / conventions>
+
+(Write the category-specific red lines and conventions; e.g. definition red lines, naming conventions, permission boundaries, staleness and review policy.)
+
+Effective: once the file is on disk, the description layer picks it up and injects it within the next cache window (about 30 seconds); no plugin changes or restarts needed.
+Note: it is injected every turn, so write concise, high-signal rules (under 30 lines recommended); overly long content will be truncated.`,
+  ),
+
+  frontmatter: doc(
+    'OKF v0.2 frontmatter Field Reference',
+    `
+Required: type (kind name, free-form; e.g. Table / Attested Computation / Pitfall / Reference / Metric / Playbook).
+
+Recommended: title (display name; defaults to the filename), description (one-sentence summary), tags (array), resource (underlying asset URI).
+
+Trust and lifecycle: sources (source list, {id, resource, title, author, usage_count, last_modified}; reference them in the body with [^id] footnotes),
+generated ({by: agent:x/y or human:id or process:id, at: ISO8601}), verified ([{by, at}] list),
+status (draft/stable/deprecated, default stable), stale_after (absolute expiry time).
+
+Attested Computation family: runtime (bigquery/postgres/dbt/python…), parameters ([{name, type, required}]),
+computation (path to the computation file; defaults to the # Computation code block in the body), executor ({resource, receipt}), attester ({resource}).
+
+Rules: do not introduce any custom frontmatter fields beyond those above; link in the body with markdown links /path.md or [[wiki-link]].
+
+Link resolution order (core, deterministic): exact ID → percent-decoded → unique short name → unique title; links pointing to an existing
+non-concept file (index.md etc.) are not broken links. Links that only resolve via short name/title are recorded as "fuzzy links" (wiki_lint reports fuzzy-link;
+wiki_lint fix can rewrite them to /id.md). On write, wiki_create / wiki_update automatically self-check the outgoing links from that write and return the result.`,
+  ),
+
+  gate: doc(
+    'Gate Logic (How wiki_create/update Decides Whether to Block)',
+    `
+The decision is made solely by the \`## 门控\` declaration in AGENTS.md along the target directory chain (core.gateForType):
+
+1. resolveRules(dir) reads all AGENTS.md files along the D → bundle root chain (root first, nearest last).
+2. Walk from the nearest toward the root to find the first declaration containing a \`## 门控\` section; if that section's \`需 human 确认\` list contains the write type → block (return guidance to show and confirm).
+3. No gate section anywhere on the chain → everything is recorded automatically by default (no blocking).
+
+A child directory's declaration overrides the parent's. A confirmed:true call writes with human verified.`,
+  ),
+
+  bundle: doc(
+    'Wiki Directory Branches (Registering and Switching Multiple Bundles)',
+    `
+Default data directory: ~/.agents/wiki. To manage multiple wiki directories, use "named bundles":
+
+Register (choose one or both; host config wins on name conflicts):
+- Registry file (shared across all three forms; default ~/.agents/wiki-registry.json, env WIKI_REGISTRY_FILE overrides):
+    { "bundles": { "工作": "/abs/path/a", "个人": "~/notes/wiki" }, "active": "工作" }
+- Declarative registration in DSH plugin config (merged with the registry):
+    config: { dataDirs: { 工作: '/abs/path/a', 个人: '~/notes/wiki' } }
+- Implicit default = config.dataDir || ~/.agents/wiki: fallback when no name is configured.
+
+Switch:
+- wiki_dirs — list all bundles and the currently active one
+- DSH Web GUI: Settings → llm-wiki 知识库 (Knowledge Base) (or the sidebar "插件" (Plugins) → @sidleo3/dsh-wiki page) (add/remove/rename named directories, set the default, sync,
+  health check and index) — shares the same registry with CLI/pi; runtime parameters are deployment-level config, edited in the profile's cordis.patch.yml
+- wiki_use <name> — switch the global default (writes the registry's active, affecting all hosts and new sessions)
+- CLI: wiki dirs to list / wiki use NAME to switch the global default (--local writes the current project pointer); every command accepts --wiki NAME
+
+Resolution order (when no explicit name is given): registry active (if it is a known name) → default.`,
+  ),
+
+  sync: doc(
+    'Online Knowledge Base (Git Remote Sync)',
+    `
+A bundle is still a local markdown directory tree; remote sync lets multiple machines / people / agents read and write the same knowledge base.
+
+## Getting Started (choose one)
+
+- Existing local bundle: run wiki sync init --remote <repo URL> [--name name] [--use] at the bundle root
+  (git init + minimal .gitignore + first commit + push -u; --name also registers it as a named bundle)
+- No local directory yet: wiki sync clone <repo URL> <directory> [--name name] [--use]
+  (clones, then registers a named bundle; all three forms share the same registry)
+
+## Everyday Use
+
+- wiki sync status — read-only: remote / branch / ahead-behind / dirty files / conflicts / last commit
+- wiki sync [--message M] — commit local changes → fetch → merge remote → push (never force)
+
+## Conflict Policy (Key)
+
+- index.md: a derived file; on sync, core **regenerates** it from the merged directory tree, so it never blocks.
+- log.md: append-only with its own format; conflicts take the union of "date blocks + entry lines" with deduplication, so it never blocks.
+- Concepts / AGENTS.md / APPEND_SYSTEM_PROMPT.md: human-authored knowledge, **not auto-merged**.
+  Sync then runs merge --abort and reports the conflict list; the working tree returns to its pre-sync state (local commits are kept),
+  and you can rerun after resolving conflicts manually.
+
+## Safety Boundaries
+
+- Never push --force, never reset --hard, never abort an in-progress merge/rebase on your behalf.
+- The bundle must be the top level of a git repository; if the bundle sits in a subdirectory of a larger repository, it is refused outright (to avoid accidentally committing files elsewhere).
+- Credentials are left entirely to git (SSH agent / credential helper); this project stores no tokens.
+- Non-interactive execution: GIT_TERMINAL_PROMPT=0 + BatchMode; missing credentials fail immediately and surface the git error.
+- Remote configuration lives only in git itself (.git/config); zero new fields in the knowledge base format layer.
+- For browsing, use the markdown rendering of your hosting platform (GitHub/GitLab/Gitea) directly; no extra service is started.`,
+  ),
+
+  prompt: doc(
+    'Configure Persistent Instructions for Hosts Without Injection (wiki prompt)',
+    `
+Background: DSH / pi / MiMo Code plugins can inject rules into the system prompt automatically; the MCP server delivers them via instructions (mechanisms differ). **But two places still need persistent instructions**:
+(1) skill/CLI hosts (Doubao (豆包) / WorkBuddy / other GUI agents) have no injection hook; the host loads SKILL.md only when it thinks it is relevant, so whether it loads and whether the agent actually queries the wiki afterwards are not under our control;
+(2) **MCP hosts do not necessarily read instructions** (most GUIs only give the model a tool list), so trigger conditions like "when you must query the wiki" never reach the agent — the symptom is "the agent never calls wiki tools proactively; it only does when I name one".
+
+Approach: \`wiki prompt\` prints a block of persistent instructions you can paste directly into the **host's own**
+"custom instructions / system prompt / project AGENTS.md"; that fills in per-turn injection for the host:
+
+- \`wiki prompt\` — output with usage instructions (paste the whole block below the dashed line), **CLI variant**
+- \`wiki prompt --raw\` — body only (handy for scripts/agents writing directly to a file)
+- \`wiki prompt --mcp\` — **MCP variant**: refers to \`wiki_*\` tool names and "when you must query the wiki" triggers;
+  use it when the host has the wiki MCP server configured; otherwise the CLI text would steer the agent toward bash and the \`wiki\` CLI
+- \`wiki prompt --full\` — adds online sync and health-check clauses
+
+Body covers: query the wiki before answering (don't answer facts and definitions that live in the wiki from memory), record proactively (new facts / pitfalls / confirmed definitions),
+write gates (types requiring human confirmation need consent first, then confirmed:true), final lint, switching between multiple bundles.
+Default bundle name and path are filled in dynamically from the current registry.
+
+[Generality Convention] The copy discusses only **generic mechanisms** (how to query, how to write, gates, progressive disclosure); triggers are described by "kind of knowledge";
+domain-specific triggers (tables/fields/query definitions, API conventions, approval flows…) are data and
+belong in each directory's \`APPEND_SYSTEM_PROMPT.md\`, shipped with the bundle, never written into this copy — otherwise a bundle from another domain would be misled.
+
+Common places: WorkBuddy Settings → Personalization → Custom Instructions; a GUI agent's system prompt;
+a CLI agent's project AGENTS.md (Claude Code uses ~/.claude/CLAUDE.md or the project CLAUDE.md;
+Codex uses ~/.codex/AGENTS.md). DSH / pi need none (the same content is injected automatically).
+
+General approach when switching hosts: if the new host can run commands, run \`wiki prompt [--mcp]\` and paste the output into its instructions field.`,
+  ),
+}
+
 /**
  * @param {string} topic quickstart|files|agents|append|frontmatter|gate|bundle|sync|prompt（大小写不敏感；缺省 quickstart）
  */
 export function getHelp(topic) {
-  const t = String(topic || 'quickstart').trim().toLowerCase()
-  if (SECTIONS[t]) return SECTIONS[t]
+  const key = String(topic || 'quickstart').trim().toLowerCase()
+  if (SECTIONS_ZH[key]) return t(SECTIONS_ZH[key], SECTIONS_EN[key])
   const names = HELP_TOPICS.join(' | ')
-  return doc('wiki help', `未知主题「${topic}」。可用主题：${names}\n例：wiki help append`)
+  return doc('wiki help', t(
+    `未知主题「${topic}」。可用主题：${names}\n例：wiki help append`,
+    `Unknown topic "${topic}". Available topics: ${names}\nExample: wiki help append`,
+  ))
 }

@@ -1,3 +1,5 @@
+import './locale-zh.mjs'
+
 /**
  * tests/vendor-sync.test.mjs —— vendor-core 快照一致性闸门。
  *

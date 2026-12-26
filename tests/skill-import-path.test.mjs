@@ -1,3 +1,5 @@
+import './locale-zh.mjs'
+
 /**
  * tests/skill-import-path.test.mjs —— skill CLI 加载自带 core 的路径回归。
  *

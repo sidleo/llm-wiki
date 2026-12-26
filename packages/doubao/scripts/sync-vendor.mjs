@@ -11,6 +11,7 @@
 import { readdir, copyFile, mkdir, writeFile, readFile } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { t } from "../vendor-core/lib/i18n.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkgRoot = join(here, "..");
@@ -45,4 +46,7 @@ await writeFile(
 
 await copyFile(join(skillRoot, "bin", "wiki.mjs"), join(vendorSkill, "wiki.mjs"));
 
-console.log(`doubao vendor 已同步（${libFiles.length} lib 文件 + index.mjs + skill CLI）`);
+console.log(t(
+  `doubao vendor 已同步（${libFiles.length} lib 文件 + index.mjs + skill CLI）`,
+  `doubao vendor synced (${libFiles.length} lib files + index.mjs + skill CLI)`,
+));

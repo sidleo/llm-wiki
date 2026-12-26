@@ -39,6 +39,7 @@ pi install npm:@sidleo3/pi-wiki
 ## 配置
 
 - 数据目录默认 `~/.agents/wiki`（与 DSH / Codex 插件同一份 bundle），环境变量 `PI_WIKI_DATA_DIR` 覆盖。
+- 文案语言自动中英切换：按 `WIKI_LANG`（`zh` / `en` / `auto`）→ 终端或系统 locale，非中文用英文；用户 APPEND/AGENTS/知识条目不翻译。
 - 多目录（命名 bundle）：注册表 `~/.agents/wiki-registry.json`（env `WIKI_REGISTRY_FILE` 覆盖）；`wiki_dirs` 查看、`wiki_use <name>` 切换全局默认。
 - 工作区 Wiki：以会话 `cwd` 为根，落 `<cwd>/.llm-wiki/workspace/`；`wiki_local` 或每回合注入的「当前工作区 Wiki」上下文可用。
 - 自包含：core 已内嵌为 `vendor-core/`（`npm run sync-vendor` 从仓库 `packages/core` 同步），安装即用无需额外依赖。

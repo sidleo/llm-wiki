@@ -12,6 +12,7 @@
 import { scanConceptPaths, readConcept, isReserved } from './bundle.mjs'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { t } from './i18n.mjs'
 
 /**
  * @param {string} root bundle 根
@@ -26,19 +27,22 @@ export async function validateBundle(root) {
   for (const relPath of paths) {
     const id = relPath.endsWith('.md') ? relPath.slice(0, -3) : relPath
     const concept = await readConcept(root, id)
-    if (!concept) { errors.push(`${relPath}: 无法读取`); continue }
+    if (!concept) { errors.push(t(`${relPath}: 无法读取`, `${relPath}: unable to read`)); continue }
     if (!concept.hasFM) {
-      errors.push(`${relPath}: 缺少 frontmatter（须以 --- 开头）`)
+      errors.push(t(`${relPath}: 缺少 frontmatter（须以 --- 开头）`, `${relPath}: missing frontmatter (must start with ---)`))
     } else if (!concept.type) {
-      errors.push(`${relPath}: frontmatter 缺少非空 type 字段`)
+      errors.push(t(`${relPath}: frontmatter 缺少非空 type 字段`, `${relPath}: frontmatter is missing a non-empty type field`))
     }
     // stale/status 家族检查（仅 warn）
     const { meta } = concept
     if (meta.stale_after != null && !/^\d{4}-\d{2}-\d{2}T/.test(String(meta.stale_after))) {
-      warnings.push(`${relPath}: stale_after 建议用 ISO 8601 datetime（${meta.stale_after}）`)
+      warnings.push(t(
+        `${relPath}: stale_after 建议用 ISO 8601 datetime（${meta.stale_after}）`,
+        `${relPath}: stale_after should use an ISO 8601 datetime (${meta.stale_after})`,
+      ))
     }
     if (meta.generated && typeof meta.generated === 'object' && meta.generated.by == null) {
-      warnings.push(`${relPath}: generated 缺少 by 字段`)
+      warnings.push(t(`${relPath}: generated 缺少 by 字段`, `${relPath}: generated is missing the by field`))
     }
   }
 
@@ -59,7 +63,10 @@ async function checkReservedFiles(root, errors, warnings) {
       const { exists, startsFM } = await probeFile(p)
       if (!exists) continue
       if (startsFM && rel !== '') {
-        errors.push(`${rel}index.md: 非根目录 index.md 不应含 frontmatter`)
+        errors.push(t(
+          `${rel}index.md: 非根目录 index.md 不应含 frontmatter`,
+          `${rel}index.md: a non-root index.md must not contain frontmatter`,
+        ))
       }
     }
     // AGENTS.md：本项目保留文件，无结构要求（豁免 type）
@@ -67,7 +74,10 @@ async function checkReservedFiles(root, errors, warnings) {
     const logP = join(root, rel + 'log.md')
     const logExists = await fileExists(logP)
     if (logExists) {
-      warnings.push(`${rel}log.md: 存在（结构约定：ISO-8601 日期标题，最新在前）`)
+      warnings.push(t(
+        `${rel}log.md: 存在（结构约定：ISO-8601 日期标题，最新在前）`,
+        `${rel}log.md: present (structure convention: ISO 8601 date headings, newest first)`,
+      ))
     }
   }
 }

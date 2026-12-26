@@ -8,6 +8,7 @@
 import { access } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { t } from '../vendor-core/lib/i18n.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 let core = null
@@ -28,6 +29,11 @@ export async function loadCore() {
     core = await import(dev + '?t=' + Date.now())
     return core
   } catch {
-    throw new Error('llm-wiki-core 未找到：请运行 packages/opencode/scripts/sync-vendor.mjs')
+    throw new Error(
+      t(
+        'llm-wiki-core 未找到：请运行 packages/opencode/scripts/sync-vendor.mjs',
+        'llm-wiki-core not found: run packages/opencode/scripts/sync-vendor.mjs',
+      ),
+    )
   }
 }

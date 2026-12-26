@@ -18,6 +18,7 @@ import { buildConfig, DEFAULTS } from '../lib/config.mjs'
 import { loadCore } from '../lib/core.mjs'
 import { buildInstructions } from '../lib/instructions.mjs'
 import { projectWikiCommand, resolveProjectWiki } from '../lib/project-wiki.mjs'
+import { t } from '../vendor-core/lib/i18n.mjs'
 
 async function readStdin() {
   let text = ''
@@ -48,8 +49,14 @@ async function main() {
   const project = await resolveProjectWiki(event.session_id)
   const sections = []
   if (project) {
-    const commands = `命令 \`${projectWikiCommand()}\`。参数是一个 JSON 对象。search 用 query；get、rules、create、update 用相对 path；create 另需 type 与 Markdown body；多目录时可用 root 指定目标库（取上下文列出的目录，写入默认主库）。长正文可经标准输入传 JSON`
-    sections.push(await core.buildLocalWikiContext(project.paths, { projectId: project.id, label: '当前项目', commands }))
+    const commands = t(
+      `命令 \`${projectWikiCommand()}\`。参数是一个 JSON 对象。search 用 query；get、rules、create、update 用相对 path；create 另需 type 与 Markdown body；多目录时可用 root 指定目标库（取上下文列出的目录，写入默认主库）。长正文可经标准输入传 JSON`,
+      `Command: \`${projectWikiCommand()}\`. The argument is a JSON object. search takes query; get, rules, create, update take a relative path; create also requires type and Markdown body; with multiple directories, pass root to choose the target wiki (use a directory listed in the context; writes go to the primary wiki by default). Long bodies can be passed as JSON via stdin`,
+    )
+    sections.push(await core.buildLocalWikiContext(
+      project.paths,
+      { projectId: project.id, label: t('当前项目', 'Current Project'), commands },
+    ))
   }
 
   try {
@@ -74,7 +81,9 @@ async function main() {
   const output = {
     hookSpecificOutput: {
       hookEventName: eventName === 'SessionStart' ? 'SessionStart' : 'UserPromptSubmit',
-      additionalContext: deactivated ? ['当前会话的项目 Wiki 已停用。', text].filter(Boolean).join('\n\n') : text,
+      additionalContext: deactivated
+        ? [t('当前会话的项目 Wiki 已停用。', 'The project Wiki for this session has been deactivated.'), text].filter(Boolean).join('\n\n')
+        : text,
     },
   }
   process.stdout.write(JSON.stringify(output) + '\n')

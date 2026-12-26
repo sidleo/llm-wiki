@@ -13,6 +13,7 @@ import { join, dirname } from 'node:path'
 import { splitFrontmatter, serializeDoc } from './doc.mjs'
 import { isReserved, buildGraph, suggestTargets } from './bundle.mjs'
 import { appendLog, updateIndex } from './indexlog.mjs'
+import { t } from './i18n.mjs'
 
 /** 当前时间 ISO 8601（UTC） */
 export function nowIso() {
@@ -21,13 +22,13 @@ export function nowIso() {
 
 /** 检查 id（concept 相对路径）是否合法：非空、不以 / 结尾、不以 . 段开头、非保留名。 */
 export function checkId(id) {
-  if (!id || typeof id !== 'string') return 'id 不能为空'
+  if (!id || typeof id !== 'string') return t('id 不能为空', 'id must not be empty')
   const clean = id.replace(/^\/+/, '').replace(/\.md$/, '')
   const segs = clean.split('/')
   for (const s of segs) {
-    if (!s) return `id 含空路径段: ${id}`
-    if (s === '.' || s === '..') return `id 不得含 . / .. : ${id}`
-    if (isReserved(s) && segs.length === 1) return `id 与保留文件名冲突: ${id}`
+    if (!s) return t(`id 含空路径段: ${id}`, `id contains an empty path segment: ${id}`)
+    if (s === '.' || s === '..') return t(`id 不得含 . / .. : ${id}`, `id must not contain . or .. segments: ${id}`)
+    if (isReserved(s) && segs.length === 1) return t(`id 与保留文件名冲突: ${id}`, `id conflicts with a reserved file name: ${id}`)
   }
   return null
 }
@@ -69,10 +70,10 @@ function buildMeta({ type, title, description, resource, tags, status, staleAfte
 export async function createConcept(root, p) {
   const idErr = checkId(p.id)
   if (idErr) throw new Error(idErr)
-  if (!p.type) throw new Error('type 必填')
+  if (!p.type) throw new Error(t('type 必填', 'type is required'))
   const file = join(root, `${p.id}.md`)
   const existing = await fileExists(file)
-  if (existing) throw new Error(`概念已存在: ${p.id}（如需修改用 update）`)
+  if (existing) throw new Error(t(`概念已存在: ${p.id}（如需修改用 update）`, `Concept already exists: ${p.id} (use update to modify it)`))
 
   const meta = buildMeta({ ...p, type: p.type, title: p.title, description: p.description })
   const producer = p.opts?.producer || 'llm-wiki'
@@ -109,10 +110,10 @@ export async function updateConcept(root, id, p) {
   try {
     text = await readFile(file, 'utf8')
   } catch {
-    throw new Error(`概念不存在: ${id}`)
+    throw new Error(t(`概念不存在: ${id}`, `Concept not found: ${id}`))
   }
   const { meta: oldMeta, body: oldBody, hasFM } = splitFrontmatter(text)
-  if (!hasFM) throw new Error(`概念缺少 frontmatter，拒绝覆写: ${id}`)
+  if (!hasFM) throw new Error(t(`概念缺少 frontmatter，拒绝覆写: ${id}`, `Concept has no frontmatter; refusing to overwrite: ${id}`))
 
   const next = { ...oldMeta }
   const assign = (k, v) => {
@@ -218,20 +219,29 @@ export function linkReportOf(graph, id) {
 export function formatLinkReport(report) {
   if (!report) return ''
   const { broken = [], via = [], links = 0 } = report
-  if (!broken.length && !via.length) return `\n\n链接自查 ✓（${links} 条出链全部命中）`
+  if (!broken.length && !via.length) return t(
+    `\n\n链接自查 ✓（${links} 条出链全部命中）`,
+    `\n\nLink check ✓ (${links} outgoing ${links === 1 ? 'link' : 'links'} all resolved)`,
+  )
 
   const lines = []
   if (broken.length) {
-    lines.push(`链接自查：${broken.length} 条断链`)
+    lines.push(t(`链接自查：${broken.length} 条断链`, `Link check: ${broken.length} broken ${broken.length === 1 ? 'link' : 'links'}`))
     for (const b of broken) {
       const hint = b.candidates.length
-        ? `→ 同名/同标题候选：${b.candidates.join('、')}`
-        : '→ 库里无近似条目；确实还没写的知识，保留即可（lint 会继续归集）'
+        ? t(`→ 同名/同标题候选：${b.candidates.join('、')}`, `→ same-name/same-title candidates: ${b.candidates.join(', ')}`)
+        : t(
+          '→ 库里无近似条目；确实还没写的知识，保留即可（lint 会继续归集）',
+          '→ no close match in the knowledge base; if this knowledge genuinely is not written yet, keep the link (lint will keep tracking it)',
+        )
       lines.push(`- \`${b.target}\` ${hint}`)
     }
   }
   if (via.length) {
-    lines.push(`链接自查：${via.length} 条按短名/标题解析（建议改成完整路径）`)
+    lines.push(t(
+      `链接自查：${via.length} 条按短名/标题解析（建议改成完整路径）`,
+      `Link check: ${via.length} ${via.length === 1 ? 'link' : 'links'} resolved by short name/title (prefer full paths)`,
+    ))
     for (const v of via) lines.push(`- \`${v.raw || v.target}\` → \`${v.target}\``)
   }
   return '\n\n' + lines.join('\n')

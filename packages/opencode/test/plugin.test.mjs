@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DEFAULTS, buildConfig, OPENCODE_VERSION, PRODUCER } from '../lib/config.mjs'
 import { loadCore } from '../lib/core.mjs'
-import { SECTION_TEXT } from '../lib/instructions.mjs'
+import { SECTION_TEXT, buildSectionText, buildInjectedContext } from '../lib/instructions.mjs'
 import { PLUGIN_ID, createOpenCodePlugin, adaptDescription } from '../lib/plugin.mjs'
 import { createWiki as createMcpWiki } from '../../mcp/lib/tools.mjs'
 
@@ -416,6 +416,76 @@ test('SECTION_TEXT 是恒定引导，写明 OpenCode 原生工具与 wiki_local'
   assert.match(SECTION_TEXT, /当前会话工作区/)
   assert.equal(SECTION_TEXT.includes('mcp__<server>__'), false)
   assert.equal(SECTION_TEXT.includes('部分宿主会给 MCP 工具加前缀'), false)
+})
+
+test('adaptDescription 中文与英文的 MCP 专用前缀/说法都改写', () => {
+  assert.equal(adaptDescription('【When to use】trigger\nRead a concept'), 'Read a concept')
+  assert.equal(
+    adaptDescription('View rules (behavioral rules = what is delivered via instructions at connect time)'),
+    'View rules (behavioral rules = injected into the system prompt every turn)',
+  )
+})
+
+test('WIKI_LANG=en：注入、工具描述、wiki_local 错误切英文；用户 APPEND 内容与路径原样保留', async () => {
+  const previous = process.env.WIKI_LANG
+  process.env.WIKI_LANG = 'en'
+  try {
+    await withTemp(async ({ dir, bundle }) => {
+      await writeFile(join(bundle, 'APPEND_SYSTEM_PROMPT.md'), '# 用户规则\n\nMARKER-USER-ZH\n')
+      const { core, state, workdir } = await setupPlugin({ dir, bundle })
+
+      const event = { sessionID: 's1', system: [] }
+      await state.hooks.context(event)
+      const text = event.system[0].text
+      assert.ok(text.startsWith(buildSectionText()), '英文恒定层应完整在最前')
+      assert.match(text, /^## Common knowledge base \(llm-wiki · OKF v0\.2\)/)
+      assert.ok(text.includes(`Current knowledge base: default (${bundle})`))
+      assert.match(text, /Available directories: /)
+      assert.match(text, /【Knowledge base custom rules】/)
+      assert.match(text, /### \(bundle root rules\)/)
+      assert.ok(text.includes('MARKER-USER-ZH'), '用户 APPEND 正文不翻译')
+      assert.ok(text.includes(`[Current workspace Wiki] ${join(workdir, '.llm-wiki', 'workspace')}`))
+      assert.equal(text.includes('【知识库自定义规则】'), false)
+      assert.equal(text.includes('当前知识库：'), false)
+
+      const local = state.tools.find((t) => t.name === 'wiki_local')
+      assert.match(local.description, /Read and write the Wiki for the current workspace/)
+      assert.match(local.description, /The workspace root comes from the current session/)
+      assert.match(local.description, /location\.directory/)
+      assert.match(local.description, /\.llm-wiki\/workspace\//)
+      assert.equal(local.description.includes('工作区根取自'), false)
+      assert.equal(local.options.codemode, false)
+      assert.deepEqual(local.input, core.buildLocalWikiTool().parameters)
+
+      const rules = state.tools.find((t) => t.name === 'wiki_rules')
+      assert.match(rules.description, /^View the effective rules for a directory:/)
+      assert.ok(
+        rules.description.includes('(behavioral rules = injected into the system prompt every turn)'),
+      )
+      assert.equal(rules.description.includes('at connect time'), false)
+      for (const def of state.tools) {
+        assert.equal(def.description.startsWith('【何时用】'), false, def.name)
+        assert.equal(def.description.startsWith('【When to use】'), false, def.name)
+      }
+
+      const noSession = await local.execute({ action: 'list' }, {})
+      assert.match(noSession.content, /^Error: .*sessionID/)
+      assert.match(noSession.content, /cannot locate the session workspace/)
+
+      const injected = await buildInjectedContext({ core, active: null, workspaceRoot: '' })
+      assert.match(injected, /^## Common knowledge base/)
+      assert.match(injected, /Current knowledge base: could not be resolved/)
+      assert.equal(injected.includes('当前知识库'), false)
+    })
+  } finally {
+    if (previous === undefined) delete process.env.WIKI_LANG
+    else process.env.WIKI_LANG = previous
+  }
+  if (previous === 'zh') {
+    assert.match(buildSectionText(), /^## 通用知识库/, '恢复 zh 环境后应切回中文')
+  } else if (previous === 'en') {
+    assert.match(buildSectionText(), /^## Common knowledge base/, '恢复 en 环境后应切回英文')
+  }
 })
 
 test('vendor-core 与 packages/core 逐字节一致；工具层与 packages/mcp/lib 逐字节一致', async () => {

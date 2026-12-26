@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "llm-wiki knowledge base",
+    "description": "DSH plugin for the llm-wiki knowledge base: OKF v0.2 concepts, 14 wiki_* tools, and a configuration page for named bundles, Git sync, and health checks."
+  }
+}

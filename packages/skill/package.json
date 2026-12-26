@@ -27,7 +27,8 @@
   },
   "license": "MIT",
   "scripts": {
-    "sync-vendor": "node scripts/sync-vendor.mjs"
+    "sync-vendor": "node scripts/sync-vendor.mjs",
+    "test": "node --import ../../tests/locale-zh.mjs --test test/*.test.mjs"
   },
   "repository": {
     "type": "git",

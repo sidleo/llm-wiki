@@ -1,3 +1,5 @@
+import './locale-zh.mjs'
+
 /**
  * tests/cli-align.test.mjs —— CLI 宿主（豆包工作 / WorkBuddy / 纯 CLI）与 DSH 的能力对齐。
  *
@@ -76,4 +78,3 @@ describe('CLI 健康摘要与项目级默认库', () => {
     assert.equal(reg.active, 'demo')
   })
 })
-

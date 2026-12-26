@@ -12,6 +12,7 @@ import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { buildGraph } from './bundle.mjs'
 import { splitFrontmatter } from './doc.mjs'
+import { t } from './i18n.mjs'
 
 /**
  * 渲染 index.md 正文（目录入口式）。
@@ -59,7 +60,8 @@ export function renderIndexBody(graph, dir) {
   }
   const keys = [...groups.keys()].sort()
   for (const k of keys) {
-    lines.push(`* [${k}](${k}/index.md) — ${groups.get(k)} 个概念`)
+    const count = groups.get(k)
+    lines.push(`* [${k}](${k}/index.md) — ${t(`${count} 个概念`, `${count} ${count === 1 ? 'concept' : 'concepts'}`)}`)
   }
   if (rootItems.length) {
     lines.push('', '## (root)', '')

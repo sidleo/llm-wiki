@@ -32,6 +32,12 @@ node packages/skill/bin/wiki.mjs get computations/revenue  # 读明细，自动�
 
 接入你的 agent：在下方 [消费形态](#消费形态) 表格里选你的宿主。
 
+## 语言
+
+插件自有的文案全部提供中英文并自动切换。DSH 配置页与注入的提示词跟随 DSH 界面语言；其他形态依次读取 `WIKI_LANG`（`zh`、`en` 或 `auto`）、终端或系统 locale（`LC_ALL` / `LC_MESSAGES` / `LANG`，再回退系统 locale）。非中文环境统一使用英文。工具说明、结果、报错、帮助和 `wiki prompt` 输出同样适用。
+
+用户撰写的内容不翻译：`APPEND_SYSTEM_PROMPT.md`、`AGENTS.md`、知识条目、库名与路径原样使用。宿主直接读取、没有运行时语言接口的静态文件（`SKILL.md`、hook 清单标签）同时提供中英文；运行时提示与消息自动切换。
+
 ## 消费形态
 
 | 形态 | 安装 |
@@ -215,21 +221,24 @@ wiki sync --message "口径补充"
 ## 测试
 
 ```bash
-node --test                               # 全量 257 项 —— 不要用 `tests/*.test.mjs` 通配符：会静默跳过 `*-test.mjs` 的 DSH 测试文件
+node --import ./tests/locale-zh.mjs --test   # 全量 323 项 —— 不要用 `tests/*.test.mjs` 通配符：会静默跳过 `*-test.mjs` 的 DSH 测试文件
 node scripts/smoke-test.mjs              # 36 项：core 工具链 + 注册表 + ingest/lint 端到端
 node tests/dsh-mock-test.mjs             # 35 项：DSH 插件（mock 宿主）工具注册 + 注入分层 + 门控 + 多目录 + 同步诊断
 node --test tests/dsh-config-test.mjs    # 9 项：配置页宿主半（/api/dsh-wiki/* 路由）
 node --test tests/git-sync.test.mjs      # 8 项：Git 远端同步（顺序写/并发 log/index 冲突/概念冲突/错误路径）
 node --test tests/dsh-client-bundle-test.mjs   # 8 项：配置页产物契约（两个 slot）+ jsdom 渲染冒烟
-node --test tests/dsh-020-contract-test.mjs    # 9 项：DSH 0.2.0 契约离线固化（基线模块 / peer 门 / 两个 slot / 宿主半工具与路由）
-(cd packages/pi && npm install --legacy-peer-deps && npm test)   # 20 + 8 项：pi 扩展（mock pi）+ vendor-sync
-(cd packages/mcp && npm install && npm test)   # 17 + 8 项：MCP 形态（SDK stdio 客户端端到端 + 与 DSH 插件工具/输出对拍 + stdout 纯净）+ vendor-sync
-(cd packages/codex && npm test)               # 14 + 8 项：Codex 插件（manifest/hook、项目归属、零依赖 MCP 与工具契约对拍）+ vendor-sync
-(cd packages/claude && npm test)              # 25 项：Claude Code 插件（hooks、15 工具 MCP、工作区 Wiki、vendor 对拍）
-(cd packages/opencode && npm install && npm test)  # 12 + 8 项：OpenCode V2 插件（context hook、15 个 JSON-Schema 工具、会话工作区）+ vendor-sync
-(cd packages/trae && npm test)               # 4 + 14 项：Trae CLI 2.0 Codex 兼容适配 + Codex 插件测试
-(cd packages/mimo && npm install && npm test)   # 9 + 8 项：MiMo Code 插件（mock 宿主：工具注册/参数校验/每轮注入/全局默认切换）+ vendor-sync
-(cd packages/doubao && npm test)              # 16 + 8 项：豆包工作插件包（构建/ZIP/plugin.json/图标/校验/skill CLI 对拍）+ vendor-sync
+node --test tests/dsh-020-contract-test.mjs    # 10 项：DSH 0.2.0 契约离线固化（基线模块 / peer 门 / 两个 slot / 宿主半工具与路由）
+node --test tests/i18n.test.mjs           # 6 项：core + MCP 中英自动切换
+node --test packages/dsh/test/i18n.test.mjs   # 4 项：DSH 宿主/客户端语言切换
+(cd packages/pi && npm install --legacy-peer-deps && npm test)   # 37 + 8 项：pi 扩展（mock pi，中英）+ vendor-sync
+(cd packages/mcp && npm install && npm test)   # 19 + 8 项：MCP 形态（SDK stdio 客户端端到端 + 与 DSH 插件中英对拍 + stdout 纯净）+ vendor-sync
+(cd packages/codex && npm test)               # 19 + 8 项：Codex 插件（manifest/hook、项目归属、零依赖 MCP 与中英工具契约对拍）+ vendor-sync
+(cd packages/claude && npm test)              # 31 项：Claude Code 插件（hooks、15 工具 MCP、工作区 Wiki、中英、vendor 对拍）
+(cd packages/opencode && npm install && npm test)  # 14 + 8 项：OpenCode V2 插件（context hook、15 个 JSON-Schema 工具、会话工作区、中英）+ vendor-sync
+(cd packages/trae && npm test)               # 4 + 19 项：Trae CLI 2.0 Codex 兼容适配 + Codex 插件测试
+(cd packages/mimo && npm install && npm test)   # 10 + 8 项：MiMo Code 插件（mock 宿主：工具注册/参数校验/每轮注入/全局默认切换、中英）+ vendor-sync
+(cd packages/doubao && npm test)              # 21 + 8 项：豆包工作插件包（构建/ZIP/plugin.json/图标/校验/skill CLI 对拍、中英）+ vendor-sync
+(cd packages/skill && npm test)               # 4 项：skill CLI 中英文输出
 node --test tests/local-wiki.test.mjs    # 13 项：工作区隔离、OKF 写入、多目录 root/别名选择、主库骨架写入顺序、DSH 0.4 回退和并发日志
 node --test tests/three-forms.test.mjs   # 5 项：三形态读写同一 bundle 一致性
 node --test tests/ref-abs-path.test.mjs  # 19 项：概念引用带真实绝对路径（尖括号包裹）、id 语义未被污染、cwd 相对解析死链锁死
@@ -239,6 +248,8 @@ node --test tests/vendor-sync.test.mjs   # 8 项：vendor-core 快照与 package
 #   ^ 同时追加进 packages/{mcp,pi,codex,mimo,doubao} 的 test script（claude / opencode 也有等价的包内 vendor/工具层对拍；OpenCode 的 npm test 还会跑本闸门）：这些形态优先加载 vendor-core，
 #     快照落后就会静默跑旧逻辑 —— 闸门必须跑在它们跑的地方，否则形同虚设。
 ```
+
+基线断言通过 `tests/locale-zh.mjs` 固定为中文；新增双语用例显式设置 `WIKI_LANG=en`。单独跑测试时若要验证英文，可在命令前设置 `WIKI_LANG=en`。
 
 可选：把 `WIKI_REAL_BUNDLE` 设为本地 bundle 路径后，`tests/overview.test.mjs` 与 `tests/ref-abs-path.test.mjs` 会运行只读的真实 bundle 抽查；未设置时自动跳过。
 

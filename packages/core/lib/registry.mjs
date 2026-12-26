@@ -15,6 +15,7 @@
 import { readFile, writeFile, rename, mkdir } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { homedir } from 'node:os'
+import { t } from './i18n.mjs'
 
 /** 默认数据目录 ~/.agents/wiki（不硬编码绝对路径）。 */
 export function defaultDataDir() {
@@ -137,7 +138,10 @@ export async function resolveBundleRoot(config = {}, { name } = {}) {
   if (name !== undefined && name !== null && name !== '') {
     if (name === 'default') return { name: 'default', ...local }
     if (bundles[name]) return { name, ...bundles[name] }
-    throw new Error(`未知 bundle「${name}」。可用 wiki_dirs 查看已注册目录；注册方式见 wiki_help bundle。`)
+    throw new Error(t(
+      `未知 bundle「${name}」。可用 wiki_dirs 查看已注册目录；注册方式见 wiki_help bundle。`,
+      `Unknown bundle "${name}". Use wiki_dirs to see registered directories; see wiki_help bundle for registration.`,
+    ))
   }
   const reg = await readRegistry()
   if (reg.active === 'default') return { name: 'default', ...local }

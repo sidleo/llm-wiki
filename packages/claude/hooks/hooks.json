@@ -1,5 +1,5 @@
 {
-  "description": "llm-wiki：会话开始/恢复/清空/压缩后，以及知识库规则变化后的下一轮，注入当前知识库与当前工作区上下文。",
+  "description": "llm-wiki: injects the current knowledge base and workspace context at session start/resume/clear/compact and on the next turn after rules change. / 会话开始/恢复/清空/压缩后，以及知识库规则变化后的下一轮，注入当前知识库与当前工作区上下文。",
   "hooks": {
     "SessionStart": [
       {
@@ -11,7 +11,7 @@
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/hooks/inject-context.mjs"
             ],
-            "statusMessage": "加载 llm-wiki 上下文",
+            "statusMessage": "加载 llm-wiki 上下文 / Loading llm-wiki context",
             "timeout": 5
           }
         ]
@@ -26,7 +26,7 @@
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/hooks/inject-context.mjs"
             ],
-            "statusMessage": "检查 llm-wiki 规则更新",
+            "statusMessage": "检查 llm-wiki 规则更新 / Checking llm-wiki rule updates",
             "timeout": 5
           }
         ]

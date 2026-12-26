@@ -207,3 +207,59 @@ test('工具描述去掉 MCP 专用说法与重复的「何时用」前缀', asy
     assert.match(hooks.tool.wiki_rules.description, /每轮注入 system prompt/)
   })
 })
+
+test('WIKI_LANG=en：注入、工具描述、wiki_local 错误切英文；用户内容与名字原样保留', async () => {
+  const previous = process.env.WIKI_LANG
+  process.env.WIKI_LANG = 'en'
+  try {
+    await withPlugin(async ({ bundle, make }) => {
+      await writeFile(join(bundle, 'APPEND_SYSTEM_PROMPT.md'), '# 用户规则\n\nMARKER-USER-ZH\n', 'utf8')
+      const hooks = await make()
+
+      const output = { system: ['BASE'] }
+      await hooks['experimental.chat.system.transform']({ sessionID: 's1', model: {} }, output)
+      assert.equal(output.system.length, 2)
+      assert.equal(output.system[0], 'BASE')
+      const injected = output.system[1]
+      assert.match(injected, /## Common knowledge base \(llm-wiki · OKF v0\.2\)/)
+      assert.match(injected, /Current knowledge base: default \(/)
+      assert.match(injected, /Available directories: /)
+      assert.match(injected, /【Knowledge base custom rules】/)
+      assert.match(injected, /### \(bundle root rules\)/)
+      assert.ok(injected.includes('MARKER-USER-ZH'), '用户 APPEND 正文不翻译')
+      assert.match(injected, /\[Current workspace Wiki\]/)
+      assert.equal(injected.includes('当前知识库：'), false)
+      assert.equal(injected.includes('【知识库自定义规则】'), false)
+
+      for (const [name, def] of Object.entries(hooks.tool)) {
+        assert.equal(typeof def.description, 'string', name)
+        assert.equal(def.description.startsWith('【何时用】'), false, name)
+        assert.equal(def.description.startsWith('【When to use】'), false, name)
+      }
+      assert.match(hooks.tool.wiki_rules.description, /^View the effective rules for a directory:/)
+      assert.ok(
+        hooks.tool.wiki_rules.description.includes(
+          '(behavioral rules = injected into the system prompt every turn)',
+        ),
+      )
+      assert.equal(hooks.tool.wiki_rules.description.includes('at connect time'), false)
+      assert.match(hooks.tool.wiki_local.description, /Read and write the Wiki for the current workspace/)
+      assert.equal(hooks.tool.wiki_local.description.includes('读写当前工作区'), false)
+      const localSchema = z.object(hooks.tool.wiki_local.args)
+      assert.equal(localSchema.safeParse({ action: 'list' }).success, true)
+      assert.equal(localSchema.safeParse({ action: 'nope' }).success, false)
+
+      const noWorkspace = await createMimoPlugin({
+        tool: makeTool(),
+        input: {},
+        options: {},
+        env: { WIKI_DATA_DIR: bundle },
+      })
+      const failed = await noWorkspace.tool.wiki_local.execute({ action: 'list' }, ctx('s1'))
+      assert.equal(failed, 'Error: the current session has no workspace directory')
+    })
+  } finally {
+    if (previous === undefined) delete process.env.WIKI_LANG
+    else process.env.WIKI_LANG = previous
+  }
+})

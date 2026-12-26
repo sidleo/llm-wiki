@@ -1,3 +1,5 @@
+import './locale-zh.mjs'
+
 /**
  * tests/dsh-config-test.mjs —— DSH 宿主半配置界面验收（mock 宿主，无需 dsh 运行时）。
  *

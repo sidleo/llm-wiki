@@ -1,3 +1,5 @@
+import './locale-zh.mjs'
+
 /**
  * tests/dsh-mock-test.mjs —— DSH 插件宿主无关验证（mock ctx）。
  *

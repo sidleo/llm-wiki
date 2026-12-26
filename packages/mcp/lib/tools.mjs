@@ -13,6 +13,7 @@ import { dirname } from 'node:path'
 import { DEFAULTS, MCP_VERSION, PRODUCER } from './config.mjs'
 import { buildContextText } from './instructions.mjs'
 import { formatGitResult } from './format.mjs'
+import { t as tr } from '../vendor-core/lib/i18n.mjs'
 
 /**
  * 「何时必须查库」触发段（MCP 独有，前置到读类工具描述的第一行）。
@@ -26,8 +27,10 @@ import { formatGitResult } from './format.mjs'
  * （表结构/取数口径/接口约定/审批流程…）的触发条件属于**数据**，写在 bundle 的
  * APPEND_SYSTEM_PROMPT.md 里，随库分发，不写进仓库文案。
  */
-const WHEN_TO_USE =
-  '【何时用】要引用既有事实或结构、要遵守既有约定或口径、动手前有既有做法与红线、出现对不上或不一致要排查，或用户提到「按我们的规定」「上次那个坑」时 —— 必须先调用本工具查库，不要凭记忆回答。'
+const whenToUse = () => tr(
+  '【何时用】要引用既有事实或结构、要遵守既有约定或口径、动手前有既有做法与红线、出现对不上或不一致要排查，或用户提到「按我们的规定」「上次那个坑」时 —— 必须先调用本工具查库，不要凭记忆回答。',
+  '【When to use】When you need to cite an existing fact or structure, follow an established convention or definition, act on a known practice or red line, investigate a mismatch or inconsistency, or the user mentions “per our rules” or “the pitfall from last time” — you MUST consult the knowledge base with this tool first. Do not answer from memory.',
+)
 
 /**
  * `-> <路径>` 的用法说明（概念行尾那段的含义），**与 DSH 形态逐字一致**。
@@ -37,11 +40,13 @@ const WHEN_TO_USE =
  * 含空格的路径随即被 CommonMark 截断成死链）。parity.test.mjs 会逐字节对拍 DSH，
  * 所以这段文案必须与 `packages/dsh/wiki.mjs` 保持同一份（改一处必须同步另一处）。
  */
-const REF_NOTE_TAIL =
-  '的 `-> <路径>` 是该条目的真实文件路径，引用时用 `[标题](<路径>)` 原样复制（尖括号必须保留）。'
+const refNoteTail = () => tr(
+  '的 `-> <路径>` 是该条目的真实文件路径，引用时用 `[标题](<路径>)` 原样复制（尖括号必须保留）。',
+  ' end with `-> <path>`, the entry’s real file path; when citing it, copy `[Title](<path>)` verbatim (keep the angle brackets).',
+)
 
 function strErr(e) {
-  return { text: `错误：${e && e.message ? e.message : String(e)}` }
+  return { text: tr(`错误：${e && e.message ? e.message : String(e)}`, `Error: ${e && e.message ? e.message : String(e)}`) }
 }
 
 /**
@@ -65,7 +70,7 @@ function overview(core, tree, scopeNote) {
     }
   }
   const total = (Array.isArray(tree) ? tree : []).reduce((n, t) => n + (t.concepts ? t.concepts.length : 0), 0)
-  lines.push(`\n共 ${total} 个概念。`)
+  lines.push(tr(`\n共 ${total} 个概念。`, `\n${total} ${total === 1 ? 'concept' : 'concepts'} in total.`))
   return lines.join('\n')
 }
 
@@ -158,7 +163,10 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   }
 
   const needConfirmed = (reason) => ({
-    text: `该写入需用户确认（AGENTS.md 门控规则：${reason || '内容需 human 确认'}）。请先向用户展示拟改动内容并获得明确同意，同意后以 confirmed: true 重新调用（写入将带 verified: {by: human:<user>}）。`,
+    text: tr(
+      `该写入需用户确认（AGENTS.md 门控规则：${reason || '内容需 human 确认'}）。请先向用户展示拟改动内容并获得明确同意，同意后以 confirmed: true 重新调用（写入将带 verified: {by: human:<user>}）。`,
+      `This write requires user confirmation (AGENTS.md gate rule: ${reason || 'content requires human confirmation'}). First show the proposed change to the user and get explicit consent; then call again with confirmed: true (the write will include verified: {by: human:<user>}).`,
+    ),
   })
 
   const tools = new Map()
@@ -172,23 +180,32 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   add(
     'wiki_list',
     [
-      WHEN_TO_USE,
-      '列出 llm-wiki 知识库（OKF v0.2 bundle）的目录概览（目录 → 概念数 + 类型分布 + 少量示例）。',
-      '【硬要求】做任何知识相关工作的第一步，必须先调用本工具看全貌，再决定下一步。',
-      '本工具只给目录概览，不给全部条目：取具体内容用 wiki_search，已知 id 用 wiki_get。',
+      whenToUse(),
+      tr(
+        '列出 llm-wiki 知识库（OKF v0.2 bundle）的目录概览（目录 → 概念数 + 类型分布 + 少量示例）。',
+        'Show a directory overview of the llm-wiki knowledge base (OKF v0.2 bundle): directories → concept counts, type distribution, and a few examples.',
+      ),
+      tr(
+        '【硬要求】做任何知识相关工作的第一步，必须先调用本工具看全貌，再决定下一步。',
+        '【Hard requirement】As the first step of any knowledge-related work, call this tool to see the full picture before deciding what to do next.',
+      ),
+      tr(
+        '本工具只给目录概览，不给全部条目：取具体内容用 wiki_search，已知 id 用 wiki_get。',
+        'This tool only returns the directory overview, not every entry: use wiki_search for specific content, and wiki_get when you already know the id.',
+      ),
     ],
     {
       type: 'object',
       properties: {
-        type: { type: 'string', description: '按 type 过滤（如 Table / Attested Computation / Pitfall）' },
-        status: { type: 'string', description: '按 status 过滤（draft/stable/deprecated）' },
+        type: { type: 'string', description: tr('按 type 过滤（如 Table / Attested Computation / Pitfall）', 'Filter by type (e.g. Table / Attested Computation / Pitfall)') },
+        status: { type: 'string', description: tr('按 status 过滤（draft/stable/deprecated）', 'Filter by status (draft/stable/deprecated)') },
       },
     },
     async (args = {}) => {
       try {
         const dataDir = (await resolveActive()).path
         const tree = await core.listBundle(dataDir, { type: args.type, status: args.status })
-        if (!tree.length) return { text: '（知识库为空或过滤后无概念）' }
+        if (!tree.length) return { text: tr('（知识库为空或过滤后无概念）', '(The knowledge base is empty or no concepts match the filter)') }
         // 目录概览而非平铺：平铺会撞 maxGetChars 被**字符级硬切**（实测真实库 364 概念
         // 只完整给出 184 个，180 个静默丢失），违背「第一步看全貌」的定位。渲染层改，
         // listBundle 结构不变（config 页体检与 wiki_lint 仍依赖完整 tree）。
@@ -202,29 +219,41 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   add(
     'wiki_search',
     [
-      WHEN_TO_USE,
-      '搜索 llm-wiki 知识库：匹配 frontmatter（type/title/description/tags）+ 正文；支持词元拆分与量词后缀兜底；强匹配标 ★ 排前。',
-      '支持 type 与 tag 过滤。未命中会提示用 wiki_list / wiki_lint。',
-      `结果行尾${REF_NOTE_TAIL}`,
+      whenToUse(),
+      tr(
+        '搜索 llm-wiki 知识库：匹配 frontmatter（type/title/description/tags）+ 正文；支持词元拆分与量词后缀兜底；强匹配标 ★ 排前。',
+        'Search the llm-wiki knowledge base across frontmatter (type/title/description/tags) and body text; supports token splitting and a suffix fallback for unit words; strong matches are marked ★ and ranked first.',
+      ),
+      tr(
+        '支持 type 与 tag 过滤。未命中会提示用 wiki_list / wiki_lint。',
+        'Supports type and tag filters. On no match, suggests wiki_list / wiki_lint.',
+      ),
+      tr(
+        `结果行尾${refNoteTail()}`,
+        `Each result line ends with \`-> <path>\`, the entry’s real file path; when citing it, copy \`[Title](<path>)\` verbatim (keep the angle brackets).`,
+      ),
     ],
     {
       type: 'object',
       properties: {
-        query: { type: 'string', description: '关键词（可空格分隔多词，任一词命中即命中）' },
-        type: { type: 'string', description: '限定 type' },
-        tag: { type: 'string', description: '限定标签（tags 精确包含）' },
-        limit: { type: 'number', description: '最多返回条数（默认 20）' },
+        query: { type: 'string', description: tr('关键词（可空格分隔多词，任一词命中即命中）', 'Keywords (space-separated; any term may match)') },
+        type: { type: 'string', description: tr('限定 type', 'Restrict to this type') },
+        tag: { type: 'string', description: tr('限定标签（tags 精确包含）', 'Restrict to this tag (exact membership in tags)') },
+        limit: { type: 'number', description: tr('最多返回条数（默认 20）', 'Maximum number of results (default 20)') },
       },
       required: ['query'],
     },
     async (args = {}) => {
       try {
         const q = String(args.query || '').trim()
-        if (!q) return { text: 'query 不能为空' }
+        if (!q) return { text: tr('query 不能为空', 'query must not be empty') }
         const dataDir = (await resolveActive()).path
         const graph = await core.buildGraph(dataDir)
         const res = core.searchGraph(graph, q, { type: args.type, tag: args.tag, limit: Number(args.limit) || 20 })
-        if (!res.length) return { text: '无匹配。若你正在用的知识确实不在库中，这是主动记录信号——用 wiki_create 建概念（探查类事实可直接记；口径/约定类先向用户展示确认）。也可 wiki_list 看全貌或 wiki_lint 看缺失清单。' }
+        if (!res.length) return { text: tr(
+          '无匹配。若你正在用的知识确实不在库中，这是主动记录信号——用 wiki_create 建概念（探查类事实可直接记；口径/约定类先向用户展示确认）。也可 wiki_list 看全貌或 wiki_lint 看缺失清单。',
+          'No matches. If the knowledge you need is genuinely not in the base, treat this as a signal to record it — use wiki_create to add a concept (exploratory facts can be recorded directly; metrics and conventions should be shown to the user for confirmation first). You can also use wiki_list for an overview or wiki_lint for a gap list.',
+        ) }
         const lines = res.map((r) => `${ref(dataDir, r, { typePrefix: r.strong ? '★' : '' })}\n    ${r.description || ''}`)
         return { text: lines.join('\n').slice(0, limits.maxGetChars) }
       } catch (e) { return strErr(e) }
@@ -234,18 +263,27 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   // ──────────────────────────── wiki_get ────────────────────────────
   add(
     'wiki_get',
-    `${WHEN_TO_USE}\n读取单个概念完整正文（id 或 title）。自动附 backlinks：引用它的概念（坑点/口径等），无需额外字段。\n标题行与 backlinks 行尾${REF_NOTE_TAIL}`,
+    tr(
+      `${whenToUse()}\n读取单个概念完整正文（id 或 title）。自动附 backlinks：引用它的概念（坑点/口径等），无需额外字段。\n标题行与 backlinks 行尾${refNoteTail()}`,
+      `${whenToUse()}\nRead a full concept by id or title. Automatically includes backlinks: concepts that reference it (pitfalls, definitions, etc.), with no extra fields needed.\nTitle and backlink lines${refNoteTail()}`,
+    ),
     {
       type: 'object',
-      properties: { id: { type: 'string', description: 'Concept ID（如 tables/orders）或 title' } },
+      properties: { id: { type: 'string', description: tr('Concept ID（如 tables/orders）或 title', 'Concept ID (e.g. tables/orders) or title') } },
       required: ['id'],
     },
     async (args = {}) => {
       try {
         const dataDir = (await resolveActive()).path
         const got = await core.getConcept(dataDir, args.id)
-        if (!got) return { text: `未找到: ${args.id}。若这是你工作中真实存在的概念，可用 wiki_create 主动补录（探查类事实可直接记）。或 wiki_list 看全貌。` }
-        if (got.ambiguous) return { text: `标题「${args.id}」有多个候选: ${got.candidates.join(', ')}。请用完整 id。` }
+        if (!got) return { text: tr(
+          `未找到: ${args.id}。若这是你工作中真实存在的概念，可用 wiki_create 主动补录（探查类事实可直接记）。或 wiki_list 看全貌。`,
+          `Not found: ${args.id}. If this concept genuinely exists in your work, use wiki_create to add it (exploratory facts can be recorded directly). Or use wiki_list for an overview.`,
+        ) }
+        if (got.ambiguous) return { text: tr(
+          `标题「${args.id}」有多个候选: ${got.candidates.join(', ')}。请用完整 id。`,
+          `Title "${args.id}" has multiple candidates: ${got.candidates.join(', ')}. Please use the full id.`,
+        ) }
         const lines = [
           `${ref(dataDir, got, { typePrefix: '# ' })}`,
           `type: ${got.type}${got.meta.status ? ` | status: ${got.meta.status}` : ''}${got.meta.runtime ? ` | runtime: ${got.meta.runtime}` : ''}`,
@@ -253,7 +291,7 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
           got.desc || '',
           '',
           `--- backlinks (${got.backlinks.length}) ---`,
-          ...(got.backlinks.length ? got.backlinks.map((b) => `  ${ref(dataDir, b)}`) : ['  （无入链）']),
+          ...(got.backlinks.length ? got.backlinks.map((b) => `  ${ref(dataDir, b)}`) : [tr('  （无入链）', '  (no incoming links)')]),
           '',
           '--- body ---',
           got.body.trim(),
@@ -267,24 +305,33 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   add(
     'wiki_create',
     [
-      '新增概念到 llm-wiki 知识库（纯 OKF frontmatter：type 必填 + title/description/tags/…）。',
-      '完整字段说明查 wiki help frontmatter：sources（来源，{id,resource,…}，正文用[^id]引用）/ stale_after（绝对过期时刻 ISO8601）/ status 按需手写；generated 与 verified 由 confirmed 自动维护，一般不用手写。',
-      '写入门控：是否需要用户确认，完全由目标目录 AGENTS.md 的「## 门控」声明决定（该声明列出需 human 确认的 type；未声明则全部自动记录）。各分类可自行定义；confirmed: true 调用带 human verified。',
-      '写入后自动维护 log.md 与 index.md。',
+      tr(
+        '新增概念到 llm-wiki 知识库（纯 OKF frontmatter：type 必填 + title/description/tags/…）。',
+        'Add a concept to the llm-wiki knowledge base (pure OKF frontmatter: type required + title/description/tags/…).',
+      ),
+      tr(
+        '完整字段说明查 wiki help frontmatter：sources（来源，{id,resource,…}，正文用[^id]引用）/ stale_after（绝对过期时刻 ISO8601）/ status 按需手写；generated 与 verified 由 confirmed 自动维护，一般不用手写。',
+        'For full field docs, run wiki help frontmatter: sources (sources, {id,resource,…}, cited in the body with [^id]) / stale_after (absolute expiry, ISO 8601) / status when needed; generated and verified are maintained automatically, so you rarely write them by hand.',
+      ),
+      tr(
+        '写入门控：是否需要用户确认，完全由目标目录 AGENTS.md 的「## 门控」声明决定（该声明列出需 human 确认的 type；未声明则全部自动记录）。各分类可自行定义；confirmed: true 调用带 human verified。',
+        'Write gate: whether user confirmation is required is determined entirely by the `## 门控` declaration in the target directory’s AGENTS.md (it lists the types requiring human confirmation; if absent, everything is auto-recorded). Each category can define its own rules; confirmed: true writes human verified.',
+      ),
+      tr('写入后自动维护 log.md 与 index.md。', 'Automatically maintains log.md and index.md after writing.'),
     ],
     {
       type: 'object',
       additionalProperties: false,
       properties: {
-        path: { type: 'string', description: 'Concept ID（bundle 相对路径，不含 .md，如 tables/orders 或 术语表/发布流程）' },
-        type: { type: 'string', description: 'OKF type，必填（Table / Attested Computation / Pitfall / Reference / Metric / Playbook…）' },
-        title: { type: 'string', description: '显示名，缺省用文件名' },
-        description: { type: 'string', description: '一句话摘要' },
-        body: { type: 'string', description: 'markdown 正文（# Schema / # Computation / # Gotchas…）' },
-        tags: { type: 'string', description: '逗号分隔标签' },
+        path: { type: 'string', description: tr('Concept ID（bundle 相对路径，不含 .md，如 tables/orders 或 术语表/发布流程）', 'Concept ID (bundle-relative path, omit .md, e.g. tables/orders or glossary/release-process)') },
+        type: { type: 'string', description: tr('OKF type，必填（Table / Attested Computation / Pitfall / Reference / Metric / Playbook…）', 'OKF type, required (Table / Attested Computation / Pitfall / Reference / Metric / Playbook…)') },
+        title: { type: 'string', description: tr('显示名，缺省用文件名', 'Display name; defaults to the file name') },
+        description: { type: 'string', description: tr('一句话摘要', 'One-sentence summary') },
+        body: { type: 'string', description: tr('markdown 正文（# Schema / # Computation / # Gotchas…）', 'Markdown body (# Schema / # Computation / # Gotchas…)') },
+        tags: { type: 'string', description: tr('逗号分隔标签', 'Comma-separated tags') },
         status: { type: 'string', description: 'draft/stable/deprecated' },
-        confirmed: { type: 'boolean', description: 'true=用户已确认（写入带 human verified）' },
-        user: { type: 'string', description: '确认人标识，形如 alice' },
+        confirmed: { type: 'boolean', description: tr('true=用户已确认（写入带 human verified）', 'true = user confirmed (writes human verified)') },
+        user: { type: 'string', description: tr('确认人标识，形如 alice', 'Confirmer identifier, e.g. alice') },
       },
       required: ['path', 'type'],
     },
@@ -296,7 +343,9 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
         // 链上无声明则默认全部自动记录——通用库不做任何 type 硬编码假设）
         const gate = await core.gateForType(dataDir, dir, args.type)
         if (gate.needConfirm && !args.confirmed) {
-          return needConfirmed(gate.via ? `目录规则 ${gate.via} 要求 ${args.type} 类写入需 human 确认` : `${args.type} 类写入需 human 确认`)
+          return needConfirmed(gate.via
+            ? tr(`目录规则 ${gate.via} 要求 ${args.type} 类写入需 human 确认`, `Directory rule ${gate.via} requires human confirmation for writes of type ${args.type}`)
+            : tr(`${args.type} 类写入需 human 确认`, `Writes of type ${args.type} require human confirmation`))
         }
         const created = await core.createConcept(dataDir, {
           id: args.path,
@@ -313,7 +362,7 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
             version,
           },
         })
-        return { text: `已创建 ${created.id}${absSuffix(core, dataDir, created.id)}${core.formatLinkReport(created.linkReport)}` }
+        return { text: tr(`已创建 ${created.id}${absSuffix(core, dataDir, created.id)}${core.formatLinkReport(created.linkReport)}`, `Created ${created.id}${absSuffix(core, dataDir, created.id)}${core.formatLinkReport(created.linkReport)}`) }
       } catch (e) { return strErr(e) }
     },
   )
@@ -321,14 +370,14 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   // ──────────────────────────── wiki_update ────────────────────────────
   add(
     'wiki_update',
-    '更新已有概念：只更新传入字段；trust 自动刷新；confirmed 追加 human verified。',
+    tr('更新已有概念：只更新传入字段；trust 自动刷新；confirmed 追加 human verified。', 'Update an existing concept: only supplied fields change; trust is refreshed automatically; confirmed appends human verified.'),
     {
       type: 'object',
       properties: {
         id: { type: 'string', description: 'Concept ID' },
         title: { type: 'string' }, description: { type: 'string' }, body: { type: 'string' },
         type: { type: 'string' }, status: { type: 'string' }, tags: { type: 'string' },
-        confirmed: { type: 'boolean', description: 'true=用户已确认' },
+        confirmed: { type: 'boolean', description: tr('true=用户已确认', 'true = user confirmed') },
         user: { type: 'string' },
       },
       required: ['id'],
@@ -343,7 +392,7 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
           opts: { confirmed: args.confirmed === true, user: args.user || 'human:unknown', producer, version },
         }
         const updated = await core.updateConcept(dataDir, args.id, patch)
-        return { text: `已更新 ${args.id}${absSuffix(core, dataDir, args.id)}${core.formatLinkReport(updated.linkReport)}` }
+        return { text: tr(`已更新 ${args.id}${absSuffix(core, dataDir, args.id)}${core.formatLinkReport(updated.linkReport)}`, `Updated ${args.id}${absSuffix(core, dataDir, args.id)}${core.formatLinkReport(updated.linkReport)}`) }
       } catch (e) { return strErr(e) }
     },
   )
@@ -351,13 +400,16 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   // ──────────────────────────── wiki_validate ────────────────────────────
   add(
     'wiki_validate',
-    '校验知识库是否 OKF v0.2 合规（每个非保留 .md 有 frontmatter + 非空 type；保留文件结构）。缺可选字段/断链不判失败。',
+    tr(
+      '校验知识库是否 OKF v0.2 合规（每个非保留 .md 有 frontmatter + 非空 type；保留文件结构）。缺可选字段/断链不判失败。',
+      'Validate that the knowledge base complies with OKF v0.2 (every non-reserved .md has frontmatter + non-empty type; reserved files follow their structure). Missing optional fields or broken links do not fail validation.',
+    ),
     { type: 'object', properties: {} },
     async () => {
       try {
         const dataDir = (await resolveActive()).path
         const v = await core.validateBundle(dataDir)
-        const lines = [v.ok ? 'OKF v0.2 合规 ✓' : '不合规：']
+        const lines = [v.ok ? tr('OKF v0.2 合规 ✓', 'OKF v0.2 compliant ✓') : tr('不合规：', 'Not compliant:')]
         for (const e of v.errors) lines.push('ERROR ' + e)
         for (const w of v.warnings) lines.push('warn ' + w)
         return { text: lines.join('\n') }
@@ -368,12 +420,15 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   // ──────────────────────────── wiki_lint ────────────────────────────
   add(
     'wiki_lint',
-    '知识库体检：断链（提及但无目标，=未写入知识）、模糊链接（路径已失效/靠短名命中，fix 可改写）、孤儿页、过期（stale_after）、缺 index、缺 description、重复标题。',
+    tr(
+      '知识库体检：断链（提及但无目标，=未写入知识）、模糊链接（路径已失效/靠短名命中，fix 可改写）、孤儿页、过期（stale_after）、缺 index、缺 description、重复标题。',
+      'Knowledge base health check: broken links (mentioned but no target = knowledge not yet written), fuzzy links (stale path / matched by short name; fix can rewrite them), orphan pages, stale pages (stale_after), missing index, missing description, duplicate titles.',
+    ),
     {
       type: 'object',
       properties: {
-        fix: { type: 'boolean', description: 'true=顺带改写模糊链接（默认只返回将改写的清单）' },
-        apply: { type: 'boolean', description: '配合 fix：true 才真正落盘，缺省干跑' },
+        fix: { type: 'boolean', description: tr('true=顺带改写模糊链接（默认只返回将改写的清单）', 'true = also rewrite fuzzy links (by default only returns the pending list)') },
+        apply: { type: 'boolean', description: tr('配合 fix：true 才真正落盘，缺省干跑', 'With fix: true writes changes to disk; default is a dry run') },
       },
     },
     async (args = {}) => {
@@ -393,12 +448,15 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   // ──────────────────────────── wiki_ingest ────────────────────────────
   add(
     'wiki_ingest',
-    '登记外部源文件进知识库（copy 不改源，生成 type: Reference 来源概念页），供后续提炼写入。',
+    tr(
+      '登记外部源文件进知识库（copy 不改源，生成 type: Reference 来源概念页），供后续提炼写入。',
+      'Register an external source file into the knowledge base (copy only, source untouched; creates a type: Reference source concept) for later synthesis.',
+    ),
     {
       type: 'object',
       properties: {
-        source: { type: 'string', description: '外部源文件绝对路径' },
-        ref_dir: { type: 'string', description: '登记目录（缺省 references）' },
+        source: { type: 'string', description: tr('外部源文件绝对路径', 'Absolute path to the external source file') },
+        ref_dir: { type: 'string', description: tr('登记目录（缺省 references）', 'Reference directory (default references)') },
       },
       required: ['source'],
     },
@@ -406,7 +464,10 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
       try {
         const dataDir = (await resolveActive()).path
         const r = await core.ingestSource(dataDir, { source: args.source, refDir: args.ref_dir }, { producer, version })
-        return { text: `ingested → ${r.refPath}${r.existed ? ' (existed)' : ''}; 来源概念 ${r.sourceConceptId}` }
+        return { text: tr(
+          `ingested → ${r.refPath}${r.existed ? ' (existed)' : ''}; 来源概念 ${r.sourceConceptId}`,
+          `ingested → ${r.refPath}${r.existed ? ' (existed)' : ''}; source concept ${r.sourceConceptId}`,
+        ) }
       } catch (e) { return strErr(e) }
     },
   )
@@ -414,17 +475,20 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   // ──────────────────────────── wiki_deprecate ────────────────────────────
   add(
     'wiki_deprecate',
-    '目录级批量停用：把某目录（含子目录）下全部概念标 status: deprecated（数据零删除，可恢复）。',
+    tr(
+      '目录级批量停用：把某目录（含子目录）下全部概念标 status: deprecated（数据零删除，可恢复）。',
+      'Directory-level deprecation: mark all concepts in a directory (including subdirectories) status: deprecated (no data deleted; reversible).',
+    ),
     {
       type: 'object',
-      properties: { path: { type: 'string', description: '目录（bundle 相对，如 tables；空=全库）' } },
+      properties: { path: { type: 'string', description: tr('目录（bundle 相对，如 tables；空=全库）', 'Directory (bundle-relative, e.g. tables; empty = entire bundle)') } },
     },
     async (args = {}) => {
       try {
         const dataDir = (await resolveActive()).path
         const dir = String(args.path || '').replace(/^\/+|\/+$/g, '')
         const r = await core.deprecateDir(dataDir, dir)
-        return { text: `已停用 ${r.deprecated}/${r.total} 个概念` }
+        return { text: tr(`已停用 ${r.deprecated}/${r.total} 个概念`, `Deprecated ${r.deprecated}/${r.total} ${r.total === 1 ? 'concept' : 'concepts'}`) }
       } catch (e) { return strErr(e) }
     },
   )
@@ -432,10 +496,13 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   // ──────────────────────────── wiki_rules ────────────────────────────
   add(
     'wiki_rules',
-    `${WHEN_TO_USE}\n查看某目录生效的规则：APPEND_SYSTEM_PROMPT.md（行为规则，= 连接时经 instructions 下发的内容）+ AGENTS.md（门控/写入规则，向上遍历取最近、子覆盖父）。不带 path 时返回本 bundle 全部 APPEND + 根 AGENTS.md。写入前先看它确认门控。`,
+    tr(
+      `${whenToUse()}\n查看某目录生效的规则：APPEND_SYSTEM_PROMPT.md（行为规则，= 连接时经 instructions 下发的内容）+ AGENTS.md（门控/写入规则，向上遍历取最近、子覆盖父）。不带 path 时返回本 bundle 全部 APPEND + 根 AGENTS.md。写入前先看它确认门控。`,
+      `${whenToUse()}\nView the effective rules for a directory: APPEND_SYSTEM_PROMPT.md (behavioral rules = what is delivered via instructions at connect time) + AGENTS.md (gate/write rules, resolved upward to the nearest and overridden by children). With no path, returns all APPENDs in this bundle + the root AGENTS.md. Check it before writing to confirm the gate.`,
+    ),
     {
       type: 'object',
-      properties: { path: { type: 'string', description: '目录（bundle 相对，空=根；不传则返回全部 APPEND）' } },
+      properties: { path: { type: 'string', description: tr('目录（bundle 相对，空=根；不传则返回全部 APPEND）', 'Directory (bundle-relative; empty = root; omit to return all APPENDs)') } },
     },
     async (args = {}) => {
       try {
@@ -445,9 +512,14 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
           ? core.formatRuleContext(await core.ruleContextFor(dataDir, dir))
           : core.formatRuleContext(
               { dir: '', appends: await core.collectInjectPrompts(dataDir), rules: await core.resolveRules(dataDir, '') },
-              { title: '【本 bundle 全部规则】（APPEND 为行为规则，= 连接时经 instructions 下发的全文）' },
+              { title: tr(
+                '【本 bundle 全部规则】（APPEND 为行为规则，= 连接时经 instructions 下发的全文）',
+                '[All rules in this bundle] (APPEND files are behavioral rules = full text delivered via instructions at connect time)',
+              ) },
             )
-        return { text: (text || (dir ? `（${dir} 无生效规则）` : '（无规则：既无 APPEND_SYSTEM_PROMPT.md 也无 AGENTS.md）')).slice(0, limits.maxGetChars) }
+        return { text: (text || (dir
+          ? tr(`（${dir} 无生效规则）`, `(no effective rules for ${dir})`)
+          : tr('（无规则：既无 APPEND_SYSTEM_PROMPT.md 也无 AGENTS.md）', '(no rules: neither APPEND_SYSTEM_PROMPT.md nor AGENTS.md exists)'))).slice(0, limits.maxGetChars) }
       } catch (e) { return strErr(e) }
     },
   )
@@ -456,9 +528,15 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   add(
     'wiki_dirs',
     [
-      '查看全部 wiki 目录分支（命名 bundle）与当前激活项。',
-      'bundle 来源：注册表 ~/.agents/wiki-registry.json ∪ 宿主配置 dataDirs / WIKI_BUNDLES（同名宿主配置优先）；隐式 default = dataDir 兜底。',
-      '注册新目录：编辑注册表或宿主配置；切换用 wiki_use。详见 wiki_help bundle。',
+      tr('查看全部 wiki 目录分支（命名 bundle）与当前激活项。', 'List all wiki directory branches (named bundles) and the currently active one.'),
+      tr(
+        'bundle 来源：注册表 ~/.agents/wiki-registry.json ∪ 宿主配置 dataDirs / WIKI_BUNDLES（同名宿主配置优先）；隐式 default = dataDir 兜底。',
+        'Bundle sources: registry ~/.agents/wiki-registry.json ∪ host config dataDirs / WIKI_BUNDLES (host config wins on duplicate names); implicit default = dataDir fallback.',
+      ),
+      tr(
+        '注册新目录：编辑注册表或宿主配置；切换用 wiki_use。详见 wiki_help bundle。',
+        'Register a new directory: edit the registry or host config; switch with wiki_use. See wiki_help bundle.',
+      ),
     ],
     { type: 'object', properties: {} },
     async () => {
@@ -466,11 +544,14 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
         const rows = await core.listBundles(config)
         const active = await globalActive()
         const lines = rows.map((r) => {
-          const m = r.active ? '  ← 全局默认' : ''
+          const m = r.active ? tr('  ← 全局默认', '  ← global default') : ''
           return `[${r.name}] ${r.path}${m}`
         })
-        lines.push('', `当前生效目录：${active.path}`)
-        lines.push('', '切换：wiki_use <name>；注册新目录：~/.agents/wiki-registry.json（详见 wiki_help bundle）。')
+        lines.push('', tr(`当前生效目录：${active.path}`, `Active directory: ${active.path}`))
+        lines.push('', tr(
+          '切换：wiki_use <name>；注册新目录：~/.agents/wiki-registry.json（详见 wiki_help bundle）。',
+          'Switch: wiki_use <name>; register a new directory: ~/.agents/wiki-registry.json (see wiki_help bundle).',
+        ))
         return { text: lines.join('\n').slice(0, limits.maxGetChars) }
       } catch (e) { return strErr(e) }
     },
@@ -480,13 +561,13 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   add(
     'wiki_use',
     [
-      '切换当前 wiki 目录分支（全局默认）。name = bundle 名（wiki_dirs 查看）或 default。',
-      '写注册表 active，影响所有形态与新会话。',
+      tr('切换当前 wiki 目录分支（全局默认）。name = bundle 名（wiki_dirs 查看）或 default。', 'Switch the current wiki directory branch (global default). name = bundle name (see wiki_dirs) or default.'),
+      tr('写注册表 active，影响所有形态与新会话。', 'Writes active to the registry; affects all forms and new sessions.'),
     ],
     {
       type: 'object',
       properties: {
-        name: { type: 'string', description: 'bundle 名（wiki_dirs 查看）或 default' },
+        name: { type: 'string', description: tr('bundle 名（wiki_dirs 查看）或 default', 'Bundle name (see wiki_dirs) or default') },
       },
       required: ['name'],
     },
@@ -495,7 +576,10 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
         const resolved = await core.resolveBundleRoot(config, { name: String(args.name) })
         await core.writeRegistryActive(resolved.name)
         invalidateCaches()
-        const lines = [`已切换到 ${resolved.name} → ${resolved.path}`, '（已设为全局默认，影响所有形态与新会话）']
+        const lines = [
+          tr(`已切换到 ${resolved.name} → ${resolved.path}`, `Switched to ${resolved.name} → ${resolved.path}`),
+          tr('（已设为全局默认，影响所有形态与新会话）', '(set as the global default; affects all forms and new sessions)'),
+        ]
         // MCP 的 instructions 只在连接时下发一次：把新库的规则随本次结果送达
         try {
           lines.push('', await buildContextText({ core, active: resolved, maxChars: limits.maxContextChars }))
@@ -510,10 +594,13 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   // ──────────────────────────── wiki_help ────────────────────────────
   add(
     'wiki_help',
-    '查 llm-wiki 机制文档：保留文件一览 / 怎么写目录 AGENTS.md / 怎么写 APPEND_SYSTEM_PROMPT.md（分类行为注入）/ OKF frontmatter 速查 / 门控判定逻辑 / 在线同步（Git 远端）。想给某分类加行为规则或门控时先查它。',
+    tr(
+      '查 llm-wiki 机制文档：保留文件一览 / 怎么写目录 AGENTS.md / 怎么写 APPEND_SYSTEM_PROMPT.md（分类行为注入）/ OKF frontmatter 速查 / 门控判定逻辑 / 在线同步（Git 远端）。想给某分类加行为规则或门控时先查它。',
+      'Look up llm-wiki mechanics documentation: reserved files / how to write directory AGENTS.md / how to write APPEND_SYSTEM_PROMPT.md (category behavior injection) / OKF frontmatter cheat sheet / gate logic / online sync (Git remote). Check it before adding behavior rules or gates to a category.',
+    ),
     {
       type: 'object',
-      properties: { topic: { type: 'string', description: '主题：quickstart | files | agents | append | frontmatter | gate | bundle | sync（缺省 quickstart）' } },
+      properties: { topic: { type: 'string', description: tr('主题：quickstart | files | agents | append | frontmatter | gate | bundle | sync（缺省 quickstart）', 'Topic: quickstart | files | agents | append | frontmatter | gate | bundle | sync (default quickstart)') } },
     },
     async (args = {}) => {
       try {
@@ -526,23 +613,29 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   add(
     'wiki_sync',
     [
-      '在线知识库同步（多台机器/多人/多个 agent 读写同一份 bundle）：本地目录 bundle 走 Git 远端。',
-      'status 看远端/分支/ahead-behind/脏文件/冲突；sync 提交+拉取合并+推送；pull 只拉；push 只推；init 挂远端并首推；clone 克隆远端。',
-      '冲突策略：index.md 本地重生成、log.md 取并集 → 永不阻塞；概念/AGENTS.md 两侧都改会停止同步并报清单，绝不 force/覆盖。',
-      '凭证与认证交给 git。详见 wiki_help sync。',
+      tr('在线知识库同步（多台机器/多人/多个 agent 读写同一份 bundle）：本地目录 bundle 走 Git 远端。', 'Online knowledge base sync (multiple machines / people / agents read and write the same bundle): local directory bundles use a Git remote.'),
+      tr(
+        'status 看远端/分支/ahead-behind/脏文件/冲突；sync 提交+拉取合并+推送；pull 只拉；push 只推；init 挂远端并首推；clone 克隆远端。',
+        'status shows remote/branch/ahead-behind/dirty files/conflicts; sync commits + fetches/merges + pushes; pull only pulls; push only pushes; init attaches a remote and pushes the first time; clone clones a remote.',
+      ),
+      tr(
+        '冲突策略：index.md 本地重生成、log.md 取并集 → 永不阻塞；概念/AGENTS.md 两侧都改会停止同步并报清单，绝不 force/覆盖。',
+        'Conflict strategy: index.md is regenerated locally and log.md is merged as a union → never blocks; if concepts/AGENTS.md changed on both sides, sync stops and reports the list, never forcing or overwriting.',
+      ),
+      tr('凭证与认证交给 git。详见 wiki_help sync。', 'Credentials and authentication are left to git. See wiki_help sync.'),
     ],
     {
       type: 'object',
       properties: {
-        action: { type: 'string', description: 'status=只读 | sync=双向同步 | pull=只拉 | push=只推 | init=初始化（git 远端） | clone=克隆 git 远端', enum: ['status', 'sync', 'pull', 'push', 'init', 'clone'] },
-        message: { type: 'string', description: 'git sync 时的提交信息（缺省自动生成）' },
-        bundle: { type: 'string', description: '目标命名 bundle（缺省=当前生效目录）' },
-        remote: { type: 'string', description: 'init：远端 URL' },
-        url: { type: 'string', description: 'clone：远端 URL' },
-        dir: { type: 'string', description: 'clone：本地目标目录（须不存在或为空）' },
-        name: { type: 'string', description: 'init/clone：同时注册为命名 bundle（各形态共享注册表）' },
-        use: { type: 'boolean', description: 'init/clone：注册后设为全局默认分支' },
-        branch: { type: 'string', description: 'init：初始分支名（缺省 main）' },
+        action: { type: 'string', description: tr('status=只读 | sync=双向同步 | pull=只拉 | push=只推 | init=初始化（git 远端） | clone=克隆 git 远端', 'status=read-only | sync=two-way sync | pull=pull only | push=push only | init=initialize (Git remote) | clone=clone Git remote'), enum: ['status', 'sync', 'pull', 'push', 'init', 'clone'] },
+        message: { type: 'string', description: tr('git sync 时的提交信息（缺省自动生成）', 'Commit message for git sync (auto-generated if omitted)') },
+        bundle: { type: 'string', description: tr('目标命名 bundle（缺省=当前生效目录）', 'Target named bundle (default = currently active directory)') },
+        remote: { type: 'string', description: tr('init：远端 URL', 'init: remote URL') },
+        url: { type: 'string', description: tr('clone：远端 URL', 'clone: remote URL') },
+        dir: { type: 'string', description: tr('clone：本地目标目录（须不存在或为空）', 'clone: local target directory (must not exist or must be empty)') },
+        name: { type: 'string', description: tr('init/clone：同时注册为命名 bundle（各形态共享注册表）', 'init/clone: also register as a named bundle (shared registry across forms)') },
+        use: { type: 'boolean', description: tr('init/clone：注册后设为全局默认分支', 'init/clone: set as global default after registering') },
+        branch: { type: 'string', description: tr('init：初始分支名（缺省 main）', 'init: initial branch name (default main)') },
       },
       required: ['action'],
     },
@@ -551,7 +644,7 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
         const action = String(args.action || '')
 
         if (action === 'clone') {
-          if (!args.url || !args.dir) return { text: 'clone 需要 url 与 dir 参数。' }
+          if (!args.url || !args.dir) return { text: tr('clone 需要 url 与 dir 参数。', 'clone requires url and dir.') }
           const r = await core.gitClone(String(args.url), String(args.dir), { name: args.name, use: args.use === true })
           if (r.ok) invalidateCaches()
           return { text: formatGitResult(action, r) }
@@ -574,7 +667,10 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
           invalidateCaches()
           return { text: formatGitResult('init', { ...r, bundle: active }) }
         }
-        return { text: `未知 action「${args.action}」：可用 status | sync | pull | push | init | clone。` }
+        return { text: tr(
+          `未知 action「${args.action}」：可用 status | sync | pull | push | init | clone。`,
+          `Unknown action "${args.action}": use status | sync | pull | push | init | clone.`,
+        ) }
       } catch (e) { return strErr(e) }
     },
   )

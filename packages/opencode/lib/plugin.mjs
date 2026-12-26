@@ -21,7 +21,8 @@
 import { DEFAULTS, OPENCODE_VERSION, PRODUCER } from './config.mjs'
 import { createWiki } from './tools.mjs'
 import { createLocalWikiTool, resolveSessionDirectory } from './local-wiki.mjs'
-import { SECTION_TEXT, buildInjectedContext } from './instructions.mjs'
+import { buildSectionText, buildInjectedContext } from './instructions.mjs'
+import { t } from '../vendor-core/lib/i18n.mjs'
 
 /** 插件稳定 ID（Plugin.define 的 id，同时是 OpenCode 诊断/存储里的插件标识）。 */
 export const PLUGIN_ID = 'opencode-wiki'
@@ -29,6 +30,10 @@ export const PLUGIN_ID = 'opencode-wiki'
 /** 只属于 MCP 形态的说法 → OpenCode 形态的说法。 */
 const DESCRIPTION_REPLACEMENTS = [
   ['（行为规则，= 连接时经 instructions 下发的内容）', '（行为规则，= 每轮注入 system prompt 的内容）'],
+  [
+    '(behavioral rules = what is delivered via instructions at connect time)',
+    '(behavioral rules = injected into the system prompt every turn)',
+  ],
 ]
 
 /**
@@ -38,9 +43,12 @@ const DESCRIPTION_REPLACEMENTS = [
  */
 export function adaptDescription(text) {
   let s = String(text || '')
-  if (s.startsWith('【何时用】')) {
-    const i = s.indexOf('\n')
-    s = i >= 0 ? s.slice(i + 1) : ''
+  for (const prefix of ['【何时用】', '【When to use】']) {
+    if (s.startsWith(prefix)) {
+      const i = s.indexOf('\n')
+      s = i >= 0 ? s.slice(i + 1) : ''
+      break
+    }
   }
   for (const [from, to] of DESCRIPTION_REPLACEMENTS) s = s.split(from).join(to)
   return s
@@ -66,10 +74,20 @@ export function createOpenCodePlugin({
   producer = PRODUCER,
 } = {}) {
   if (!ctx || !ctx.tool || typeof ctx.tool.transform !== 'function') {
-    throw new Error('OpenCode V2 插件上下文缺少 ctx.tool.transform')
+    throw new Error(
+      t(
+        'OpenCode V2 插件上下文缺少 ctx.tool.transform',
+        'OpenCode V2 plugin context is missing ctx.tool.transform',
+      ),
+    )
   }
   if (!ctx.session || typeof ctx.session.hook !== 'function') {
-    throw new Error('OpenCode V2 插件上下文缺少 ctx.session.hook')
+    throw new Error(
+      t(
+        'OpenCode V2 插件上下文缺少 ctx.session.hook',
+        'OpenCode V2 plugin context is missing ctx.session.hook',
+      ),
+    )
   }
 
   const wiki = createWiki({ core, config, version, producer })
@@ -86,7 +104,12 @@ export function createOpenCodePlugin({
           const args = input && typeof input === 'object' && !Array.isArray(input) ? input : {}
           return toContent(await def.run(args))
         } catch (error) {
-          return { content: `错误：${error && error.message ? error.message : String(error)}` }
+          return {
+            content: t(
+              `错误：${error && error.message ? error.message : String(error)}`,
+              `Error: ${error && error.message ? error.message : String(error)}`,
+            ),
+          }
         }
       },
     })
@@ -124,7 +147,7 @@ export function createOpenCodePlugin({
       event.system.push({ type: 'text', text })
     } catch {
       try {
-        if (event && Array.isArray(event.system)) event.system.push({ type: 'text', text: SECTION_TEXT })
+        if (event && Array.isArray(event.system)) event.system.push({ type: 'text', text: buildSectionText() })
       } catch {
         // 连 system 都不可写时放弃本轮注入，不影响模型调用
       }

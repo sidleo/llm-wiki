@@ -1,3 +1,5 @@
+import './locale-zh.mjs'
+
 /**
  * tests/three-forms.test.mjs —— 三形态一致性验收。
  *

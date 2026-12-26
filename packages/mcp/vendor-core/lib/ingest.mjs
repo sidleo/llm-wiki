@@ -15,6 +15,7 @@ import { join, basename, dirname } from 'node:path'
 import { createConcept, nowIso } from './write.mjs'
 import { readConcept } from './bundle.mjs'
 import { appendLog, updateIndex } from './indexlog.mjs'
+import { t } from './i18n.mjs'
 
 function sanitizeName(s) {
   return String(s || '')
@@ -35,7 +36,7 @@ function sanitizeName(s) {
 export async function ingestSource(root, p, ingestOpts = {}) {
   const refDir = p.refDir || 'references'
   const name = sanitizeName(basename(p.source))
-  if (!name) throw new Error('无法从源文件名推导登记名')
+  if (!name) throw new Error(t('无法从源文件名推导登记名', 'Unable to derive a reference name from the source file name'))
   const rel = `${refDir}/${name}`
   const dest = join(root, rel)
   let existed = true
@@ -65,7 +66,7 @@ export async function ingestSource(root, p, ingestOpts = {}) {
       id: conceptId,
       type: 'Reference',
       title,
-      description: `原始来源登记：${stem}`,
+      description: t(`原始来源登记：${stem}`, `Registered source: ${stem}`),
       resource: `/${rel}`,
       body: `> Ingested from \`${p.source}\` at ${nowIso()}\n\n${firstLine.slice(0, 200)}`,
       opts: { producer: ingestOpts?.producer || 'llm-wiki', version: ingestOpts?.version || '0.1.0', logAction: false },

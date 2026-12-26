@@ -1,3 +1,5 @@
+import './locale-zh.mjs'
+
 /**
  * tests/dsh-import-path.test.mjs —— DSH 插件加载 core 的 Windows 路径回归。
  *

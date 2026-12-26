@@ -36,7 +36,7 @@
   "scripts": {
     "sync-vendor": "node scripts/sync-vendor.mjs",
     "check": "node --check server/wiki-mcp.mjs && node --check hooks/inject-context.mjs && node --check scripts/sync-vendor.mjs && node --check lib/config.mjs && node --check lib/core.mjs && node --check lib/instructions.mjs && node --check lib/local-wiki.mjs && node --check lib/claude-wiki.mjs && node --check lib/tools.mjs && node --check lib/format.mjs",
-    "test": "node --test test/*.test.mjs",
+    "test": "node --import ../../tests/locale-zh.mjs --test test/*.test.mjs",
     "prepack": "npm run sync-vendor"
   },
   "repository": {

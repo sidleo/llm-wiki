@@ -21,10 +21,12 @@ import { loadCore, PACKAGE_ROOT, VERSION } from "../lib/core.mjs";
 import { assemblePlugin, collectFiles, PLUGIN_NAME } from "../lib/plugin.mjs";
 import { validatePluginArchive, validatePluginDir } from "../lib/validate.mjs";
 import { createZip } from "../lib/zip.mjs";
+import { t } from "../vendor-core/lib/i18n.mjs";
 
 const DEFAULT_ZIP = `${PLUGIN_NAME}-plugin-${VERSION}.zip`;
 
-const HELP = `doubao-wiki ${VERSION} —— 豆包工作 llm-wiki 插件包
+function helpText() {
+  return t(`doubao-wiki ${VERSION} —— 豆包工作 llm-wiki 插件包
 
 用法:
   doubao-wiki [build] [--out DIR|FILE] [--json]
@@ -39,7 +41,23 @@ const HELP = `doubao-wiki ${VERSION} —— 豆包工作 llm-wiki 插件包
 
 上传: 豆包工作 → 市场 / 管理 → 添加 → 上传插件 → 选择 build 生成的 ZIP。
 插件内容 = 一个自带命令行的 Skill（skills/llm-wiki），不需要远程 MCP 服务或 API Key。
-`;
+`, `doubao-wiki ${VERSION} — Doubao Work llm-wiki plugin package
+
+Usage:
+  doubao-wiki [build] [--out DIR|FILE] [--json]
+  doubao-wiki check [--zip PATH | --dir PATH] [--json]
+  doubao-wiki instructions [--json]
+  doubao-wiki --version | --help
+
+Commands:
+  build         Build an uploadable plugin ZIP (default: packages/doubao/dist/${DEFAULT_ZIP})
+  check         Pre-upload self-check: package layout / plugin.json / Skill / icon / ZIP limits
+  instructions  Print the "standing instructions" text (optionally paste into project AGENTS.md or Doubao custom instructions)
+
+Upload: Doubao Work → Marketplace / Manage → Add → Upload plugin → select the ZIP built by build.
+Plugin contents = one Skill with a bundled CLI (skills/llm-wiki); no remote MCP server or API Key required.
+`);
+}
 
 function has(args, name) {
   return args.includes(name);
@@ -77,7 +95,7 @@ async function build(args) {
     if (!report.ok) {
       for (const error of report.errors) console.error("ERROR " + error);
       for (const warning of report.warnings) console.warn("WARN " + warning);
-      console.error("插件包未通过自检，未生成 ZIP。");
+      console.error(t("插件包未通过自检，未生成 ZIP。", "Plugin package failed self-check; ZIP was not generated."));
       process.exitCode = 1;
       return;
     }
@@ -109,10 +127,16 @@ async function build(args) {
       return;
     }
     for (const warning of report.warnings) console.warn("WARN " + warning);
-    console.log("已生成豆包插件包：" + out);
-    console.log("- 插件：" + report.name + " " + report.version + "｜文件 " + files.length + " 个｜" + bytes(zip.length) + "（ZIP 上限 16 MiB）");
-    console.log("- Skill：" + report.skills.join("、") + "（自带 CLI，无需远程 MCP）");
-    console.log("- 上传：豆包工作 → 市场/管理 → 添加 → 上传插件 → 选择上面的 ZIP");
+    console.log(t("已生成豆包插件包：", "Doubao plugin package generated: ") + out);
+    console.log(t(
+      "- 插件：" + report.name + " " + report.version + "｜文件 " + files.length + " 个｜" + bytes(zip.length) + "（ZIP 上限 16 MiB）",
+      "- Plugin: " + report.name + " " + report.version + " | " + files.length + " files | " + bytes(zip.length) + " (ZIP limit 16 MiB)",
+    ));
+    console.log(t(
+      "- Skill：" + report.skills.join("、") + "（自带 CLI，无需远程 MCP）",
+      "- Skills: " + report.skills.join(", ") + " (bundled CLI; no remote MCP required)",
+    ));
+    console.log(t("- 上传：豆包工作 → 市场/管理 → 添加 → 上传插件 → 选择上面的 ZIP", "- Upload: Doubao Work → Marketplace/Manage → Add → Upload plugin → select the ZIP above"));
   } finally {
     await rm(work, { recursive: true, force: true });
   }
@@ -142,13 +166,19 @@ async function check(args) {
   if (has(args, "--json")) {
     console.log(JSON.stringify(report, null, 2));
   } else {
-    console.log("豆包插件包自检：" + (report.ok ? "通过 ✓" : "未通过 ✗") + "（" + report.source + "）");
+    console.log(t(
+      "豆包插件包自检：" + (report.ok ? "通过 ✓" : "未通过 ✗") + "（" + report.source + "）",
+      "Doubao plugin package check: " + (report.ok ? "passed ✓" : "failed ✗") + " (" + report.source + ")",
+    ));
     for (const error of report.errors) console.log("ERROR " + error);
     for (const warning of report.warnings) console.log("WARN " + warning);
     if (report.ok) {
-      console.log("- 插件：" + report.name + " " + report.version);
-      console.log("- Skill：" + report.skills.join("、"));
-      console.log("- 文件：" + report.files.length + " 个，" + bytes(report.totalBytes || 0));
+      console.log(t("- 插件：", "- Plugin: ") + report.name + " " + report.version);
+      console.log(t("- Skill：", "- Skills: ") + report.skills.join(t("、", ", ")));
+      console.log(t(
+        "- 文件：" + report.files.length + " 个，" + bytes(report.totalBytes || 0),
+        "- Files: " + report.files.length + ", " + bytes(report.totalBytes || 0),
+      ));
     }
   }
   if (!report.ok) process.exitCode = 1;
@@ -166,11 +196,17 @@ async function instructions(args) {
     // 未注册也照常输出
   }
   const text = [
-    "命令说明：本插件的命令是 node \"<llm-wiki 技能目录>/scripts/wiki.mjs\" <子命令>（技能目录即插件安装后的 skills/llm-wiki；PATH 里有 wiki 时也可直接用）。下文提到 wiki 时，均指这一条命令。",
+    t(
+      "命令说明：本插件的命令是 node \"<llm-wiki 技能目录>/scripts/wiki.mjs\" <子命令>（技能目录即插件安装后的 skills/llm-wiki；PATH 里有 wiki 时也可直接用）。下文提到 wiki 时，均指这一条命令。",
+      "Command note: this plugin's command is node \"<llm-wiki skill dir>/scripts/wiki.mjs\" <subcommand> (the skill dir is skills/llm-wiki after installing the plugin; if wiki is on PATH you can use it directly too). Any mention of wiki below refers to this command.",
+    ),
     "",
     core.buildAgentPrompt({ name, path }),
     "",
-    "个人插件 hooks 当前只支持拦截/反馈、不能注入上下文；把上面这段写进项目主文件夹的 AGENTS.md，或豆包的「设置 → 自定义指令」，即可每轮生效。",
+    t(
+      "个人插件 hooks 当前只支持拦截/反馈、不能注入上下文；把上面这段写进项目主文件夹的 AGENTS.md，或豆包的「设置 → 自定义指令」，即可每轮生效。",
+      "Personal plugin hooks currently only support interception/feedback and cannot inject context; paste the text above into the project's main-folder AGENTS.md or Doubao's \"Settings → Custom Instructions\" to make it apply on every turn.",
+    ),
   ].join("\n");
   if (has(args, "--json")) console.log(JSON.stringify({ text }, null, 2));
   else console.log(text);
@@ -179,7 +215,7 @@ async function instructions(args) {
 async function main() {
   const argv = process.argv.slice(2);
   if (has(argv, "--help") || has(argv, "-h")) {
-    console.log(HELP);
+    console.log(helpText());
     return;
   }
   if (has(argv, "--version") || has(argv, "-v")) {
@@ -191,10 +227,13 @@ async function main() {
   if (command === "build") return build(args);
   if (command === "check") return check(args);
   if (command === "instructions") return instructions(args);
-  throw new Error("未知命令：" + command + "（可用 build / check / instructions；--help 看用法）");
+  throw new Error(t(
+    "未知命令：" + command + "（可用 build / check / instructions；--help 看用法）",
+    "Unknown command: " + command + " (available: build / check / instructions; run --help for usage)",
+  ));
 }
 
 main().catch((error) => {
-  console.error("错误：" + (error && error.message ? error.message : String(error)));
+  console.error(t("错误：", "Error: ") + (error && error.message ? error.message : String(error)));
   process.exit(1);
 });

@@ -23,9 +23,9 @@
     "node": ">=18.0.0"
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs && node --test ../codex/test/*.test.mjs",
-    "test:compat": "node --test test/compat.test.mjs",
-    "test:live": "node --test test/traecli.test.mjs"
+        "test": "node --import ../../tests/locale-zh.mjs --test test/*.test.mjs && node --import ../../tests/locale-zh.mjs --test ../codex/test/*.test.mjs",
+        "test:compat": "node --import ../../tests/locale-zh.mjs --test test/compat.test.mjs",
+        "test:live": "node --import ../../tests/locale-zh.mjs --test test/traecli.test.mjs"
   },
   "repository": {
     "type": "git",

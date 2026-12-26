@@ -6,6 +6,7 @@
  */
 
 import { readFile } from "node:fs/promises";
+import { t } from "../vendor-core/lib/i18n.mjs";
 
 const SIG_LOCAL = 0x04034b50;
 const SIG_CENTRAL = 0x02014b50;
@@ -108,13 +109,13 @@ export function readZip(buffer) {
       break;
     }
   }
-  if (eocd < 0) throw new Error("不是有效的 ZIP：找不到 EOCD");
+  if (eocd < 0) throw new Error(t("不是有效的 ZIP：找不到 EOCD", "Not a valid ZIP: EOCD not found"));
   const count = buffer.readUInt16LE(eocd + 10);
   const centralOffset = buffer.readUInt32LE(eocd + 16);
   const entries = [];
   let cursor = centralOffset;
   for (let i = 0; i < count; i++) {
-    if (buffer.readUInt32LE(cursor) !== SIG_CENTRAL) throw new Error("ZIP 中央目录损坏");
+    if (buffer.readUInt32LE(cursor) !== SIG_CENTRAL) throw new Error(t("ZIP 中央目录损坏", "Corrupt ZIP central directory"));
     const method = buffer.readUInt16LE(cursor + 10);
     const crc = buffer.readUInt32LE(cursor + 16);
     const compressedSize = buffer.readUInt32LE(cursor + 20);
@@ -124,13 +125,16 @@ export function readZip(buffer) {
     const commentLen = buffer.readUInt16LE(cursor + 32);
     const localOffset = buffer.readUInt32LE(cursor + 42);
     const path = buffer.subarray(cursor + 46, cursor + 46 + nameLen).toString("utf8");
-    if (method !== 0) throw new Error(`ZIP 条目 ${path} 使用了不支持的压缩方式（method ${method}）`);
+    if (method !== 0) throw new Error(t(
+      `ZIP 条目 ${path} 使用了不支持的压缩方式（method ${method}）`,
+      `ZIP entry ${path} uses an unsupported compression method (method ${method})`,
+    ));
     const localNameLen = buffer.readUInt16LE(localOffset + 26);
     const localExtraLen = buffer.readUInt16LE(localOffset + 28);
     const dataStart = localOffset + 30 + localNameLen + localExtraLen;
     const data = buffer.subarray(dataStart, dataStart + compressedSize);
-    if (data.length !== size) throw new Error(`ZIP 条目 ${path} 大小不一致`);
-    if (crc32(data) !== crc) throw new Error(`ZIP 条目 ${path} CRC 校验失败`);
+    if (data.length !== size) throw new Error(t(`ZIP 条目 ${path} 大小不一致`, `ZIP entry ${path} size mismatch`));
+    if (crc32(data) !== crc) throw new Error(t(`ZIP 条目 ${path} CRC 校验失败`, `ZIP entry ${path} CRC check failed`));
     entries.push({ path, data });
     cursor += 46 + nameLen + extraLen + commentLen;
   }

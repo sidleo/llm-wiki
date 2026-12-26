@@ -1,3 +1,5 @@
+import './locale-zh.mjs'
+
 /**
  * tests/overview.test.mjs —— 「wiki_list 全量清单 + 按行截断」回归测试。
  *

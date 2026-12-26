@@ -18,6 +18,8 @@
  * （dsh wiki.mjs 的 /api/dsh-wiki 路由）与 wiki_lint 仍依赖完整 tree。
  */
 
+import { t as tr } from './i18n.mjs'
+
 /**
  * 渲染全量清单。
  *
@@ -31,8 +33,11 @@ export function renderOverview(tree, { scopeNote = '' } = {}) {
   const total = dirs.reduce((n, d) => n + (d.concepts ? d.concepts.length : 0), 0)
   const lines = []
 
-  const head = `知识库清单（${dirs.length} 个目录 / ${total} 个概念）`
-  lines.push(scopeNote ? `${head}　筛选：${scopeNote}` : head)
+  const head = tr(
+    `知识库清单（${dirs.length} 个目录 / ${total} 个概念）`,
+    `Knowledge base index (${dirs.length} ${dirs.length === 1 ? 'directory' : 'directories'} / ${total} ${total === 1 ? 'concept' : 'concepts'})`,
+  )
+  lines.push(scopeNote ? tr(`${head}　筛选：${scopeNote}`, `${head}  Filter: ${scopeNote}`) : head)
   lines.push('')
 
   for (const d of dirs) {
@@ -41,22 +46,28 @@ export function renderOverview(tree, { scopeNote = '' } = {}) {
     // type 缺失时归为「未标 type」——OKF 要求 type 必填（wiki_validate 会拦），
     // 但渲染层不该把 undefined 直接漏进输出。
     for (const k of cs) {
-      const t = k.type || '未标 type'
-      kinds[t] = (kinds[t] || 0) + 1
+      const kind = k.type || tr('未标 type', 'untyped')
+      kinds[kind] = (kinds[kind] || 0) + 1
     }
     const kindStr = Object.entries(kinds)
       .sort((a, b) => b[1] - a[1])
       .map(([t, n]) => `${t}×${n}`)
       .join(' ')
-    lines.push(`${d.dir || '(root)'}  — ${cs.length} 个${kindStr ? ` (${kindStr})` : ''}`)
+    lines.push(tr(
+      `${d.dir || '(root)'}  — ${cs.length} 个${kindStr ? ` (${kindStr})` : ''}`,
+      `${d.dir || '(root)'}  — ${cs.length} ${cs.length === 1 ? 'concept' : 'concepts'}${kindStr ? ` (${kindStr})` : ''}`,
+    ))
     for (const k of cs) {
-      const dep = k.status === 'deprecated' ? ' [废弃]' : ''
+      const dep = k.status === 'deprecated' ? tr(' [废弃]', ' [deprecated]') : ''
       lines.push(`    · ${k.title}${k.type ? `  [${k.type}]` : ''}${dep}`)
     }
   }
 
   lines.push('')
-  lines.push('【怎么用】本清单给出全部条目标题与类型，用于判断「库里有没有」。取具体内容：`wiki_search <关键词>`（可加 type 过滤）；已知 id 用 `wiki_get`——这两个工具的检索结果会带该条目的**真实绝对路径**，可直接用作链接目标。')
+  lines.push(tr(
+    '【怎么用】本清单给出全部条目标题与类型，用于判断「库里有没有」。取具体内容：`wiki_search <关键词>`（可加 type 过滤）；已知 id 用 `wiki_get`——这两个工具的检索结果会带该条目的**真实绝对路径**，可直接用作链接目标。',
+    '【How to use】This index lists every entry title and type so you can tell whether the knowledge base covers a topic. To read the content, use `wiki_search <query>` (optionally with a type filter), or `wiki_get` when you know the id. Both include the entry’s **real absolute path**, which you can use directly as a link target.',
+  ))
   return lines.join('\n')
 }
 
@@ -79,8 +90,11 @@ export function truncateByLine(text, maxChars) {
   // 因此**先为提示行预留预算**再装正文：不这么做的话，正文会吃光额度、提示塞不下被丢掉，
   // 结果是「内容少了且不说」（实测 maxChars=200 时会出现这种静默）。
   // 空间越紧用越短的提示；短到连最小提示都放不下时，至少保证正文不被切断。
-  const noteFull = (n) => `…（超出输出上限，已省略 ${n} 行；用 wiki_search 或加 type/status 过滤缩小范围）`
-  const noteMin = (n) => `…（已省略 ${n} 行）`
+  const noteFull = (n) => tr(
+    `…（超出输出上限，已省略 ${n} 行；用 wiki_search 或加 type/status 过滤缩小范围）`,
+    `… (output limit exceeded; omitted ${n} ${n === 1 ? 'line' : 'lines'}; use wiki_search or add type/status filters to narrow the results)`,
+  )
+  const noteMin = (n) => tr(`…（已省略 ${n} 行）`, `… (omitted ${n} ${n === 1 ? 'line' : 'lines'})`)
   const reserve = Math.min(noteFull(9999).length + 1, Math.max(0, Math.floor(maxChars / 4))) + 1
 
   const kept = [head]

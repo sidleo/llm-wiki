@@ -18,12 +18,15 @@ import { buildConfig, DEFAULTS, MCP_VERSION, PRODUCER } from '../lib/config.mjs'
 import { loadCore } from '../lib/core.mjs'
 import { createWiki } from '../lib/tools.mjs'
 import { SECTION_TEXT, buildInstructions } from '../lib/instructions.mjs'
+import { t } from '../vendor-core/lib/i18n.mjs'
 
 const argv = process.argv.slice(2)
 const SUPPORTED_PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05']
 const LATEST_PROTOCOL = SUPPORTED_PROTOCOLS[0]
 
-const HELP = `wiki-mcp ${MCP_VERSION} —— llm-wiki Codex 插件 MCP 服务端（stdio）
+function helpText() {
+  return t(
+    `wiki-mcp ${MCP_VERSION} —— llm-wiki Codex 插件 MCP 服务端（stdio）
 
 用法：
   wiki-mcp [--data-dir DIR] [--bundles 名=路径[,名=路径]] [--check]
@@ -36,10 +39,26 @@ const HELP = `wiki-mcp ${MCP_VERSION} —— llm-wiki Codex 插件 MCP 服务端
 
 环境变量：WIKI_DATA_DIR / WIKI_BUNDLES / WIKI_REGISTRY_FILE
 数据目录默认：${DEFAULTS.dataDir}
-`
+`,
+    `wiki-mcp ${MCP_VERSION} — llm-wiki Codex plugin MCP server (stdio)
+
+Usage:
+  wiki-mcp [--data-dir DIR] [--bundles name=path[,name=path]] [--check]
+
+Options:
+  --data-dir, --dataDir DIR   Data directory (default: $WIKI_DATA_DIR or ~/.agents/wiki)
+  --bundles SPEC              Declare named bundles, e.g. --bundles work=/abs/wiki,personal=~/notes/wiki
+  --check                     Print the effective directories / instructions / tool list, then exit
+  --version, --help
+
+Environment variables: WIKI_DATA_DIR / WIKI_BUNDLES / WIKI_REGISTRY_FILE
+Default data directory: ${DEFAULTS.dataDir}
+`,
+  )
+}
 
 if (argv.includes('--help') || argv.includes('-h')) {
-  process.stdout.write(HELP)
+  process.stdout.write(helpText())
   process.exit(0)
 }
 if (argv.includes('--version') || argv.includes('-V')) {
@@ -68,19 +87,35 @@ async function main() {
   }
 
   if (argv.includes('--check')) {
+    const bundles = Object.keys(config.dataDirs)
+    const activeLine = active
+      ? t(
+          `${active.name}（${active.kind}）→ ${active.path}`,
+          `${active.name} (${active.kind}) → ${active.path}`,
+        )
+      : t('（无法解析）', '(could not be resolved)')
     const lines = [
       `wiki-mcp ${MCP_VERSION}`,
-      `数据目录：${config.dataDir}`,
-      `命名 bundle：${Object.keys(config.dataDirs).length ? Object.keys(config.dataDirs).join('、') : '（仅注册表）'}`,
-      `当前生效：${active ? `${active.name}（${active.kind}）→ ${active.path}` : '（无法解析）'}`,
+      t(`数据目录：${config.dataDir}`, `Data directory: ${config.dataDir}`),
+      t(
+        `命名 bundle：${bundles.length ? bundles.join('、') : '（仅注册表）'}`,
+        `Named bundles: ${bundles.length ? bundles.join(', ') : '(registry only)'}`,
+      ),
+      t(`当前生效：${activeLine}`, `Active: ${activeLine}`),
       '',
-      `--- instructions（${instructions.length} 字符）---`,
+      t(
+        `--- instructions（${instructions.length} 字符）---`,
+        `--- instructions (${instructions.length} chars) ---`,
+      ),
       instructions,
       '',
-      `--- tools（${wiki.tools.size}）---`,
-      ...[...wiki.tools.values()].map((t) => `  ${t.name}  (${Object.keys(t.parameters.properties || {}).join(', ') || '无参数'})`),
+      t(`--- tools（${wiki.tools.size}）---`, `--- tools (${wiki.tools.size}) ---`),
+      ...[...wiki.tools.values()].map(
+        (tool) =>
+          `  ${tool.name}  (${Object.keys(tool.parameters.properties || {}).join(', ') || t('无参数', 'no parameters')})`,
+      ),
       '',
-      'OK：.mcp.json 已指向本文件。',
+      t('OK：.mcp.json 已指向本文件。', 'OK: .mcp.json points to this file.'),
     ]
     process.stdout.write(lines.join('\n') + '\n')
     return null
@@ -135,7 +170,13 @@ async function main() {
         const tool = wiki.tools.get(name)
         if (!tool) {
           ok(id, {
-            content: [{ type: 'text', text: `未知工具：${name}。可用：${[...wiki.tools.keys()].join(' | ')}` }],
+            content: [{
+              type: 'text',
+              text: t(
+                `未知工具：${name}。可用：${[...wiki.tools.keys()].join(' | ')}`,
+                `Unknown tool: ${name}. Available: ${[...wiki.tools.keys()].join(' | ')}`,
+              ),
+            }],
             isError: true,
           })
           return
@@ -145,7 +186,10 @@ async function main() {
           ok(id, { content: [{ type: 'text', text: result.text }] })
         } catch (e) {
           ok(id, {
-            content: [{ type: 'text', text: `错误：${e && e.message ? e.message : String(e)}` }],
+            content: [{
+              type: 'text',
+              text: t('错误：', 'Error: ') + (e && e.message ? e.message : String(e)),
+            }],
             isError: true,
           })
         }
@@ -181,6 +225,11 @@ async function main() {
 }
 
 main().catch((e) => {
-  process.stderr.write(`wiki-mcp 启动失败：${e && e.stack ? e.stack : e}\n`)
+  process.stderr.write(
+    t(
+      `wiki-mcp 启动失败：${e && e.stack ? e.stack : e}\n`,
+      `wiki-mcp failed to start: ${e && e.stack ? e.stack : e}\n`,
+    ),
+  )
   process.exit(1)
 })

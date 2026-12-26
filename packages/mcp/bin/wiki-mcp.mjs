@@ -18,10 +18,11 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { buildConfig, DEFAULTS, MCP_VERSION } from '../lib/config.mjs'
 import { loadCore } from '../lib/core.mjs'
 import { createWikiServer } from '../lib/server.mjs'
+import { t as tr } from '../vendor-core/lib/i18n.mjs'
 
 const argv = process.argv.slice(2)
 
-const HELP = `wiki-mcp ${MCP_VERSION} —— llm-wiki 知识库 MCP 服务端（stdio）
+const HELP = tr(`wiki-mcp ${MCP_VERSION} —— llm-wiki 知识库 MCP 服务端（stdio）
 
 用法：
   wiki-mcp [--data-dir DIR] [--bundles 名=路径[,名=路径]] [--check]
@@ -34,7 +35,20 @@ const HELP = `wiki-mcp ${MCP_VERSION} —— llm-wiki 知识库 MCP 服务端（
 
 环境变量：WIKI_DATA_DIR / WIKI_BUNDLES / WIKI_REGISTRY_FILE
 数据目录默认：${DEFAULTS.dataDir}
-`
+`, `wiki-mcp ${MCP_VERSION} — llm-wiki knowledge base MCP server (stdio)
+
+Usage:
+  wiki-mcp [--data-dir DIR] [--bundles name=path[,name=path]] [--check]
+
+Options:
+  --data-dir, --dataDir DIR   Data directory (default: $WIKI_DATA_DIR or ~/.agents/wiki)
+  --bundles SPEC              Declare named bundles, e.g. --bundles work=/abs/wiki,personal=~/notes/wiki
+  --check                     Print the active directory / instructions / tool list and exit (install self-check)
+  --version, --help
+
+Environment variables: WIKI_DATA_DIR / WIKI_BUNDLES / WIKI_REGISTRY_FILE
+Default data directory: ${DEFAULTS.dataDir}
+`)
 
 if (argv.includes('--help') || argv.includes('-h')) {
   process.stdout.write(HELP)
@@ -61,17 +75,23 @@ try {
   if (argv.includes('--check')) {
     const lines = [
       `wiki-mcp ${MCP_VERSION}`,
-      `数据目录：${config.dataDir}`,
-      `命名 bundle：${Object.keys(config.dataDirs).length ? Object.keys(config.dataDirs).join('、') : '（仅注册表）'}`,
-      `当前生效：${active ? `${active.name}（${active.kind}）→ ${active.path}` : '（无法解析，见下）'}`,
+      tr(`数据目录：${config.dataDir}`, `Data directory: ${config.dataDir}`),
+      tr(
+        `命名 bundle：${Object.keys(config.dataDirs).length ? Object.keys(config.dataDirs).join('、') : '（仅注册表）'}`,
+        `Named bundles: ${Object.keys(config.dataDirs).length ? Object.keys(config.dataDirs).join(', ') : '(registry only)'}`,
+      ),
+      tr(
+        `当前生效：${active ? `${active.name}（${active.kind}）→ ${active.path}` : '（无法解析，见下）'}`,
+        `Active: ${active ? `${active.name} (${active.kind}) → ${active.path}` : '(could not resolve; see below)'}`,
+      ),
       '',
-      `--- instructions（${instructions.length} 字符）---`,
+      tr(`--- instructions（${instructions.length} 字符）---`, `--- instructions (${instructions.length} chars) ---`),
       instructions,
       '',
       `--- tools（${wiki.tools.size}）---`,
-      ...[...wiki.tools.values()].map((t) => `  ${t.name}  (${Object.keys(t.parameters.properties || {}).join(', ') || '无参数'})`),
+      ...[...wiki.tools.values()].map((t) => `  ${t.name}  (${Object.keys(t.parameters.properties || {}).join(', ') || tr('无参数', 'no parameters')})`),
       '',
-      'OK：把 bin/wiki-mcp.mjs 配进宿主的 MCP 配置即可（command 用 node 绝对路径）。',
+      tr('OK：把 bin/wiki-mcp.mjs 配进宿主的 MCP 配置即可（command 用 node 绝对路径）。', 'OK: add bin/wiki-mcp.mjs to the host MCP configuration (use an absolute node path as command).'),
     ]
     process.stdout.write(lines.join('\n') + '\n')
     process.exit(0)
@@ -79,6 +99,6 @@ try {
 
   await server.connect(new StdioServerTransport())
 } catch (e) {
-  process.stderr.write(`wiki-mcp 启动失败：${e && e.stack ? e.stack : e}\n`)
+  process.stderr.write(tr(`wiki-mcp 启动失败：${e && e.stack ? e.stack : e}\n`, `wiki-mcp failed to start: ${e && e.stack ? e.stack : e}\n`))
   process.exit(1)
 }

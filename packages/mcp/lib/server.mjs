@@ -12,8 +12,9 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { createWiki } from './tools.mjs'
-import { SECTION_TEXT, buildInstructions } from './instructions.mjs'
+import { buildInstructions, buildSectionText } from './instructions.mjs'
 import { MCP_VERSION } from './config.mjs'
+import { t as tr } from '../vendor-core/lib/i18n.mjs'
 
 /**
  * 装配 server（不连接传输，便于测试与 --check）。
@@ -24,7 +25,7 @@ export async function createWikiServer({ core, config = {} }) {
   const wiki = createWiki({ core, config })
 
   let active = null
-  let instructions = SECTION_TEXT
+  let instructions = buildSectionText()
   try {
     active = await wiki.state.globalActive()
     instructions = await buildInstructions({ core, active })
@@ -50,7 +51,7 @@ export async function createWikiServer({ core, config = {} }) {
     const tool = wiki.tools.get(String(name))
     if (!tool) {
       return {
-        content: [{ type: 'text', text: `未知工具：${name}。可用：${[...wiki.tools.keys()].join(' | ')}` }],
+        content: [{ type: 'text', text: tr(`未知工具：${name}。可用：${[...wiki.tools.keys()].join(' | ')}`, `Unknown tool: ${name}. Available: ${[...wiki.tools.keys()].join(' | ')}`) }],
         isError: true,
       }
     }
@@ -59,7 +60,7 @@ export async function createWikiServer({ core, config = {} }) {
       return { content: [{ type: 'text', text: r.text }] }
     } catch (e) {
       // 工具内的 core 调用已各自兜错；这里是最后一道，绝不把异常抛成协议级错误
-      return { content: [{ type: 'text', text: `错误：${e && e.message ? e.message : String(e)}` }], isError: true }
+      return { content: [{ type: 'text', text: tr(`错误：${e && e.message ? e.message : String(e)}`, `Error: ${e && e.message ? e.message : String(e)}`) }], isError: true }
     }
   })
 

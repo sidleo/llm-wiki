@@ -1,15 +1,15 @@
 ---
 name: wiki
 version: 0.9.3
-description: >-
-  使用 Codex 插件的 llm-wiki 工作知识库（OKF v0.2 markdown bundle）检索与沉淀知识。
-  当任务要引用既有事实或结构（表、字段、接口、清单、术语、组织）、遵守既有约定或口径
-  （指标算法、命名、流程、权限、过滤范围）、按既有做法执行（写 SQL、写代码、配环境、出报表、发布）、
-  排查数据或结果不一致、复盘踩坑，或用户提到「按我们的规定」「上次那个坑」「库里的口径」
-  「知识库」「llm-wiki」「OKF」时，先查库再回答或动手。也负责把探查结论、业务规则和坑点主动写回库。
+description: 使用 Codex 插件的 llm-wiki 工作知识库（OKF v0.2 markdown bundle）检索与沉淀知识。当任务要引用既有事实或结构（表、字段、接口、清单、术语、组织）、遵守既有约定或口径（指标算法、命名、流程、权限、过滤范围）、按既有做法执行（写 SQL、写代码、配环境、出报表、发布）、排查数据或结果不一致、复盘踩坑，或用户提到「按我们的规定」「上次那个坑」「库里的口径」「知识库」「llm-wiki」「OKF」时，先查库再回答或动手。也负责把探查结论、业务规则和坑点主动写回库。 Use the llm-wiki working knowledge base (OKF v0.2 markdown bundle) from the Codex plugin to retrieve and record knowledge. Query the wiki before answering or acting when a task needs existing facts/structures (tables, fields, APIs, inventories, terminology, org), existing conventions/definitions (metric formulas, naming, workflows, permissions, filter scope), existing practices (SQL, code, environment setup, reports, releases), inconsistency investigation, or pitfall review; or when the user mentions rules, a previous pitfall, wiki definitions, knowledge base, llm-wiki, or OKF. Also proactively write investigation conclusions, business rules, and pitfalls back to the wiki.
 ---
 
 # llm-wiki Codex Skill
+
+> **Language / 语言**：若用户使用中文，按下方「中文指南」执行；否则按「English Guide」执行。两套指令等价，命令、工具名、路径与格式字面量一致；静态文件不读取运行时 locale，只需按其中一套执行，不要混用。
+> **Language / 语言**: If the user communicates in Chinese, follow the Chinese guide（中文指南）below; otherwise follow the English guide. Both guides are equivalent; commands, tool names, paths, and format literals are identical. This static file does not read the runtime locale; follow only one guide, not both.
+
+# 中文指南
 
 本插件把同一个 OKF v0.2 知识库 bundle 接到 Codex，提供 14 个 `wiki_*` MCP 工具
 （Codex 可能显示为 `mcp__wiki__wiki_*`，指向同一个工具）。数据目录默认
@@ -56,3 +56,51 @@ description: >-
 插件 hook 会在会话开始注入当前 bundle、目录清单和各目录 APPEND_SYSTEM_PROMPT.md；
 规则修改后，下一轮用户提交会自动刷新。MCP `instructions` 还会提供固定工具引导。
 即使注入失败，也必须通过 `wiki_rules` 主动读取适用规则。
+
+# English Guide
+
+This plugin connects the same OKF v0.2 knowledge base bundle to Codex, providing 14 `wiki_*` MCP tools
+(Codex may display them as `mcp__wiki__wiki_*`, pointing to the same tools). The default data directory is
+`~/.agents/wiki`; the multi-directory registry is shared with DSH, Pi, MCP, and Skill forms.
+
+When the session receives a "当前项目 Wiki" notice, prioritize using the commands in that notice to consult and automatically record current-project knowledge.
+The project Wiki's `AGENTS.md` defines knowledge content and directory conventions; writes execute directly. The following is the generic Wiki workflow.
+
+## Hard requirements
+
+1. When doing knowledge-related work, first call `wiki_list` to see the directory tree and concept overview, then
+   `wiki_search`, `wiki_get` as needed. Do not guess table structures, fields, metric definitions, or existing workflows from memory.
+2. Rules and pitfalls you read are constraints. When you hit a Pitfall, follow its recorded workaround first; if definitions or workflows conflict,
+   explain the conflict and ask the user to confirm; do not silently adopt one.
+3. Before writing, call `wiki_rules <target directory>`. If an AGENTS.md on the directory chain requires human confirmation,
+   show the proposed content to the user and get consent, then write with `confirmed: true`.
+4. Concept frontmatter uses only OKF fields; do not invent custom fields. `generated` / `verified`
+   are normally maintained automatically by `confirmed`.
+
+## Retrieval flow
+
+1. `wiki_list`: no arguments for the overview; optional `type` / `status` filters.
+2. `wiki_search`: search first with the task's business terms, table names, field names, metric names, or pitfall keywords.
+3. `wiki_get`: read the full body of a hit; the response includes backlinks, so prioritize reviewing pitfalls and definitions that reference it.
+4. No hit does not mean no fact exists. If this question needs real investigation, perform verifiable read-only investigation first,
+   then write the conclusion back; do not fabricate knowledge just to "have a result".
+
+## Proactive recording
+
+- A table/API/system/term not in the wiki and confirmed by real investigation → `wiki_create`, usually type `Table` or `Reference`.
+- Hit a pitfall and found the root cause → `wiki_create`, type `Pitfall`, clearly stating trigger conditions and workarounds.
+- A new definition confirmed with the user → type `Metric` or `Attested Computation`, with `confirmed: true`.
+- Cross-reference related concepts with markdown links (`/path.md` or `[[wiki-link]]`); a broken link means not yet written and does not prevent saving.
+
+## Maintenance and multiple directories
+
+- `wiki_validate` checks OKF compliance; `wiki_lint` shows broken links, orphan pages, stale entries, and missing indexes.
+- `wiki_dirs` lists named bundles; `wiki_use` switches the global default directly.
+- `wiki_help` covers frontmatter, AGENTS.md gates, APPEND_SYSTEM_PROMPT.md, bundles, and sync.
+- `wiki_sync`: a local bundle is synced via a Git remote. Conflicts must be stopped and handled; never overwrite or force push.
+
+## Rule injection
+
+The plugin hook injects the current bundle, directory list, and each directory's APPEND_SYSTEM_PROMPT.md at session start;
+after rules change, the next user submission refreshes automatically. MCP `instructions` also provides fixed tool guidance.
+Even if injection fails, you must actively read the applicable rules via `wiki_rules`.

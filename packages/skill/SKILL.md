@@ -1,28 +1,22 @@
 ---
 name: wiki
 version: 0.9.3
-description: >-
-  工作知识库（OKF v0.2 markdown bundle，用 `wiki` CLI 读写）：收录某个团队/领域**反复要用到的知识**
-  ——事实与结构、约定与口径、流程与规范、经验与坑点。**以下情况先用本 skill 查库，不要凭记忆或印象回答**：
-  要引用既有事实或结构（举例：表与字段、接口与字段约定、系统/资产清单、术语表、组织架构）；
-  要遵守既有约定或口径（举例：指标怎么算、命名规则、流程步骤、权限边界、审批要求）；
-  动手前有既有做法与红线（举例：写 SQL、写代码、配环境、出报表、发布前要遵守的既有做法）；
-  出现对不上、算出来不一致、报错或异常需要排查；用户提到「按我们的规定」「上次那个坑」「库里的口径」；
-  需要沉淀经验（踩坑、业务规则、探查结论、新发现的事实）；用户提到知识库、经验库、表口径文档、取数经验、
-  SQL 知识库、接口文档、流程规范、踩过的坑、llm-wiki、OKF、Open Knowledge Format、knowledge bundle、
-  agent knowledge；要把外部资料收进知识库、体检知识库（断链/过期/索引）、或在多台机器/多人之间同步知识库。
-  不负责：与知识库无关的通用编程问答与闲聊；具体数据本身由数据平台工具查询，本 skill 提供的是
-  「事实是什么、口径怎么定、有哪些坑」这类知识。
+description: 工作知识库（OKF v0.2 markdown bundle，用 `wiki` CLI 读写）：事实与结构、约定与口径、流程与规范、经验与坑点。引用既有事实/结构（表字段、接口、清单、术语、组织）、遵守既有约定/口径（指标算法、命名、流程、权限）、动手前遵循既有做法与红线（SQL、代码、环境、报表、发布）、排查不一致/报错/踩坑，或用户提到「按我们的规定」「上次那个坑」「库里的口径」、知识库、表口径文档、取数经验、SQL 知识库、接口文档、踩过的坑、llm-wiki、OKF、knowledge bundle、agent knowledge 时，先查库再回答或动手。也负责记录可复用知识、收录外部资料、体检（断链/过期/索引）与多机/多人同步。 Working knowledge base (OKF v0.2 markdown bundle, `wiki` CLI). Query the wiki before answering or acting when citing facts/structures (tables, fields, APIs, inventories, glossary, org), conventions/definitions (metrics, naming, workflows, permissions), practices/red lines (SQL, code, env setup, reports, releases), or investigating inconsistencies, errors, and pitfalls; or when the user mentions rules, a previous pitfall, wiki definitions, knowledge base, SQL knowledge base, knowledge bundle, agent knowledge, Open Knowledge Format, llm-wiki, or OKF. Also record reusable knowledge, ingest external sources, health-check (broken links, stale entries, index), and sync across machines or people.
 metadata:
   requires:
     bins: ["wiki"]
   cliHelp: "wiki --help"
   bundle-format: "OKF v0.2 (https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md)"
-  data-dir-default: "~/.agents/wiki（可用 --dataDir 或 WIKI_DATA_DIR 覆盖）"
-  multi-bundle: "命名 bundle：注册表 ~/.agents/wiki-registry.json；wiki dirs 查看、wiki use NAME（全局默认）/ --local（项目）切换、--wiki NAME 指定"
+  data-dir-default: "~/.agents/wiki（可用 --dataDir 或 WIKI_DATA_DIR 覆盖 / override with --dataDir or WIKI_DATA_DIR）"
+  multi-bundle: "命名 bundle：注册表 ~/.agents/wiki-registry.json；wiki dirs 查看、wiki use NAME（全局默认）/ --local（项目）切换、--wiki NAME 指定。Named bundles: registry ~/.agents/wiki-registry.json; wiki dirs lists, wiki use NAME (global default) / --local (project) switches, --wiki NAME selects."
 ---
 
 # llm-wiki Skill
+
+> **Language / 语言**：若用户使用中文，按下方「中文指南」执行；否则按「English Guide」执行。两套指令等价，命令、工具名、路径与格式字面量一致；静态文件不读取运行时 locale，只需按其中一套执行，不要混用。
+> **Language / 语言**: If the user communicates in Chinese, follow the Chinese guide（中文指南）below; otherwise follow the English guide. Both guides are equivalent; commands, tool names, paths, and format literals are identical. This static file does not read the runtime locale; follow only one guide, not both.
+
+# 中文指南
 
 一个知识库（OKF v0.2 + llm-wiki 范式）的通用访问层。**格式与数据是唯一事实**：任何 agent（本 skill 只是其中之一）都能读写同一 bundle。
 
@@ -151,3 +145,133 @@ metadata:
 
 - 断链不是错误：`[[未写概念]]` 代表尚未写入的知识，lint 归集提示，不必修。
 - 数据目录若不存在，先 `wiki list` 会报错——此时用 demo bundle 参考或先 `wiki ingest` 建第一个概念。
+
+# English Guide
+
+A generic access layer for a knowledge base (OKF v0.2 + the llm-wiki paradigm). **Format and data are the single source of truth**: any agent (this skill is only one of them) can read and write the same bundle.
+
+> CLI location: `wiki` (use directly when it is on PATH; install instructions at `~/.agents/skills/wiki/scripts/install.sh`).
+> If the host reports `command not found` (GUI apps often do not have /usr/local/bin on PATH),
+> call it by absolute path: `node "$HOME/.agents/skills/wiki/scripts/wiki.mjs" <subcommand>`.
+>
+> **Prefer the llm-wiki MCP server when the host has it installed** (`@sidleo3/mcp-wiki`, see `packages/mcp/README.md`):
+> the same 14 `wiki_*` tools (same names / parameters / output), one fewer round trip of "load SKILL.md first, then assemble shell commands";
+> writes do not need temporary files or shell quote escaping, and rules are also delivered via MCP `instructions` on connect.
+> This Skill is the fallback for hosts without MCP / when MCP is not installed.
+
+## 0. Proactive-use clause (core value of this skill)
+
+**Query the wiki first, then act.** In the following cases you **must** query the wiki first; do not answer from memory (the domain examples below are only examples — judge triggers by the "kind of knowledge"; what your wiki actually contains is defined by `wiki list` and the directory rules):
+
+- Need to cite **existing facts or structures** (fields / APIs / inventories / glossaries / org charts) → `wiki search <keyword>`; on a hit, read `wiki get <id>` in full
+- Need to follow **existing conventions or definitions** (algorithms, naming, workflows, permissions, filters and time ranges) → `wiki search` first; if nothing matches, investigate for real before answering; do not invent
+- **Before acting** (writing SQL / code / configuring environments / building reports / releasing) → first read that category's **rules and red lines**; any Pitfall you read must be followed
+- **Mismatch / inconsistency / error to investigate** → check similar pitfall records first, then investigate, then conclude
+- The user says "per our rules", "that pitfall from last time", or "the definition in the wiki" → query the wiki first
+
+**Record proactively** (no need to wait for the user to ask; the detailed rules are defined by the `wiki rules` output):
+
+- Use a **fact/structure** not yet in the wiki (new table, new API, new system, new term) → after investigating, add it with `wiki create`
+- Hit a pitfall / find a root cause → record `Pitfall`; definitions/conventions confirmed with the user → record `Metric` or `Attested Computation`
+- Types that the rules declare need human confirmation → show the user first; after consent add `--confirmed`
+- At the end you may run `wiki lint` to see broken links / missing entries
+
+**Turn the above into a persistent requirement of the host (recommended once)**: this skill only takes effect when the host loads it;
+whether the host loads it and whether it then actually queries the wiki is not up to us. Run `wiki prompt` to get a paste-ready
+"host persistent requirement" and write it into **the host's own** "custom instructions / system prompt / project AGENTS.md" —
+equivalent to adding per-turn injection for that host (write it directly if you have file permission; otherwise ask the user to paste it).
+The same approach works for any new host; DSH plugin, Codex plugin, pi extension, and MCP forms deliver it automatically (MCP via `instructions`, see packages/mcp/README.md), so no need there. See `wiki help prompt` for details.
+
+## 1. When to use this Skill
+
+Use this skill in these situations:
+
+- Need to retrieve/query the work environment knowledge base (table structures, fields, definitions, pitfalls, metrics, workflows)
+- The user mentions "knowledge base", "table definitions", "how to query this table", "past pitfalls", etc., and a bundle exists at `~/.agents/wiki` (or `WIKI_DATA_DIR`)
+- Need to write new source material/experience into the wiki (create / ingest)
+- Need to health-check the wiki (validate / lint) or deprecate a whole block of knowledge (deprecate)
+- Need to share one wiki across multiple machines/people (`wiki sync`, Git remote)
+
+## 2. Prerequisites
+
+1. The `wiki` CLI is installed and usable (`metadata.requires.bins: ["wiki"]`). Install: `bash ~/.agents/skills/wiki/scripts/install.sh` (symlink into /usr/local/bin).
+   **If the host cannot find `wiki`** (GUI app PATH often lacks /usr/local/bin): use the absolute path
+   `node "$HOME/.agents/skills/wiki/scripts/wiki.mjs" <subcommand>`, or ask the user to add /usr/local/bin to the host PATH.
+2. The default data directory is `~/.agents/wiki`; use `--dataDir DIR` or `WIKI_DATA_DIR` for other paths.
+3. Multiple directories: named bundles are registered in `~/.agents/wiki-registry.json` (`{ "bundles": { "name": "/path" }, "active": "name" }`); `wiki dirs` lists branches, `wiki use NAME` (global default) or `--local` (project pointer) switches, and `--wiki NAME` selects one per command.
+4. If the directory does not exist or is empty, see the demo bundle reference structure in the repository at `examples/demo-bundle/`.
+
+## 3. Standard flow (progressive disclosure)
+
+Consistent with llm-wiki's index.md progressive disclosure — **read rules first, then the overview, then details on demand**:
+
+0. `wiki rules` — **the first step of any work**: load the full behavior rules from each category's `APPEND_SYSTEM_PROMPT.md`
+   (this skill has no system prompt injection; this step is the replacement entry point; `wiki get/create/update` responses
+   also automatically attach the target directory's rules, as a safety net for forgetting)
+1. `wiki list [--dataDir DIR]` — directory tree and all concepts (type/title/id)
+2. `wiki search <keyword> [--type T] [--tag TAG]` — keyword search (matches frontmatter + body)
+3. `wiki get <id or title>` — read one concept in full, **with backlinks attached automatically (who references it → related pitfalls/concepts surface naturally) + the directory's effective rules**
+4. Validation/health check when needed: `wiki validate` / `wiki lint`
+
+## 4. Command cheat sheet
+
+| Command | Purpose |
+|---------|---------|
+| `wiki list [--type T] [--status S]` | List all concepts (grouped by directory) |
+| `wiki search QUERY [--type T] [--tag TAG]` | Keyword search |
+| `wiki get ID` | Read one concept (id or title), with backlinks |
+| `wiki create PATH --type TYPE [--title T] [--description D] [--body @file] [--tags a,b]` | Create a concept |
+| `wiki update ID [--title T] [--description D] [--body @file] [--status S]` | Update a concept |
+| `wiki validate` | OKF v0.2 compliance validation |
+| `wiki lint [--fix [--apply]]` | Health check: broken links / fuzzy links / orphans / stale / missing index; `--fix` rewrites stale paths to canonical `/id.md` (dry run by default; `--apply` persists) |
+| `wiki status` | One-screen health summary: concepts / directories, OKF, lint counts, online sync |
+| `wiki ingest SOURCE [--ref-dir DIR]` | Register an external source file into the bundle (copy; source unchanged) |
+| `wiki deprecate DIR` | Batch-mark a directory as `status: deprecated` |
+| `wiki rules [DIR]` | **Load rules**: no DIR = all `APPEND_SYSTEM_PROMPT.md` bodies in this bundle (= the full text that would be injected) + root AGENTS.md; with DIR = the effective APPEND chain + AGENTS.md gate chain for that directory |
+| `wiki prompt [--raw] [--full] [--mcp]` | Generate the "host persistent requirement" text (paste into the host's custom instructions / system prompt); `--mcp` outputs the MCP-tool variant, see `wiki help prompt` |
+| `wiki index [DIR]` | Regenerate the directory index.md (write operations maintain it automatically; use this for manual repair) |
+| `wiki sync [status\|pull\|push]` | Online sync: Git remote; `status` is read-only |
+| `wiki sync init --remote URL [--name N] [--use]` | Attach a local bundle to a Git remote and push for the first time |
+| `wiki sync clone URL DIR [--name N] [--use]` | Clone a remote Git knowledge base locally and register it |
+| `wiki help [topic]` | Mechanism docs: quickstart｜files｜agents (how to write AGENTS.md)｜append (how to write APPEND_SYSTEM_PROMPT.md)｜frontmatter｜gate｜bundle｜sync (online sync and conflict policy) |
+
+To add behavior rules for a category → create `APPEND_SYSTEM_PROMPT.md` in that directory (the body is appended to the system prompt as behavior guidance; see `wiki help append`); to define a write gate → write a `## 门控` section in that directory's AGENTS.md (see `wiki help agents`).
+
+## 5. Proactive knowledge recording (driven by category-specific rules)
+
+This skill itself hardcodes no scenario-specific "proactive recording" rules. Behavior is determined by each category directory's
+`APPEND_SYSTEM_PROMPT.md` (the system prompt injection file):
+
+- **How this host delivers it**: DSH/pi forms inject into the system prompt every turn (pi every turn);
+  **the skill form has no injection hook**, so rules reach the agent by two paths:
+  1. **Run `wiki rules` (without arguments) first when starting work** — load all APPEND rule bodies in full at once;
+  2. The **end of `wiki get` / `wiki create` / `wiki update` responses automatically attaches** the directory's effective rules
+     (behavior rules + AGENTS.md gate), so even if step 1 is forgotten, you will always see them when reading or writing.
+- Before working on a category, if that directory (or an ancestor) has `APPEND_SYSTEM_PROMPT.md`,
+  its body is that category's appended behavior rules — **follow them** (e.g. the sql directory requires: "used a table not in the
+  wiki → automatically create a Table; hit a pitfall → record a Pitfall directly; new definition → confirm first, then create a Metric").
+- `SKILL.md` and this skill only handle the generic flow (rules→list→search→get→create); the specifics of
+  "what to record automatically and what to confirm first" follow each directory's rules.
+- Generic fallback (when a category has no rules at all): if a search misses and this is genuinely missing knowledge → you may create a concept
+  to record it; at the end of a task you may run `wiki lint` to see broken links / missing entries.
+
+## 6. Writing conventions (gates and trust)
+
+- **Before writing, run `wiki rules <target directory>`**: check whether that directory's AGENTS.md rules require human confirmation.
+- For types that need confirmation (e.g. definitions): confirm with the user first; after consent add `--confirmed` (and set `WIKI_USER` to the user name); the write carries `verified: [{by: human:<user>}]`.
+- Investigated facts (table structures etc.): `wiki create` directly (automatically writes `generated: {by: agent…}`, no verified = unverified state; consumable but marked unconfirmed).
+- Frontmatter uses only OKF fields: `type`(required) / `title` / `description` / `tags` / `sources` / `generated` / `verified` / `status` / `stale_after`; Attested Computation uses `runtime`/`parameters`/`computation`/`executor`/`attester`. **Do not introduce custom fields**. For field format details see `wiki help frontmatter`.
+- Division of labor: `generated`/`verified` are maintained automatically by `confirmed` (normally no need to hand-write them); `sources`/`stale_after`/`status` are hand-written as needed.
+- Link related concepts in the body with markdown links `/path.md` or `[[wiki-link]]`; a reference you read expresses a relationship.
+
+## 7. Data and format conventions
+
+- Bundle structure: `index.md`/`log.md`/`AGENTS.md` are reserved files (not concepts); every other `.md` is a concept.
+- Concept = YAML frontmatter (`type` required) + markdown body; `# Schema` holds the field list, `# Computation` holds definition SQL, `# Gotchas` holds table-level pitfalls.
+- Staleness: `stale_after` (absolute time); deprecation: `status: deprecated`; zero deletion, recoverable.
+- Directory rules: AGENTS.md is resolved upward and a child overrides its parent — `wiki rules DIR` shows the effective result.
+
+## 8. Pitfalls and boundaries
+
+- Broken links are not errors: `[[unwritten concept]]` represents knowledge not yet written; lint collects them as hints, no need to fix them.
+- If the data directory does not exist, `wiki list` errors first — use the demo bundle as a reference or run `wiki ingest` to create the first concept.

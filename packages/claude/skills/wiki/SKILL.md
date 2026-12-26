@@ -1,14 +1,14 @@
 ---
 name: wiki
-description: >-
-  使用 Claude Code 插件的 llm-wiki 工作知识库（OKF v0.2 markdown bundle）检索与沉淀知识。
-  当任务要引用既有事实或结构（表、字段、接口、清单、术语、组织）、遵守既有约定或口径
-  （指标算法、命名、流程、权限、过滤范围）、按既有做法执行（写 SQL、写代码、配环境、出报表、发布）、
-  排查数据或结果不一致、复盘踩坑，或用户提到「按我们的规定」「上次那个坑」「库里的口径」
-  「知识库」「llm-wiki」「OKF」时，先查库再回答或动手。也负责把探查结论、业务规则和坑点主动写回库。
+description: 使用 Claude Code 插件的 llm-wiki 工作知识库（OKF v0.2 markdown bundle）检索与沉淀知识。当任务要引用既有事实或结构（表、字段、接口、清单、术语、组织）、遵守既有约定或口径（指标算法、命名、流程、权限、过滤范围）、按既有做法执行（写 SQL、写代码、配环境、出报表、发布）、排查数据或结果不一致、复盘踩坑，或用户提到「按我们的规定」「上次那个坑」「库里的口径」「知识库」「llm-wiki」「OKF」时，先查库再回答或动手。也负责把探查结论、业务规则和坑点主动写回库。 Use the llm-wiki working knowledge base (OKF v0.2 markdown bundle) from the Claude Code plugin to retrieve and record knowledge. Query the wiki before answering or acting when a task needs existing facts/structures (tables, fields, APIs, inventories, terminology, org), existing conventions/definitions (metric formulas, naming, workflows, permissions, filter scope), existing practices (SQL, code, environment setup, reports, releases), inconsistency investigation, or pitfall review; or when the user mentions rules, a previous pitfall, wiki definitions, knowledge base, llm-wiki, or OKF. Also proactively write investigation conclusions, business rules, and pitfalls back to the wiki.
 ---
 
 # llm-wiki for Claude Code
+
+> **Language / 语言**：若用户使用中文，按下方「中文指南」执行；否则按「English Guide」执行。两套指令等价，命令、工具名、路径与格式字面量一致；静态文件不读取运行时 locale，只需按其中一套执行，不要混用。
+> **Language / 语言**: If the user communicates in Chinese, follow the Chinese guide（中文指南）below; otherwise follow the English guide. Both guides are equivalent; commands, tool names, paths, and format literals are identical. This static file does not read the runtime locale; follow only one guide, not both.
+
+# 中文指南
 
 本插件把同一个 OKF v0.2 知识库 bundle 接入 Claude Code：14 个全局 `wiki_*` MCP 工具、
 第 15 个工作区 `wiki_local` 工具、一个 skill，以及 SessionStart / UserPromptSubmit 两条 hook。
@@ -92,3 +92,88 @@ description: >-
   或 `wiki_local rules` 读取完整规则。SessionStart 的 compact 事件会重新注入。
 - Claude Desktop 的 Chat 会话不加载本地 stdio MCP 与 hooks；本地完整能力只在
   Claude Code CLI、Claude Desktop 的 Code tab / Cowork 本机任务中可用。
+
+# English Guide
+
+This plugin connects the same OKF v0.2 knowledge base bundle to Claude Code: 14 global `wiki_*` MCP tools,
+a 15th workspace-scoped `wiki_local` tool, one skill, and two hooks (SessionStart / UserPromptSubmit).
+
+## Tool names
+
+The `name` in `.claude-plugin/plugin.json` is `llm-wiki`, and the server key in `.mcp.json` is `wiki`,
+so these tools appear in Claude Code as:
+
+- `mcp__plugin_llm-wiki_wiki__wiki_list`, `mcp__plugin_llm-wiki_wiki__wiki_search`, and 12 more (referred to as `wiki_*` below)
+- `mcp__plugin_llm-wiki_wiki__wiki_local`
+
+Below we always use the short names. `.mcp.json` sets `alwaysLoad: true`, so all 15 tool definitions load directly with the session.
+If your environment still shows them as deferred (tool search), search for `wiki` first, or call them by full name.
+
+## Data and workspaces
+
+- The global wiki defaults to `~/.agents/wiki`; named bundles use the shared registry `~/.agents/wiki-registry.json`
+  (shared with DSH, Codex, Pi, MCP, and other forms). The currently active directory is defined by the injected `当前知识库：名（路径）` notice;
+  you can also check with `wiki_dirs`; `wiki_use <name>` writes the registry's active (global default, affecting all forms and new sessions).
+- This form has no graphical configuration. After setting `WIKI_DATA_DIR` / `WIKI_BUNDLES` / `WIKI_REGISTRY_FILE`, reopen the session for it to take effect.
+- The current workspace Wiki lives at `.llm-wiki/workspace/` under the workspace root; read and write it with `wiki_local`:
+  `list` / `search` / `get` / `rules` / `create` / `update` / `validate`.
+  Writes execute directly with no confirmation; run `rules` first to read the `AGENTS.md` conventions; `AGENTS.md` is maintained by the user.
+- The workspace root for `wiki_local` = `CLAUDE_PROJECT_DIR` (injected by Claude Code for plugin MCP servers);
+  when unset, use the MCP server process's cwd. If `CLAUDE_PROJECT_DIR` is set but unusable, it reports a clear error, does not fall back to cwd,
+  and does not search upward for `.llm-wiki`.
+- Limitation: the MCP server process starts when the session starts and cannot see later `/cd`, worktree switches, or `--add-dir`.
+  The current-workspace context injected by the hook is generated from the cwd at that time; when the two differ, the hook states the difference;
+  confirm the target path with `wiki_local list` before writing.
+
+## Hard requirements
+
+1. When doing knowledge-related work, first call `wiki_list` to see the directory tree and concept overview, then
+   `wiki_search`, `wiki_get` as needed. Do not guess table structures, fields, metric definitions, or existing workflows from memory.
+2. Rules and pitfalls you read are constraints. When you hit a Pitfall, follow its recorded workaround first; if definitions or workflows conflict,
+   explain the conflict and ask the user to confirm; do not silently adopt one.
+3. Before writing, call `wiki_rules <target directory>` (global Wiki) or `wiki_local rules` (workspace Wiki).
+   If an AGENTS.md on the directory chain requires human confirmation, show the proposed content to the user and get consent,
+   then write with `confirmed: true`.
+4. Concept frontmatter uses only OKF fields; do not invent custom fields. `generated` / `verified`
+   are normally maintained automatically by `confirmed`.
+
+## Retrieval flow
+
+1. `wiki_list`: no arguments for the overview; optional `type` / `status` filters.
+2. `wiki_search`: search first with the task's business terms, table names, field names, metric names, or pitfall keywords.
+3. `wiki_get`: read the full body of a hit; the response includes backlinks, so prioritize reviewing pitfalls and definitions that reference it.
+4. No hit does not mean no fact exists. If this question needs real investigation, perform verifiable read-only investigation first,
+   then write the conclusion back; do not fabricate knowledge just to "have a result".
+5. For existing workspace knowledge use `wiki_local`'s `list` / `search` / `get`, with the same steps; read the workspace's
+   `AGENTS.md` conventions via `wiki_local rules`.
+
+## Proactive recording
+
+- A table/API/system/term not in the wiki and confirmed by real investigation → `wiki_create`, usually type `Table` or `Reference`.
+- Hit a pitfall and found the root cause → `wiki_create`, type `Pitfall`, clearly stating trigger conditions and workarounds.
+- A new definition confirmed with the user → type `Metric` or `Attested Computation`, with `confirmed: true`.
+- Cross-reference related concepts with markdown links (`/path.md` or `[[wiki-link]]`); a broken link means not yet written and does not prevent saving.
+- Write the current workspace's experience, conventions, and pitfalls to `.llm-wiki/workspace/` with `wiki_local create/update`;
+  the writing rule is the same as "search first; update if an entry exists, otherwise create", and follow that directory's AGENTS.md.
+
+## Maintenance and multiple directories
+
+- `wiki_validate` checks OKF compliance; `wiki_lint` shows broken links, orphan pages, stale entries, and missing indexes.
+- `wiki_dirs` lists named bundles; `wiki_use` switches the global default directly.
+- `wiki_help` covers frontmatter, AGENTS.md gates, APPEND_SYSTEM_PROMPT.md, bundles, and sync.
+- `wiki_sync`: a local bundle is synced via a Git remote. Conflicts must be stopped and handled; never overwrite or force push.
+
+## Rule injection and limitations
+
+- The SessionStart (startup / resume / clear / compact / fork) hook injects every time: the constant guidance +
+  current bundle name/path/directory + each directory's `APPEND_SYSTEM_PROMPT.md` + current workspace context.
+- The UserPromptSubmit hook does not re-inject when the body is unchanged; after APPEND rules, current bundle, or cwd change,
+  it re-injects on the next turn. Unchanged content does not consume context.
+- The MCP server's initialize `instructions` also delivers a constant guidance + current bundle context.
+  Claude Code truncates server instructions at 4,096 characters; this plugin truncates at 4,000 itself.
+- The hook's `additionalContext` is wrapped by Claude Code as a system-reminder (not a system prompt),
+  with a 10,000-character limit per entry; this plugin truncates at 9,500 itself and notes at the truncation point to use `wiki_rules` for the full text.
+- When injection is missing or compressed away (e.g. hooks disabled, long context summarized), you must actively call `wiki_rules`
+  or `wiki_local rules` to read the full rules. The SessionStart compact event re-injects them.
+- Claude Desktop Chat sessions do not load local stdio MCP or hooks; full local capability is available only in
+  Claude Code CLI and Claude Desktop's Code tab / Cowork local tasks.

@@ -12,6 +12,22 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 let core = null
 
+/** vendor 与开发态 core 都缺失时也要给出当前语言的报错；i18n 也按同一顺序回退。 */
+async function missingCoreMessage() {
+  for (const candidate of ['../vendor-core/lib/i18n.mjs', '../../core/lib/i18n.mjs']) {
+    try {
+      const { t } = await import(candidate)
+      return t(
+        'llm-wiki-core 未找到：请运行 packages/codex/scripts/sync-upstream.mjs',
+        'llm-wiki-core not found: run packages/codex/scripts/sync-upstream.mjs',
+      )
+    } catch {
+      // 换下一个候选路径
+    }
+  }
+  return 'llm-wiki-core not found: run packages/codex/scripts/sync-upstream.mjs'
+}
+
 export async function loadCore() {
   if (core) return core
   const vendor = join(here, '..', 'vendor-core', 'index.mjs')
@@ -28,6 +44,6 @@ export async function loadCore() {
     core = await import(dev + '?t=' + Date.now())
     return core
   } catch {
-    throw new Error('llm-wiki-core 未找到：请运行 packages/codex/scripts/sync-upstream.mjs')
+    throw new Error(await missingCoreMessage())
   }
 }

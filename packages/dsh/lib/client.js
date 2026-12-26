@@ -45,18 +45,170 @@ window.__ModuleLoader__.load({
 		*   client-ui-plugin-manager 的 main 条目），`slots.inject` 等声明出现后再回调；
 		* - 宿主半可用性探测：页面自绘（primitives 未导出 Field/Switch/表单渲染器）。
 		*
+		* 界面文案（插件自有）全部走 DSH 客户端 locale 服务：`ctx.locale.register(NS, { zh, en })`
+		* 注册字典，slot 注册带 `locale: NS`（框架注入随语言切换刷新的 t seat，导航 label 用
+		* 函数形式按渲染时求值），中文用 zh、其余语言在字典查不到时回落到 en。
+		* 同时把当前 DSH locale 上报宿主 `/api/dsh-wiki/locale`，让提示词/上下文/工具与 API
+		* 报错也切到同一语言（用户 APPEND/AGENTS/知识条目与库名路径原样保留）。
+		*
 		* 四个区（全部通过宿主 RPC /api/dsh-wiki/* 读写）：
 		*   命名目录（写 core 注册表，与 CLI/pi 共享）/ 在线同步（Git）/ 体检与索引
 		* 运行参数不在这里改：它是部署级配置，改 profile 的 cordis.patch.yml（插件不会自动改写它）。
 		*/
-		const inject = ["slots"];
+		const inject = ["slots", "locale"];
 		/** `settings.section` 的 id：导航项 key。官方区块 order 为 -10…20，第三方排在其后。 */
 		const SECTION_ID = "llm-wiki";
 		const SECTION_ORDER = 62;
 		/** `plugins.bundle.config` 的 key = 本 bundle 的包名。 */
 		const BUNDLE = "@sidleo3/dsh-wiki";
 		const API = "/api/dsh-wiki";
+		/** 客户端字典命名空间（只登记插件自有界面文案；用户内容不入字典）。 */
+		const NS = "dsh-wiki";
 		const e = react.default.createElement;
+		/** 中文字典：保持原有中文界面文案逐字不变。 */
+		const ZH = {
+			nav: "llm-wiki 知识库",
+			pageTitle: "llm-wiki 知识库",
+			intro: "默认：{name}（{path}）｜{count} 个命名目录",
+			loading: "正在读取…",
+			busyHint: "执行中…（首次同步要拉取上百个文件，约 1 分钟；请勿关闭页面，完成后自动刷新状态）",
+			apiFailed: "{path} 请求失败（HTTP {status}）",
+			sectionBundles: "命名目录（bundle）",
+			bundlesHint: "写入 {path}，与 CLI / pi 形态共享；删除只摘除注册，不动磁盘数据。",
+			emptyBundles: "尚未注册任何命名目录。",
+			fieldName: "名称",
+			placeholderName: "如 工作",
+			fieldDir: "目录（绝对路径或 ~/…）",
+			addDir: "＋ 添加本地目录",
+			noticeActivated: "已把「{name}」设为默认",
+			noticeRenamed: "已改名为「{newName}」",
+			noticeRemoved: "已从注册表移除「{name}」",
+			noticeAdded: "已注册本地目录",
+			setDefaultTitle: "设为默认分支",
+			badgeDefault: "默认",
+			badgeProfile: "profile 配置",
+			bundleMissing: "目录不存在",
+			bundleNotDir: "不是目录",
+			bundleNotBundle: "不像 bundle（无 .md）",
+			ok: "确定",
+			cancel: "取消",
+			rename: "改名",
+			confirmDelete: "确认删除",
+			delete: "删除",
+			deleteTitle: "只从注册表摘除，不删除目录数据",
+			sectionSync: "在线同步",
+			syncHint: "Git 远端：index.md 自动重生成、log.md 取并集 → 不阻塞；概念冲突会停止并列出文件（工作区回到同步前）。",
+			targetBundle: "目标目录：",
+			refreshStatus: "刷新状态",
+			syncLoading: "读取中…",
+			gitUnavailable: "git 不可用",
+			gitRemote: "远端：{remote}｜分支：{branch}{upstream}｜领先 {ahead} / 落后 {behind}｜改动 {dirty} 个文件",
+			remoteNotConfigured: "（未配置）",
+			lastCommit: "最后提交：{commit}",
+			conflicts: "存在冲突：{list}",
+			listSep: "、",
+			gitStatusUnavailable: "git 状态不可用",
+			noGitStatus: "（未读取到状态，点「刷新状态」重试）",
+			readingGit: "正在读取 git 状态…",
+			syncNow: "立即同步",
+			retrySync: "重试同步",
+			initRemote: "初始化远端并首推",
+			fieldRemoteInit: "远端 URL（init 用）",
+			hideClone: "收起「克隆远端」",
+			showClone: "克隆远端到本地…",
+			fieldRemote: "远端 URL",
+			fieldCloneDir: "本地目标目录",
+			fieldCloneName: "注册名称（可选）",
+			cloneSetDefault: "注册后设为默认分支",
+			startClone: "开始克隆",
+			noticeSynced: "已同步",
+			noticeSyncedMerged: "已同步（含远端合并）",
+			noticeSyncedPushed: "已同步 并推送",
+			noticeSyncedMergedPushed: "已同步（含远端合并） 并推送",
+			noticeInit: "已初始化远端并首推",
+			noticeCloned: "已克隆并登记",
+			sectionHealth: "体检与索引",
+			healthHint: "只读校验 + 显式重建 index.md（派生文件）。",
+			runHealth: "运行体检",
+			rebuildIndex: "重建 index",
+			noticeIndex: "已重建 index：{count} 个文件",
+			healthSummary: "目录 {dirs} 个｜概念 {concepts} 个｜OKF {okf}｜断链 {broken}｜过期 {stale}｜孤儿 {orphans}｜问题合计 {issues}",
+			okfOk: "合规 ✓",
+			okfBad: "不合规（{errors} 错 / {warnings} 警）",
+			listSepSemi: "；"
+		};
+		/** 英文字典：与 ZH 同键；其他语言经 DSH locale 的回落链落到这里。 */
+		const EN = {
+			nav: "llm-wiki knowledge base",
+			pageTitle: "llm-wiki knowledge base",
+			intro: "Default: {name} ({path}) | {count} named bundles",
+			loading: "Loading…",
+			busyHint: "Working… (the first sync may fetch hundreds of files and take about a minute; keep this page open — the status refreshes automatically when done)",
+			apiFailed: "{path} request failed (HTTP {status})",
+			sectionBundles: "Named bundles",
+			bundlesHint: "Written to {path}, shared with the CLI / pi forms; removing only unregisters the bundle and leaves data on disk untouched.",
+			emptyBundles: "No named bundles registered yet.",
+			fieldName: "Name",
+			placeholderName: "e.g. Work",
+			fieldDir: "Directory (absolute path or ~/…)",
+			addDir: "＋ Add local directory",
+			noticeActivated: "Set \"{name}\" as the default",
+			noticeRenamed: "Renamed to \"{newName}\"",
+			noticeRemoved: "Removed \"{name}\" from the registry",
+			noticeAdded: "Local directory registered",
+			setDefaultTitle: "Set as default branch",
+			badgeDefault: "Default",
+			badgeProfile: "profile config",
+			bundleMissing: "Directory does not exist",
+			bundleNotDir: "Not a directory",
+			bundleNotBundle: "Not a bundle (no .md files)",
+			ok: "OK",
+			cancel: "Cancel",
+			rename: "Rename",
+			confirmDelete: "Confirm delete",
+			delete: "Delete",
+			deleteTitle: "Remove from the registry only; directory data is not deleted",
+			sectionSync: "Online sync",
+			syncHint: "Git remote: index.md is regenerated locally and log.md is merged as a union → never blocks; concept conflicts stop the sync and list the files (the working tree returns to its pre-sync state).",
+			targetBundle: "Target bundle:",
+			refreshStatus: "Refresh status",
+			syncLoading: "Loading…",
+			gitUnavailable: "Git unavailable",
+			gitRemote: "Remote: {remote} | Branch: {branch}{upstream} | Ahead {ahead} / Behind {behind} | {dirty} changed files",
+			remoteNotConfigured: "(not configured)",
+			lastCommit: "Last commit: {commit}",
+			conflicts: "Conflicts: {list}",
+			listSep: ", ",
+			gitStatusUnavailable: "Git status unavailable",
+			noGitStatus: "(No status loaded; click \"Refresh status\" to retry)",
+			readingGit: "Reading Git status…",
+			syncNow: "Sync now",
+			retrySync: "Retry sync",
+			initRemote: "Initialize remote and push",
+			fieldRemoteInit: "Remote URL (for init)",
+			hideClone: "Hide \"Clone remote\"",
+			showClone: "Clone remote locally…",
+			fieldRemote: "Remote URL",
+			fieldCloneDir: "Local target directory",
+			fieldCloneName: "Registered name (optional)",
+			cloneSetDefault: "Set as default branch after registering",
+			startClone: "Start clone",
+			noticeSynced: "Synced",
+			noticeSyncedMerged: "Synced (with remote merge)",
+			noticeSyncedPushed: "Synced and pushed",
+			noticeSyncedMergedPushed: "Synced (with remote merge) and pushed",
+			noticeInit: "Remote initialized and pushed",
+			noticeCloned: "Cloned and registered",
+			sectionHealth: "Health check & index",
+			healthHint: "Read-only checks + explicit rebuild of index.md (a derived file).",
+			runHealth: "Run health check",
+			rebuildIndex: "Rebuild index",
+			noticeIndex: "Rebuilt index: {count} files",
+			healthSummary: "Directories {dirs} | Concepts {concepts} | OKF {okf} | Broken links {broken} | Stale {stale} | Orphans {orphans} | Total issues {issues}",
+			okfOk: "compliant ✓",
+			okfBad: "not compliant ({errors} errors / {warnings} warnings)",
+			listSepSemi: "; "
+		};
 		/** 一次性注入样式；带 data-plugin 便于 HMR 卸载时清理。 */
 		const CSS = `
 .dwPage { display:flex; flex-direction:column; gap:4px; max-width:760px; color:var(--dsw-alias-label-primary) }
@@ -109,13 +261,34 @@ window.__ModuleLoader__.load({
 			} catch {
 				body = null;
 			}
-			if (!res.ok || body && body.ok === false) throw new Error(body && body.error || `${path} 请求失败（HTTP ${res.status}）`);
+			if (!res.ok || body && body.ok === false) {
+				if (body && body.error) throw new Error(body.error);
+				const error = /* @__PURE__ */ new Error(`${path} request failed (HTTP ${res.status})`);
+				error.i18nKey = "apiFailed";
+				error.i18nParams = {
+					path,
+					status: res.status
+				};
+				throw error;
+			}
 			return body;
 		}
 		const post = (path, payload) => api(path, {
 			method: "POST",
 			body: JSON.stringify(payload || {})
 		});
+		/** 把异常转成可随语言切换的描述（服务端原文原样显示，本地兜底走字典）。 */
+		function describeError(error) {
+			if (error && error.i18nKey) return {
+				key: error.i18nKey,
+				params: error.i18nParams || {}
+			};
+			return { raw: error && error.message ? error.message : String(error) };
+		}
+		function renderMessage(t, message) {
+			if (!message) return "";
+			return message.key ? t(message.key, message.params || {}) : message.raw;
+		}
 		function Field(props) {
 			return e("label", { className: "dwField" }, e("span", { className: "dwLabel" }, props.label), e("input", {
 				className: "dwInput",
@@ -131,61 +304,70 @@ window.__ModuleLoader__.load({
 		}
 		function BundleRow(props) {
 			const b = props.bundle;
+			const t = props.t;
 			const [renaming, setRenaming] = react.default.useState(false);
 			const [newName, setNewName] = react.default.useState(b.name);
 			const readOnly = b.source === "config";
-			const status = !b.exists ? "目录不存在" : !b.isDir ? "不是目录" : !b.isBundle ? "不像 bundle（无 .md）" : "";
+			const status = !b.exists ? t("bundleMissing") : !b.isDir ? t("bundleNotDir") : !b.isBundle ? t("bundleNotBundle") : "";
 			return e("li", { className: "dwRow" }, e("input", {
 				type: "radio",
 				name: "dw-active",
 				checked: b.active === true,
 				disabled: props.busy || readOnly,
-				title: "设为默认分支",
+				title: t("setDefaultTitle"),
 				onChange: () => props.onActivate(b.name)
 			}), e("div", { className: "dwRowMain" }, renaming ? e("input", {
 				className: "dwInput",
 				value: newName,
 				disabled: props.busy,
 				onChange: (ev) => setNewName(ev.target.value)
-			}) : e("div", { className: "dwRowName" }, b.name, b.active ? e("span", { className: "dwBadge dwBadgeOn" }, "默认") : null, readOnly ? e("span", { className: "dwBadge" }, "profile 配置") : null, status ? e("span", { className: "dwBadge" }, status) : null), e("div", { className: "dwRowPath" }, b.path)), renaming ? [e("button", {
+			}) : e("div", { className: "dwRowName" }, b.name, b.active ? e("span", { className: "dwBadge dwBadgeOn" }, t("badgeDefault")) : null, readOnly ? e("span", { className: "dwBadge" }, t("badgeProfile")) : null, status ? e("span", { className: "dwBadge" }, status) : null), e("div", { className: "dwRowPath" }, b.path)), renaming ? [e("button", {
 				key: "ok",
 				className: "dwBtn",
 				disabled: props.busy,
 				onClick: () => props.onRename(b.name, newName)
-			}, "确定"), e("button", {
+			}, t("ok")), e("button", {
 				key: "cancel",
 				className: "dwBtn",
 				onClick: () => {
 					setRenaming(false);
 					setNewName(b.name);
 				}
-			}, "取消")] : [readOnly ? null : e("button", {
+			}, t("cancel"))] : [readOnly ? null : e("button", {
 				key: "rename",
 				className: "dwBtn",
 				disabled: props.busy,
 				onClick: () => setRenaming(true)
-			}, "改名"), readOnly ? null : props.confirmingRemove === b.name ? [e("button", {
+			}, t("rename")), readOnly ? null : props.confirmingRemove === b.name ? [e("button", {
 				key: "yes",
 				className: "dwBtn",
 				disabled: props.busy,
 				onClick: () => props.onRemove(b.name)
-			}, "确认删除"), e("button", {
+			}, t("confirmDelete")), e("button", {
 				key: "no",
 				className: "dwBtn",
 				onClick: () => props.onCancelRemove()
-			}, "取消")] : e("button", {
+			}, t("cancel"))] : e("button", {
 				key: "del",
 				className: "dwBtn",
 				disabled: props.busy,
-				title: "只从注册表摘除，不删除目录数据",
+				title: t("deleteTitle"),
 				onClick: () => props.onAskRemove(b.name)
-			}, "删除")]);
+			}, t("delete"))]);
+		}
+		/** 同步结果的提示 key：按是否合并/推送选对应整句（避免把已翻译片段存进 state）。 */
+		function syncNoticeKey(r) {
+			if (r.merged && r.pushed) return "noticeSyncedMergedPushed";
+			if (r.merged) return "noticeSyncedMerged";
+			if (r.pushed) return "noticeSyncedPushed";
+			return "noticeSynced";
 		}
 		/** 配置页：设置区块与 bundle 页面共用同一组件（`head` 只在前者渲染标题）。 */
 		function WikiPage(props) {
+			const t = props.t;
 			const [state, setState] = react.default.useState(null);
-			const [err, setErr] = react.default.useState("");
-			const [notice, setNotice] = react.default.useState("");
+			const [err, setErr] = react.default.useState(null);
+			const [notice, setNotice] = react.default.useState(null);
 			const [busy, setBusy] = react.default.useState(false);
 			const syncSeq = react.default.useRef(0);
 			const [confirmingRemove, setConfirmingRemove] = react.default.useState("");
@@ -203,11 +385,11 @@ window.__ModuleLoader__.load({
 			const [showClone, setShowClone] = react.default.useState(false);
 			const run = react.default.useCallback(async (fn) => {
 				setBusy(true);
-				setErr("");
+				setErr(null);
 				try {
 					await fn();
 				} catch (error) {
-					setErr(error && error.message ? error.message : String(error));
+					setErr(describeError(error));
 				} finally {
 					setBusy(false);
 				}
@@ -237,7 +419,7 @@ window.__ModuleLoader__.load({
 						forBundle: bundle
 					});
 				} catch (error) {
-					if (syncSeq.current === seq) setErr(error && error.message ? error.message : String(error));
+					if (syncSeq.current === seq) setErr(describeError(error));
 				} finally {
 					if (syncSeq.current === seq) setSyncLoading(false);
 				}
@@ -254,9 +436,13 @@ window.__ModuleLoader__.load({
 				await load();
 				await loadSync(viewBundle);
 			};
-			return e("div", { className: "dwPage" }, props.head === false ? null : e("div", { className: "dwHead" }, e("h2", { className: "dwTitle" }, "llm-wiki 知识库"), e("p", { className: "dwIntro" }, state ? `默认：${state.active.name}（${state.active.path}）｜${state.entries.length} 个命名目录` : "正在读取…")), err ? e("div", { className: "dwWarn" }, `✕ ${err}`) : null, notice ? e("div", { className: "dwOk" }, `✓ ${notice}`) : null, busy ? e("div", { className: "dwHint" }, "执行中…（首次同步要拉取上百个文件，约 1 分钟；请勿关闭页面，完成后自动刷新状态）") : null, e(Section, {
-				title: "命名目录（bundle）",
-				hint: `写入 ${state ? state.registryPath : "~/.agents/wiki-registry.json"}，与 CLI / pi 形态共享；删除只摘除注册，不动磁盘数据。`
+			return e("div", { className: "dwPage" }, props.head === false ? null : e("div", { className: "dwHead" }, e("h2", { className: "dwTitle" }, t("pageTitle")), e("p", { className: "dwIntro" }, state ? t("intro", {
+				name: state.active.name,
+				path: state.active.path,
+				count: state.entries.length
+			}) : t("loading"))), err ? e("div", { className: "dwWarn" }, `✕ ${renderMessage(t, err)}`) : null, notice ? e("div", { className: "dwOk" }, `✓ ${renderMessage(t, notice)}`) : null, busy ? e("div", { className: "dwHint" }, t("busyHint")) : null, e(Section, {
+				title: t("sectionBundles"),
+				hint: t("bundlesHint", { path: state ? state.registryPath : "~/.agents/wiki-registry.json" })
 			}, state ? e("ul", { style: {
 				listStyle: "none",
 				margin: 0,
@@ -265,13 +451,17 @@ window.__ModuleLoader__.load({
 				key: b.name,
 				bundle: b,
 				busy,
+				t,
 				confirmingRemove,
 				onActivate: (name) => run(async () => {
 					await post("/bundles", {
 						op: "activate",
 						name
 					});
-					await afterMutation(`已把「${name}」设为默认`);
+					await afterMutation({
+						key: "noticeActivated",
+						params: { name }
+					});
 				}),
 				onRename: (name, newName) => run(async () => {
 					await post("/bundles", {
@@ -280,7 +470,10 @@ window.__ModuleLoader__.load({
 						newName,
 						path: state.entries.find((x) => x.name === name).path
 					});
-					await afterMutation(`已改名为「${newName}」`);
+					await afterMutation({
+						key: "noticeRenamed",
+						params: { newName }
+					});
 				}),
 				onRemove: (name) => run(async () => {
 					await post("/bundles", {
@@ -288,17 +481,20 @@ window.__ModuleLoader__.load({
 						name
 					});
 					setConfirmingRemove("");
-					await afterMutation(`已从注册表移除「${name}」`);
+					await afterMutation({
+						key: "noticeRemoved",
+						params: { name }
+					});
 				}),
 				onAskRemove: (name) => setConfirmingRemove(name),
 				onCancelRemove: () => setConfirmingRemove("")
-			})) : e("li", { className: "dwHint" }, "尚未注册任何命名目录。")) : e("div", { className: "dwHint" }, "正在读取…"), e("div", { className: "dwGrid" }, e(Field, {
-				label: "名称",
+			})) : e("li", { className: "dwHint" }, t("emptyBundles"))) : e("div", { className: "dwHint" }, t("loading")), e("div", { className: "dwGrid" }, e(Field, {
+				label: t("fieldName"),
 				value: addName,
-				placeholder: "如 工作",
+				placeholder: t("placeholderName"),
 				onChange: setAddName
 			}), e(Field, {
-				label: "目录（绝对路径或 ~/…）",
+				label: t("fieldDir"),
 				value: addPath,
 				placeholder: "/Users/you/Documents/llm-wiki",
 				onChange: setAddPath
@@ -313,15 +509,15 @@ window.__ModuleLoader__.load({
 					});
 					setAddName("");
 					setAddPath("");
-					await afterMutation("已注册本地目录");
+					await afterMutation({ key: "noticeAdded" });
 				})
-			}, "＋ 添加本地目录")), e(Section, {
-				title: "在线同步",
-				hint: "Git 远端：index.md 自动重生成、log.md 取并集 → 不阻塞；概念冲突会停止并列出文件（工作区回到同步前）。"
+			}, t("addDir"))), e(Section, {
+				title: t("sectionSync"),
+				hint: t("syncHint")
 			}, e("div", {
 				className: "dwCheck",
 				style: { marginBottom: 6 }
-			}, e("span", null, "目标目录："), e("select", {
+			}, e("span", null, t("targetBundle")), e("select", {
 				className: "dwInput",
 				value: viewBundle,
 				disabled: busy || !bundleNames.length,
@@ -333,7 +529,14 @@ window.__ModuleLoader__.load({
 				className: "dwBtn",
 				disabled: busy || syncLoading,
 				onClick: () => loadSync(viewBundle)
-			}, syncLoading ? "读取中…" : "刷新状态")), state && state.git && state.git.ok === false ? e("div", { className: "dwWarn" }, `✕ ${state.git.error || "git 不可用"}`) : null, sync && sync.git ? sync.git.ok ? e("div", null, e("div", { className: "dwHint" }, `远端：${sync.git.remote || "（未配置）"}｜分支：${sync.git.branch || "(detached)"}${sync.git.upstream ? ` → ${sync.git.upstream}` : ""}｜领先 ${sync.git.ahead} / 落后 ${sync.git.behind}｜改动 ${sync.git.dirty.length} 个文件`), sync.git.lastCommit ? e("div", { className: "dwHint" }, `最后提交：${sync.git.lastCommit}`) : null, sync.git.conflicts && sync.git.conflicts.length ? e("div", { className: "dwWarn" }, `存在冲突：${sync.git.conflicts.join("、")}`) : null) : e("div", null, e("div", { className: "dwHint" }, sync.git.error || "git 状态不可用"), sync.git.next ? e("div", { className: "dwHint" }, sync.git.next) : null) : e("div", { className: "dwHint" }, syncLoading ? "正在读取 git 状态…" : "（未读取到状态，点「刷新状态」重试）"), e("div", { style: {
+			}, syncLoading ? t("syncLoading") : t("refreshStatus"))), state && state.git && state.git.ok === false ? e("div", { className: "dwWarn" }, `✕ ${state.git.error || t("gitUnavailable")}`) : null, sync && sync.git ? sync.git.ok ? e("div", null, e("div", { className: "dwHint" }, t("gitRemote", {
+				remote: sync.git.remote || t("remoteNotConfigured"),
+				branch: sync.git.branch || "(detached)",
+				upstream: sync.git.upstream ? ` → ${sync.git.upstream}` : "",
+				ahead: sync.git.ahead,
+				behind: sync.git.behind,
+				dirty: sync.git.dirty.length
+			})), sync.git.lastCommit ? e("div", { className: "dwHint" }, t("lastCommit", { commit: sync.git.lastCommit })) : null, sync.git.conflicts && sync.git.conflicts.length ? e("div", { className: "dwWarn" }, t("conflicts", { list: sync.git.conflicts.join(t("listSep")) })) : null) : e("div", null, e("div", { className: "dwHint" }, sync.git.error || t("gitStatusUnavailable")), sync.git.next ? e("div", { className: "dwHint" }, sync.git.next) : null) : e("div", { className: "dwHint" }, syncLoading ? t("readingGit") : t("noGitStatus")), e("div", { style: {
 				display: "flex",
 				gap: 8,
 				flexWrap: "wrap",
@@ -346,10 +549,10 @@ window.__ModuleLoader__.load({
 						op: "sync",
 						bundle: viewBundle
 					});
-					setNotice(`已同步${r.merged ? "（含远端合并）" : ""}${r.pushed ? " 并推送" : ""}`);
+					setNotice({ key: syncNoticeKey(r) });
 					await loadSync(viewBundle);
 				})
-			}, sync && sync.git && sync.git.ok ? "立即同步" : "重试同步"), sync && sync.git && sync.git.ok ? null : e("button", {
+			}, sync && sync.git && sync.git.ok ? t("syncNow") : t("retrySync")), sync && sync.git && sync.git.ok ? null : e("button", {
 				className: "dwBtn",
 				disabled: busy || !remoteUrl,
 				onClick: () => run(async () => {
@@ -359,10 +562,10 @@ window.__ModuleLoader__.load({
 						remote: remoteUrl
 					});
 					setRemoteUrl("");
-					await afterMutation("已初始化远端并首推");
+					await afterMutation({ key: "noticeInit" });
 				})
-			}, "初始化远端并首推")), sync && sync.git && sync.git.ok ? null : e(Field, {
-				label: "远端 URL（init 用）",
+			}, t("initRemote"))), sync && sync.git && sync.git.ok ? null : e(Field, {
+				label: t("fieldRemoteInit"),
 				value: remoteUrl,
 				placeholder: "git@host:group/wiki.git",
 				disabled: busy,
@@ -371,18 +574,18 @@ window.__ModuleLoader__.load({
 				className: "dwBtn",
 				onClick: () => setShowClone(!showClone),
 				disabled: busy
-			}, showClone ? "收起「克隆远端」" : "克隆远端到本地…"), showClone ? e("div", null, e(Field, {
-				label: "远端 URL",
+			}, showClone ? t("hideClone") : t("showClone")), showClone ? e("div", null, e(Field, {
+				label: t("fieldRemote"),
 				value: cloneUrl,
 				disabled: busy,
 				onChange: setCloneUrl
 			}), e("div", { className: "dwGrid" }, e(Field, {
-				label: "本地目标目录",
+				label: t("fieldCloneDir"),
 				value: cloneDir,
 				disabled: busy,
 				onChange: setCloneDir
 			}), e(Field, {
-				label: "注册名称（可选）",
+				label: t("fieldCloneName"),
 				value: cloneName,
 				disabled: busy,
 				onChange: setCloneName
@@ -391,7 +594,7 @@ window.__ModuleLoader__.load({
 				checked: cloneUse,
 				disabled: busy,
 				onChange: (ev) => setCloneUse(ev.target.checked)
-			}), "注册后设为默认分支"), e("button", {
+			}), t("cloneSetDefault")), e("button", {
 				className: "dwBtn",
 				disabled: busy || !cloneUrl || !cloneDir,
 				onClick: () => run(async () => {
@@ -406,11 +609,11 @@ window.__ModuleLoader__.load({
 					setCloneDir("");
 					setCloneName("");
 					setShowClone(false);
-					await afterMutation("已克隆并登记");
+					await afterMutation({ key: "noticeCloned" });
 				})
-			}, "开始克隆")) : null), e(Section, {
-				title: "体检与索引",
-				hint: "只读校验 + 显式重建 index.md（派生文件）。"
+			}, t("startClone"))) : null), e(Section, {
+				title: t("sectionHealth"),
+				hint: t("healthHint")
 			}, e("div", { style: {
 				display: "flex",
 				gap: 8,
@@ -421,29 +624,76 @@ window.__ModuleLoader__.load({
 				onClick: () => run(async () => {
 					setHealth(await api(`/health?bundle=${encodeURIComponent(viewBundle)}`));
 				})
-			}, "运行体检"), e("button", {
+			}, t("runHealth")), e("button", {
 				className: "dwBtn",
 				disabled: busy,
 				onClick: () => run(async () => {
 					const r = await post("/index", { bundle: viewBundle });
-					setNotice(`已重建 index：${r.files.length} 个文件`);
+					setNotice({
+						key: "noticeIndex",
+						params: { count: r.files.length }
+					});
 				})
-			}, "重建 index")), health ? e("div", null, e("div", { className: "dwHint" }, `目录 ${health.tree.dirs} 个｜概念 ${health.tree.concepts} 个｜OKF ${health.validate.ok ? "合规 ✓" : `不合规（${health.validate.errors.length} 错 / ${health.validate.warnings.length} 警）`}｜断链 ${health.lint.summary.broken}｜过期 ${health.lint.summary.stale}｜孤儿 ${health.lint.summary.orphans}｜问题合计 ${health.lint.issues.length}`), health.validate.errors.length ? e("div", { className: "dwWarn" }, health.validate.errors.slice(0, 5).join("；")) : null, health.lint.issues.length ? e("div", { className: "dwPre" }, health.lint.issues.slice(0, 60).map((i) => `[${i.kind}] ${i.msg}`).join("\n")) : e("div", { className: "dwOk" }, "lint clean ✓")) : null));
+			}, t("rebuildIndex"))), health ? e("div", null, e("div", { className: "dwHint" }, t("healthSummary", {
+				dirs: health.tree.dirs,
+				concepts: health.tree.concepts,
+				okf: health.validate.ok ? t("okfOk") : t("okfBad", {
+					errors: health.validate.errors.length,
+					warnings: health.validate.warnings.length
+				}),
+				broken: health.lint.summary.broken,
+				stale: health.lint.summary.stale,
+				orphans: health.lint.summary.orphans,
+				issues: health.lint.issues.length
+			})), health.validate.errors.length ? e("div", { className: "dwWarn" }, health.validate.errors.slice(0, 5).join(t("listSepSemi"))) : null, health.lint.issues.length ? e("div", { className: "dwPre" }, health.lint.issues.slice(0, 60).map((i) => `[${i.kind}] ${i.msg}`).join("\n")) : e("div", { className: "dwOk" }, "lint clean ✓")) : null));
 		}
 		function apply(ctx) {
 			const slots = ctx.get("slots");
 			if (slots === void 0) return;
+			const locale = ctx.locale || (typeof ctx.get === "function" ? ctx.get("locale") : void 0);
+			if (locale === void 0) return;
 			injectStyles();
+			const registerDict = () => locale.register(NS, {
+				zh: ZH,
+				en: EN
+			});
+			if (typeof ctx.effect === "function") ctx.effect(registerDict, "dsh-wiki: locale dictionaries");
+			else registerDict();
+			const t = locale.bind(NS);
+			let reported = "";
+			const reportLocale = () => {
+				const next = String(locale.getSnapshot().active || "").toLowerCase().startsWith("zh") ? "zh" : "en";
+				if (next === reported) return;
+				const previous = reported;
+				reported = next;
+				post("/locale", { locale: next }).catch(() => {
+					reported = previous;
+				});
+			};
+			const startLocaleSync = () => {
+				reportLocale();
+				return typeof locale.subscribe === "function" ? locale.subscribe(reportLocale) : () => {};
+			};
+			if (typeof ctx.effect === "function") ctx.effect(startLocaleSync, "dsh-wiki: host locale sync");
+			else startLocaleSync();
+			/** slot 组件转发 t（框架按 locale revision 刷新）与 head；独立渲染时退回绑定 t。 */
+			const page = (head) => (slotProps = {}) => e(WikiPage, {
+				...slotProps,
+				t: slotProps.t || t,
+				head
+			});
 			slots.inject("settings.section", () => slots.register({
 				name: "settings.section",
 				id: SECTION_ID,
 				order: SECTION_ORDER,
-				label: "llm-wiki 知识库"
-			}, () => e(WikiPage, { head: true })));
+				label: () => t("nav"),
+				locale: NS
+			}, page(true)));
 			slots.inject("plugins.bundle.config", () => slots.register({
 				name: "plugins.bundle.config",
-				key: BUNDLE
-			}, () => e(WikiPage, { head: false })));
+				key: BUNDLE,
+				locale: NS
+			}, page(false)));
 		}
 		//#endregion
 		exports.apply = apply;
