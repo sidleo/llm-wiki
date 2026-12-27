@@ -1,9 +1,9 @@
 /**
- * dsh-wiki —— DSH 宿主插件（llm-wiki 通用知识库，纯 OKF v0.2）。
+ * dsh-wiki —— DSH 宿主插件（llm-wiki 通用知识库，纯 OKF v0.3）。
  *
  * 复用 @sidleo3/llm-wiki-core（packages/core）的全部逻辑；本文件只做宿主适配：
  * - 描述层注入（system-prompt/assemble 瀑布，可选宿主优化）
- * - 注册 14 个通用 wiki_* 工具，工作区服务可用时注册 wiki_local
+ * - 注册 15 个通用 wiki_* 工具，工作区服务可用时注册 wiki_local
  * - 写入门控：读 AGENTS.md 规则后由 agent 交互确认（无代码强制弹窗）
  *
  * 注入分两层（前缀缓存决定，勿混）：
@@ -41,7 +41,7 @@ export const name = 'wiki-registry'
 export const inject = ['systemPrompt', 'tools']
 
 /** 插件版本（写入门控的 producer 版本、配置页状态展示共用）。 */
-const PLUGIN_VERSION = '0.10.0'
+const PLUGIN_VERSION = '0.11.0'
 
 // core 加载：优先同包 vendor-core（自包含安装），回退本仓库 packages/core（开发态）
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -111,7 +111,7 @@ const WORKSPACE_CONTEXT_NAME = 'wiki-registry:workspace'
  */
 function buildSectionText() {
   return [
-    t('## 通用知识库（llm-wiki · OKF v0.2）', '## Common knowledge base (llm-wiki · OKF v0.2)'),
+    t('## 通用知识库（llm-wiki · OKF v0.3）', '## Common knowledge base (llm-wiki · OKF v0.3)'),
     t(
       '> 收录反复要用到的知识：事实与结构、约定与口径、流程与规范、经验与坑点；目录自由分层（type 由各库自定），概念间用真实链接交叉引用。',
       '> Stores knowledge you will use repeatedly: facts and structures, conventions and definitions, processes and standards, experience and pitfalls. Directories are freely layered (each bundle defines its own types), and concepts cross-reference one another with real links.',
@@ -135,12 +135,12 @@ function buildSectionText() {
       '- wiki_create / wiki_update — write (the gate reads the directory AGENTS.md rules; confirmed writes carry human verified)',
     ),
     t(
-      '- wiki_validate — OKF v0.2 合规校验；wiki_lint — 体检（断链/孤儿/过期/缺 index）',
-      '- wiki_validate — OKF v0.2 compliance check; wiki_lint — health check (broken links, orphans, stale pages, missing index)',
+      '- wiki_validate — OKF v0.3 合规校验；wiki_lint — 体检（断链/孤儿/过期/缺 index）；wiki_migrate — v0.2 → v0.3 迁移（默认干跑）',
+      '- wiki_validate — OKF v0.3 compliance check; wiki_lint — health check (broken links, orphans, stale pages, missing index); wiki_migrate — v0.2 → v0.3 migration (dry run by default)',
     ),
     t(
-      '- wiki_ingest — 登记外部源文件进 bundle；wiki_deprecate — 目录级批量停用（status: deprecated）',
-      '- wiki_ingest — register an external source file in the bundle; wiki_deprecate — directory-level bulk deprecation (status: deprecated)',
+      '- wiki_ingest — 摄取外部资料（文件/目录/URL → 原件 + 抽取缓存 + 编译指引）；编译候选概念由 agent 用 wiki_create 生成 status: draft 与来源脚注，人工确认后才 confirmed。见 wiki_help ingest；wiki_deprecate — 目录级批量停用（status: deprecated）',
+      '- wiki_ingest — ingest external material (file/directory/URL → raw + extraction cache + compilation guide); the agent compiles status: draft candidates with wiki_create and source footnotes, confirming with the user before confirmed. See wiki_help ingest; wiki_deprecate — directory-level bulk deprecation (status: deprecated)',
     ),
     t(
       '- wiki_dirs — 查看已配置的目录分支；wiki_use <name> — 切换全局默认分支（写注册表 active，影响所有形态与新会话）',
@@ -839,8 +839,8 @@ export function apply(ctx, config) {
     name: 'wiki_list',
     description: [
       t(
-        '列出 llm-wiki 知识库（OKF v0.2 bundle）的目录概览（目录 → 概念数 + 类型分布 + 少量示例）。',
-        'Show a directory overview of the llm-wiki knowledge base (OKF v0.2 bundle): directories → concept counts, type distribution, and a few examples.',
+        '列出 llm-wiki 知识库（OKF v0.3 bundle）的目录概览（目录 → 概念数 + 类型分布 + 少量示例）。',
+        'Show a directory overview of the llm-wiki knowledge base (OKF v0.3 bundle): directories → concept counts, type distribution, and a few examples.',
       ),
       t(
         '【硬要求】做任何知识相关工作的第一步，必须先调用本工具看全貌，再决定下一步。',
@@ -952,7 +952,7 @@ export function apply(ctx, config) {
         ) }
         const lines = [
           `${c.formatConceptRef(dataDir, got, { typePrefix: '# ' })}`,
-          `type: ${got.type}${got.meta.status ? ` | status: ${got.meta.status}` : ''}${got.meta.runtime ? ` | runtime: ${got.meta.runtime}` : ''}`,
+          `type: ${got.type}${got.meta.status ? ` | status: ${got.meta.status}` : ''}${got.meta.runtime ? ` | runtime: ${got.meta.runtime}` : ''}${(got.meta.generated || got.meta.verified) ? ` | trust: ${got.trust}` : ''}${got.supersededBy ? ` | superseded_by: ${got.supersededBy}` : ''}`,
           '',
           got.desc || '',
           '',
@@ -976,8 +976,8 @@ export function apply(ctx, config) {
         'Add a concept to the llm-wiki knowledge base (pure OKF frontmatter: type required + title/description/tags/…).',
       ),
       t(
-        '完整字段说明查 wiki help frontmatter：sources（来源，{id,resource,…}，正文用[^id]引用）/ stale_after（绝对过期时刻 ISO8601）/ status 按需手写；generated 与 verified 由 confirmed 自动维护，一般不用手写。',
-        'For full field docs, run wiki help frontmatter: sources (sources, {id,resource,…}, cited in the body with [^id]) / stale_after (absolute expiry, ISO 8601) / status when needed; generated and verified are maintained automatically, so you rarely write them by hand.',
+        '完整字段说明查 wiki help frontmatter：sources 可通过 sources 参数传入（每项 {id,resource,title?…}，正文用[^id]引用）；其余 OKF 字段按需手写；generated 与 verified 由 confirmed 自动维护，一般不用手写。',
+        'For full field docs, run wiki help frontmatter: pass sources via the sources parameter (each {id, resource, title?, …}; cite with [^id] in the body); other OKF fields can be written by hand when needed; generated and verified are maintained automatically via confirmed.',
       ),
       t(
         '写入门控：是否需要用户确认，完全由目标目录 AGENTS.md 的「## 门控」声明决定（该声明列出需 human 确认的 type；未声明则全部自动记录）。各分类可自行定义；confirmed: true 调用带 human verified。',
@@ -996,6 +996,20 @@ export function apply(ctx, config) {
         body: { type: 'string', description: t('markdown 正文（# Schema / # Computation / # Gotchas…）', 'Markdown body (# Schema / # Computation / # Gotchas…)') },
         tags: { type: 'string', description: t('逗号分隔标签', 'Comma-separated tags') },
         status: { type: 'string', description: 'draft/stable/deprecated' },
+        sources: {
+          type: 'array',
+          description: t('来源列表（OKF sources）：每项必须含 resource，可含 id/title 等；正文用 [^id] 脚注引用。', 'Sources list (OKF sources): each item requires resource and may include id/title, etc.; cite with [^id] in the body.'),
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              resource: { type: 'string' },
+              title: { type: 'string' },
+            },
+            required: ['resource'],
+          },
+        },
+        superseded_by: { type: 'string', description: t('仅 deprecated 时使用：替代概念的路径（如 /metrics/gross-margin.md）', 'Only with deprecated: path to the replacement concept (e.g. /metrics/gross-margin.md)') },
         confirmed: { type: 'boolean', description: t('true=用户已确认（写入带 human verified）', 'true = user confirmed (writes human verified)') },
         user: { type: 'string', description: t('确认人标识，形如 alice', 'Confirmer identifier, e.g. alice') },
       },
@@ -1023,6 +1037,8 @@ export function apply(ctx, config) {
           body: args.body,
           tags: args.tags ? args.tags.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
           status: args.status,
+          sources: args.sources,
+          supersededBy: args.superseded_by,
           opts: {
             confirmed: args.confirmed === true,
             user: args.user || 'human:unknown',
@@ -1049,6 +1065,20 @@ export function apply(ctx, config) {
         id: { type: 'string', description: 'Concept ID' },
         title: { type: 'string' }, description: { type: 'string' }, body: { type: 'string' },
         type: { type: 'string' }, status: { type: 'string' }, tags: { type: 'string' },
+        sources: {
+          type: 'array',
+          description: t('来源列表（OKF sources）：每项必须含 resource，可含 id/title 等；正文用 [^id] 脚注引用。', 'Sources list (OKF sources): each item requires resource and may include id/title, etc.; cite with [^id] in the body.'),
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              resource: { type: 'string' },
+              title: { type: 'string' },
+            },
+            required: ['resource'],
+          },
+        },
+        superseded_by: { type: 'string', description: t('仅 deprecated 时使用：替代概念的路径', 'Only with deprecated: path to the replacement concept') },
         confirmed: { type: 'boolean', description: t('true=用户已确认', 'true = user confirmed') },
         user: { type: 'string' },
       },
@@ -1062,6 +1092,8 @@ export function apply(ctx, config) {
         const patch = {
           title: args.title, description: args.description, body: args.body,
           type: args.type, status: args.status,
+          sources: args.sources,
+          supersededBy: args.superseded_by,
           tags: args.tags ? args.tags.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
           opts: { confirmed: args.confirmed === true, user: args.user || 'human:unknown', producer: 'dsh-wiki', version: PLUGIN_VERSION },
         }
@@ -1076,8 +1108,8 @@ export function apply(ctx, config) {
   registerTool(ctx.tools, () => ({
     name: 'wiki_validate',
     description: t(
-      '校验知识库是否 OKF v0.2 合规（每个非保留 .md 有 frontmatter + 非空 type；保留文件结构）。缺可选字段/断链不判失败。',
-      'Validate that the knowledge base complies with OKF v0.2 (every non-reserved .md has frontmatter + non-empty type; reserved files follow their structure). Missing optional fields or broken links do not fail validation.',
+      '校验知识库是否 OKF v0.3 合规（frontmatter 可解析为 YAML mapping；index/log 结构正确；无 type 的 .md 不算概念）。缺可选字段/断链不判失败。',
+      'Validate that the knowledge base complies with OKF v0.3 (frontmatter parses as a YAML mapping; index/log structure is valid; .md files without type are not concepts). Missing optional fields or broken links do not fail validation.',
     ),
     parameters: { type: 'object', properties: {} },
     output: out,
@@ -1086,10 +1118,35 @@ export function apply(ctx, config) {
         const c = await loadCore()
         const dataDir = (await resolveActive()).path
         const v = await c.validateBundle(dataDir)
-        const lines = [v.ok ? t('OKF v0.2 合规 ✓', 'OKF v0.2 compliant ✓') : t('不合规：', 'Not compliant:')]
+        const lines = [v.ok ? t('OKF v0.3 合规 ✓', 'OKF v0.3 compliant ✓') : t('不合规：', 'Not compliant:')]
         for (const e of v.errors) lines.push('ERROR ' + e)
         for (const w of v.warnings) lines.push('warn ' + w)
         return { text: lines.join('\n') }
+      } catch (e) { return strErr(e) }
+    },
+  }))
+
+  // —— wiki_migrate ——
+  registerTool(ctx.tools, () => ({
+    name: 'wiki_migrate',
+    description: t(
+      '把当前知识库迁移到 OKF v0.3：升级根 index.md 的 okf_version（保留 title/description/license 等既有元数据）、把按文件目录解析不到但按 bundle 根可解析的裸路径改成 / 开头、移除 log.md frontmatter，并报告信任层级降级。默认干跑；apply: true 才落盘，落盘后自动校验。',
+      'Migrate the current knowledge base to OKF v0.3: upgrade okf_version in root index.md (keeping title/description/license and other metadata), rewrite bare paths that resolve only from the bundle root to /-prefixed paths, remove log.md frontmatter, and report trust tier downgrades. Dry run by default; apply: true writes changes and validates.',
+    ),
+    parameters: {
+      type: 'object',
+      properties: {
+        apply: { type: 'boolean', description: t('true=落盘（默认干跑，只返回将改写的清单）', 'true = write changes (default is a dry run that lists pending rewrites)') },
+      },
+    },
+    output: out,
+    async execute(args, exec) {
+      try {
+        const c = await loadCore()
+        const dataDir = (await resolveActive()).path
+        const r = await c.migrateBundle(dataDir, { apply: args && args.apply === true })
+        if (args && args.apply === true && r.ok) invalidateCaches()
+        return { text: c.formatMigrateReport(r) }
       } catch (e) { return strErr(e) }
     },
   }))
@@ -1128,14 +1185,15 @@ export function apply(ctx, config) {
   registerTool(ctx.tools, () => ({
     name: 'wiki_ingest',
     description: t(
-      '登记外部源文件进知识库（copy 不改源，生成 type: Reference 来源概念页），供后续提炼写入。',
-      'Register an external source file into the knowledge base (copy only, source untouched; creates a type: Reference source concept) for later synthesis.',
+      '登记外部源文件、目录或 http(s) URL：保存不可变原件、抽取文本缓存（按内容哈希 + 抽取器版本跳过未变内容），生成带编译指引的 type: Reference 来源页。下一步由宿主 agent 用 wiki_create 生成 status: draft、带 sources 与脚注的候选概念；人工确认后带 confirmed: true。',
+      'Register an external source file, directory, or http(s) URL: store an immutable raw copy, extract text into a cache (content hash + extractor version skip unchanged input), and create a type: Reference source page with compilation guidance. Next, the host agent uses wiki_create for status: draft candidates with sources and footnotes; after human confirmation use confirmed: true.',
     ),
     parameters: {
       type: 'object',
       properties: {
-        source: { type: 'string', description: t('外部源文件绝对路径', 'Absolute path to the external source file') },
+        source: { type: 'string', description: t('本地文件路径、目录路径或 http(s) URL', 'Local file path, directory path, or http(s) URL') },
         ref_dir: { type: 'string', description: t('登记目录（缺省 references）', 'Reference directory (default references)') },
+        allow_private: { type: 'boolean', description: t('true=允许本机/内网 URL（默认拒绝私网/环回/保留地址；仅在可信场景使用）', 'true = allow local/intranet URLs (private/loopback/reserved addresses are blocked by default; use only in trusted settings)') },
       },
       required: ['source'],
     },
@@ -1144,11 +1202,8 @@ export function apply(ctx, config) {
       try {
         const c = await loadCore()
         const dataDir = (await resolveActive()).path
-        const r = await c.ingestSource(dataDir, { source: args.source, refDir: args.ref_dir }, { producer: 'dsh-wiki', version: PLUGIN_VERSION })
-        return { text: t(
-          `ingested → ${r.refPath}${r.existed ? ' (existed)' : ''}; 来源概念 ${r.sourceConceptId}`,
-          `ingested → ${r.refPath}${r.existed ? ' (existed)' : ''}; source concept ${r.sourceConceptId}`,
-        ) }
+        const r = await c.ingestSource(dataDir, { source: args.source, refDir: args.ref_dir, allowPrivate: args.allow_private === true }, { producer: 'dsh-wiki', version: PLUGIN_VERSION })
+        return { text: c.formatIngestReport(r) }
       } catch (e) { return strErr(e) }
     },
   }))
@@ -1285,7 +1340,7 @@ export function apply(ctx, config) {
     ),
     parameters: {
       type: 'object',
-      properties: { topic: { type: 'string', description: t('主题：quickstart | files | agents | append | frontmatter | gate | bundle | sync（缺省 quickstart）', 'Topic: quickstart | files | agents | append | frontmatter | gate | bundle | sync (default quickstart)') } },
+      properties: { topic: { type: 'string', description: t('主题：quickstart | files | agents | append | frontmatter | gate | bundle | sync | ingest | migrate | prompt（缺省 quickstart）', 'Topic: quickstart | files | agents | append | frontmatter | gate | bundle | sync | ingest | migrate | prompt (default quickstart)') } },
     },
     output: out,
     async execute(args) {

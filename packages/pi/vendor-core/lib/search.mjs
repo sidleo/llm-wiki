@@ -7,6 +7,7 @@
  */
 
 import { buildGraph } from './bundle.mjs'
+import { asList, trustTier, isEmptyValue } from './okf.mjs'
 
 const STOP = new Set(['的', '了', '与', '和', '及', '或', '在', '是', '有', '对', '为'])
 
@@ -30,9 +31,11 @@ function indexable(concept) {
   for (const k of ['type', 'title', 'description', 'resource']) {
     if (meta[k] != null) parts.push(`${k}:${String(meta[k])}`)
   }
-  if (Array.isArray(meta.tags)) parts.push(`tags:${meta.tags.join(' ')}`)
+  const tags = asList(meta.tags)
+  if (tags.length) parts.push(`tags:${tags.join(' ')}`)
   if (meta.generated && meta.generated.by) parts.push(`generated.by:${meta.generated.by}`)
   if (meta.status) parts.push(`status:${meta.status}`)
+  if (meta.superseded_by) parts.push(`superseded_by:${meta.superseded_by}`)
   if (meta.runtime) parts.push(`runtime:${meta.runtime}`)
   parts.push(String(concept.body || ''))
   return parts.join('\n')
@@ -133,5 +136,16 @@ function compose(graph, id) {
     const c = graph.nodes.get(t)
     return c ? { id: t, type: c.type, title: c.title, exists: true } : { id: t, exists: false }
   })
-  return { ...concept, backlinks, outlinks }
+  let replacedBy = null
+  const sup = concept.meta.superseded_by
+  const supersededBy = typeof sup === 'string' && !isEmptyValue(sup) ? sup : null
+  if (supersededBy) {
+    const baseDir = id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : ''
+    const hit = graph.resolver.resolvePath(supersededBy, baseDir, graph.legacy === true)
+    if (hit && hit.id) {
+      const c = graph.nodes.get(hit.id)
+      if (c) replacedBy = { id: hit.id, title: c.title, type: c.type }
+    }
+  }
+  return { ...concept, trust: concept.trust || trustTier(concept.meta), supersededBy, replacedBy, backlinks, outlinks }
 }

@@ -73,16 +73,16 @@ describe("pi-wiki extension", () => {
     return t.execute("id", params || {}, undefined, undefined, ctx);
   };
 
-  test("注册 14 个 wiki_* 工具 + wiki_local", () => {
-    const expected = ["wiki_list", "wiki_search", "wiki_get", "wiki_create", "wiki_update", "wiki_validate", "wiki_lint", "wiki_ingest", "wiki_deprecate", "wiki_rules", "wiki_help", "wiki_dirs", "wiki_use", "wiki_sync"];
+  test("注册 15 个 wiki_* 工具 + wiki_local", () => {
+    const expected = ["wiki_list", "wiki_search", "wiki_get", "wiki_create", "wiki_update", "wiki_validate", "wiki_lint", "wiki_ingest", "wiki_deprecate", "wiki_migrate", "wiki_rules", "wiki_help", "wiki_dirs", "wiki_use", "wiki_sync"];
     for (const n of expected) assert.ok(registered.has(n), `缺少 ${n}`);
     assert.ok(registered.has("wiki_local"), "缺少 wiki_local");
-    assert.equal(registered.size, 15);
+    assert.equal(registered.size, 16);
   });
 
   test("wiki_validate 合规", async () => {
     const r = await run("wiki_validate");
-    assert.match(r.text, /OKF v0\.2 合规/);
+    assert.match(r.text, /OKF v0\.3 合规/);
     assert.deepEqual(r.content, [{ type: "text", text: r.text }]);
     assert.ok(r.details && typeof r.details === "object");
   });
@@ -134,7 +134,7 @@ describe("pi-wiki extension", () => {
     const first = await fire();
     assert.ok(first && typeof first.systemPrompt === "string", "恒定引导应始终注入");
     assert.match(first.systemPrompt, /^BASE/, "保留原 system prompt");
-    assert.match(first.systemPrompt, /## 通用知识库（llm-wiki · OKF v0\.2）/, "恒定引导缺失");
+    assert.match(first.systemPrompt, /## 通用知识库（llm-wiki · OKF v0\.3）/, "恒定引导缺失");
     assert.match(first.systemPrompt, new RegExp(`当前知识库：default（${tmpDir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), "当前库上下文缺失");
     // 动态新增一份分类规则 → 下一个回合就应带上（无需重启扩展，也不再是加载期快照）
     await mkdir(join(tmpDir, "metrics"), { recursive: true });
@@ -161,10 +161,38 @@ describe("pi-wiki extension", () => {
 
   test("wiki_local schema 与 core 对齐，包含可选 root", () => {
     const schema = tool("wiki_local").parameters;
-    assert.deepEqual(Object.keys(schema.properties), ["action", "root", "path", "query", "type", "title", "description", "body"]);
+    assert.deepEqual(Object.keys(schema.properties), ["action", "root", "path", "query", "type", "title", "description", "body", "apply"]);
     assert.equal(schema.properties.root.type, "string");
     assert.match(schema.properties.root.description, /primary/);
+    assert.ok(schema.properties.action.enum.includes("migrate"));
+    assert.equal(schema.properties.apply.type, "boolean");
     assert.deepEqual(schema.required, ["action"]);
+  });
+
+  test("wiki_local 对齐 core schema 并支持 migrate 干跑/落盘", async () => {
+    const core = await import("../vendor-core/index.mjs");
+    const schema = tool("wiki_local").parameters;
+    assert.deepEqual(schema.properties.action.enum, core.LOCAL_WIKI_TOOL.parameters.properties.action.enum);
+    assert.deepEqual(schema.required, core.LOCAL_WIKI_TOOL.parameters.required);
+    assert.deepEqual(
+      Object.keys(schema.properties).sort(),
+      Object.keys(core.LOCAL_WIKI_TOOL.parameters.properties).sort(),
+    );
+
+    const ws = await mkdtemp(join(tmpdir(), "pi-wiki-migrate-"));
+    try {
+      const root = join(ws, ".llm-wiki", "workspace");
+      await mkdir(root, { recursive: true });
+      await writeFile(join(root, "index.md"), '---\nokf_version: "0.2"\n---\n\n# Wiki\n', "utf8");
+      const dry = await run("wiki_local", { action: "migrate" }, { cwd: ws });
+      assert.match(dry.text, /干跑|dry run/);
+      assert.match(await readFile(join(root, "index.md"), "utf8"), /okf_version: "0\.2"/);
+      const done = await run("wiki_local", { action: "migrate", apply: true }, { cwd: ws });
+      assert.match(done.text, /OKF v0\.3|0\.3/);
+      assert.match(await readFile(join(root, "index.md"), "utf8"), /okf_version: "0\.3"/);
+    } finally {
+      await rm(ws, { recursive: true, force: true });
+    }
   });
 
   test("before_agent_start 注入当前工作区 Wiki 提示", async () => {
@@ -206,6 +234,33 @@ describe("pi-wiki extension", () => {
 
     const u = await run("wiki_update", { id: "tables/probe", description: "updated desc", confirmed: true, user: "alice" });
     assert.match(u.text, /已更新/);
+  });
+
+  test("wiki_create / wiki_update 支持 sources", async () => {
+    assert.equal(tool("wiki_create").parameters.properties.sources.type, "array");
+    assert.equal(tool("wiki_update").parameters.properties.sources.type, "array");
+    const c = await run("wiki_create", {
+      path: "probe/sources",
+      type: "Reference",
+      title: "Sources Probe",
+      body: "Body [^raw].",
+      status: "draft",
+      sources: [{ id: "raw", resource: "/references/raw/source.txt", title: "source" }],
+    });
+    assert.match(c.text, /已创建/);
+    let f = await readFile(join(tmpDir, "probe", "sources.md"), "utf8");
+    assert.match(f, /sources: \[\{ id: raw, resource: \/references\/raw\/source\.txt, title: source \}\]/);
+    assert.match(f, /status: draft/);
+
+    const u = await run("wiki_update", {
+      id: "probe/sources",
+      status: "stable",
+      sources: [{ id: "raw", resource: "/references/raw/updated.txt", title: "updated" }],
+    });
+    assert.match(u.text, /已更新/);
+    f = await readFile(join(tmpDir, "probe", "sources.md"), "utf8");
+    assert.match(f, /resource: \/references\/raw\/updated\.txt/);
+    assert.match(f, /status: stable/);
   });
 
   test("wiki_lint 无断链", async () => {

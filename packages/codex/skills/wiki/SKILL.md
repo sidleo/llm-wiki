@@ -1,7 +1,7 @@
 ---
 name: wiki
-version: 0.10.0
-description: 使用 Codex 插件的 llm-wiki 工作知识库（OKF v0.2 markdown bundle）检索与沉淀知识。当任务要引用既有事实或结构（表、字段、接口、清单、术语、组织）、遵守既有约定或口径（指标算法、命名、流程、权限、过滤范围）、按既有做法执行（写 SQL、写代码、配环境、出报表、发布）、排查数据或结果不一致、复盘踩坑，或用户提到「按我们的规定」「上次那个坑」「库里的口径」「知识库」「llm-wiki」「OKF」时，先查库再回答或动手。也负责把探查结论、业务规则和坑点主动写回库。 Use the llm-wiki working knowledge base (OKF v0.2 markdown bundle) from the Codex plugin to retrieve and record knowledge. Query the wiki before answering or acting when a task needs existing facts/structures (tables, fields, APIs, inventories, terminology, org), existing conventions/definitions (metric formulas, naming, workflows, permissions, filter scope), existing practices (SQL, code, environment setup, reports, releases), inconsistency investigation, or pitfall review; or when the user mentions rules, a previous pitfall, wiki definitions, knowledge base, llm-wiki, or OKF. Also proactively write investigation conclusions, business rules, and pitfalls back to the wiki.
+version: 0.11.0
+description: 使用 Codex 插件的 llm-wiki 工作知识库（OKF v0.3 markdown bundle）检索与沉淀知识。当任务要引用既有事实或结构（表、字段、接口、清单、术语、组织）、遵守既有约定或口径（指标算法、命名、流程、权限、过滤范围）、按既有做法执行（写 SQL、写代码、配环境、出报表、发布）、排查数据或结果不一致、复盘踩坑，或用户提到「按我们的规定」「上次那个坑」「库里的口径」「知识库」「llm-wiki」「OKF」时，先查库再回答或动手。也负责把探查结论、业务规则和坑点主动写回库。 Use the llm-wiki working knowledge base (OKF v0.3 markdown bundle) from the Codex plugin to retrieve and record knowledge. Query the wiki before answering or acting when a task needs existing facts/structures (tables, fields, APIs, inventories, terminology, org), existing conventions/definitions (metric formulas, naming, workflows, permissions, filter scope), existing practices (SQL, code, environment setup, reports, releases), inconsistency investigation, or pitfall review; or when the user mentions rules, a previous pitfall, wiki definitions, knowledge base, llm-wiki, or OKF. Also proactively write investigation conclusions, business rules, and pitfalls back to the wiki.
 ---
 
 # llm-wiki Codex Skill
@@ -11,7 +11,7 @@ description: 使用 Codex 插件的 llm-wiki 工作知识库（OKF v0.2 markdown
 
 # 中文指南
 
-本插件把同一个 OKF v0.2 知识库 bundle 接到 Codex，提供 14 个 `wiki_*` MCP 工具
+本插件把同一个 OKF v0.3 知识库 bundle 接到 Codex，提供 15 个 `wiki_*` MCP 工具
 （Codex 可能显示为 `mcp__wiki__wiki_*`，指向同一个工具）。数据目录默认
 `~/.agents/wiki`，多目录注册表与 DSH、Pi、MCP、Skill 四种形态共用。
 
@@ -47,6 +47,8 @@ description: 使用 Codex 插件的 llm-wiki 工作知识库（OKF v0.2 markdown
 ## 维护与多目录
 
 - `wiki_validate` 检查 OKF 合规；`wiki_lint` 看断链、孤儿页、过期与缺索引。
+- `wiki_migrate` 把旧版 bundle 迁移到 OKF v0.3（默认干跑，`apply: true` 落盘）；`wiki_ingest` 摄取文件 / 目录 / URL（不可变原件 + 抽取缓存 + 编译指引；目录输入跳过不可抽取文件，显式指定的文件/URL 无法抽取时仍登记原件并标 `unsupported`；`allow_private` 仅用于可信内网 URL）；`wiki_create` / `wiki_update` 支持 `sources` 参数。
+- `wiki_ingest` 限制：单文件（及 URL 响应）上限 20 MB，目录最多 1000 个可抽取文件并跳过隐藏项/`node_modules`/符号链接/非文本/超大/疑似凭据（分类计数）；显式超大或疑似凭据/私钥文件直接拒绝。文本支持 UTF-8/UTF-16 BOM、HTML `<meta charset>` 与 HTTP charset（回退 GB18030/Windows-1252）；HTML 按标签扫描，属性里的 `>` 不破坏正文。
 - `wiki_dirs` 查看命名 bundle；`wiki_use` 直接切换全局默认。
 - `wiki_help` 可查 frontmatter、AGENTS.md 门控、APPEND_SYSTEM_PROMPT.md、bundle 与同步说明。
 - `wiki_sync`：本地 bundle 走 Git 远端。冲突必须停下处理，绝不覆盖或 force push。
@@ -59,7 +61,7 @@ description: 使用 Codex 插件的 llm-wiki 工作知识库（OKF v0.2 markdown
 
 # English Guide
 
-This plugin connects the same OKF v0.2 knowledge base bundle to Codex, providing 14 `wiki_*` MCP tools
+This plugin connects the same OKF v0.3 knowledge base bundle to Codex, providing 15 `wiki_*` MCP tools
 (Codex may display them as `mcp__wiki__wiki_*`, pointing to the same tools). The default data directory is
 `~/.agents/wiki`; the multi-directory registry is shared with DSH, Pi, MCP, and Skill forms.
 
@@ -95,6 +97,8 @@ The project Wiki's `AGENTS.md` defines knowledge content and directory conventio
 ## Maintenance and multiple directories
 
 - `wiki_validate` checks OKF compliance; `wiki_lint` shows broken links, orphan pages, stale entries, and missing indexes.
+- `wiki_migrate` upgrades an older bundle to OKF v0.3 (dry run by default; `apply: true` writes changes); `wiki_ingest` ingests a file / directory / URL (immutable raw + extraction cache + compilation guidance; directory input skips non-extractable files, while an explicitly given file/URL that cannot be extracted still registers the raw source and is marked `unsupported`; `allow_private` is only for trusted intranet URLs); `wiki_create` / `wiki_update` support the `sources` parameter.
+- `wiki_ingest` limits: a file (and URL response) is capped at 20 MB; directory input handles at most 1000 extractable files and skips hidden entries / `node_modules` / symlinks / non-text files / oversized files / suspected credentials (counted by category); an explicitly given oversized file or suspected credential/private-key file is refused. Text decoding supports UTF-8/UTF-16 BOMs, HTML `<meta charset>` and HTTP charset (falling back to GB18030/Windows-1252); HTML extraction scans tags, so a `>` inside an attribute does not break the text.
 - `wiki_dirs` lists named bundles; `wiki_use` switches the global default directly.
 - `wiki_help` covers frontmatter, AGENTS.md gates, APPEND_SYSTEM_PROMPT.md, bundles, and sync.
 - `wiki_sync`: a local bundle is synced via a Git remote. Conflicts must be stopped and handled; never overwrite or force push.

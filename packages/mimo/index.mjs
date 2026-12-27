@@ -2,7 +2,7 @@
  * @sidleo3/mimo-wiki —— MiMo Code server 插件入口。
  *
  * MiMo Code 的插件默认导出 `{ id, server }`，`server(input, options)` 返回 Hooks：
- * `tool` 注册 14 个 wiki_* 工具，`experimental.chat.system.transform` 在每次 LLM 调用前
+ * `tool` 注册 15 个 wiki_* 工具，`experimental.chat.system.transform` 在每次 LLM 调用前
  * 注入「恒定引导 + 当前 bundle / 目录 / APPEND_SYSTEM_PROMPT.md 规则」。
  *
  * CLI（Bun，0.1.16+）由宿主提供 `@mimo-ai/plugin` 虚拟模块；桌面端（Node 引擎）没有宿主 SDK，

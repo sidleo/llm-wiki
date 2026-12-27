@@ -36,7 +36,7 @@ function shortBodyZh(bundleLine) {
    与用户确认过的口径/约定 → 记 Metric 或 Attested Computation。
 3) 写入前看门控：\`wiki rules <目标目录>\` 的「## 门控」若要求 human 确认，必须先向用户展示并征得同意，
    再带 \`--confirmed\`（并把 WIKI_USER 设为用户名）写入。
-4) 收尾自查：写入时 \`wiki_create\` / \`wiki_update\` 已自动回报本次写入的断链；收尾可 \`wiki lint\` 看全库断链 / 缺失清单（\`wiki lint fix\` 改写失效路径）。
+4) 收尾自查：写入时 \`wiki_create\` / \`wiki_update\` 已自动回报本次写入的断链；收尾可 \`wiki lint\` 看全库断链 / 缺失清单（\`wiki lint --fix\` 改写失效路径）。
 5) 命令不在 PATH 时（GUI 宿主常见）用绝对路径：\`node "$HOME/.agents/skills/wiki/scripts/wiki.mjs" <子命令>\`。
 6) 多库：\`wiki dirs\` 查看已注册库，\`wiki use <名字>\` 切换全局默认。
 
@@ -58,7 +58,7 @@ This machine has a working knowledge base (collecting knowledge that gets reused
    definitions/conventions confirmed with the user → record as Metric or Attested Computation.
 3) Check the gate before writing: if the \`## 门控\` section of \`wiki rules <target directory>\` requires human confirmation, show it to the user and get consent first,
    then write with \`--confirmed\` (and set WIKI_USER to the user name).
-4) Final self-check: on write, \`wiki_create\` / \`wiki_update\` already report broken links from that write automatically; at the end you can run \`wiki lint\` to see broken links / missing entries across the whole wiki (\`wiki lint fix\` rewrites stale paths).
+4) Final self-check: on write, \`wiki_create\` / \`wiki_update\` already report broken links from that write automatically; at the end you can run \`wiki lint\` to see broken links / missing entries across the whole wiki (\`wiki lint --fix\` rewrites stale paths).
 5) If the command is not on PATH (common in GUI hosts), use the absolute path: \`node "$HOME/.agents/skills/wiki/scripts/wiki.mjs" <subcommand>\`.
 6) Multiple bundles: \`wiki dirs\` lists registered bundles, \`wiki use <name>\` switches the global default.
 
@@ -76,14 +76,14 @@ function fullExtraZh() {
   return `
 7) 在线同步：\`wiki sync status\` 看远端状态，\`wiki sync\` 双向同步（本地目录走 Git 远端）。
    冲突会停下来报清单，绝不 force、绝不删任一端的文件；\`index.md\` 自动重生成、\`log.md\` 取并集。
-8) 体检：\`wiki validate\`（OKF 合规）/ \`wiki lint\`（断链、模糊链接、孤儿、过期、缺 index）；\`wiki lint fix [--apply]\` 把失效路径改写成规范 /id.md。`
+8) 体检：\`wiki validate\`（OKF 合规）/ \`wiki lint\`（断链、模糊链接、孤儿、过期、缺 index）；\`wiki lint --fix [--apply]\` 把失效路径改写成规范 /id.md。`
 }
 
 function fullExtraEn() {
   return `
 7) Online sync: \`wiki sync status\` shows remote status, \`wiki sync\` syncs both ways (a local directory synced through a Git remote).
    Conflicts stop and report a list; never force, never delete files from either side; \`index.md\` is regenerated automatically, \`log.md\` takes the union.
-8) Health check: \`wiki validate\` (OKF compliance) / \`wiki lint\` (broken links, fuzzy links, orphans, stale entries, missing index); \`wiki lint fix [--apply]\` rewrites stale paths to canonical /id.md.`
+8) Health check: \`wiki validate\` (OKF compliance) / \`wiki lint\` (broken links, fuzzy links, orphans, stale entries, missing index); \`wiki lint --fix [--apply]\` rewrites stale paths to canonical /id.md.`
 }
 
 /** MCP 版：说 MCP 工具名（宿主已配 wiki MCP 服务端时用，混用 CLI 文案会反向误导）。 */

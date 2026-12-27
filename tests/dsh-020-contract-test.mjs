@@ -52,7 +52,7 @@ import './locale-zh.mjs'
  *       - 只白名单化 key/id/order/label/priority 进 entry.options（其余字段不进条目，但不报错）
  * [E] 宿主半（真 0.2.0-rc.1 运行时实跑观测值，见 /tmp/dsh-e2e/baseline.md §E2E）
  *     在 scratch profile（bundles = dsh-base [+ dsh-web-app] + @sidleo3/dsh-wiki）里挂载后：
- *       - `ctx.tools.schemas()` 里 wiki_* 工具恰好 14 个（名字见 HOST_TOOLS）
+ *       - `ctx.tools.schemas()` 里 wiki_* 工具恰好 15 个（名字见 HOST_TOOLS）
  *       - web 部署下注册 6 条 /api/dsh-wiki/* 路由（GET/POST 在 handler 内分派）
  *       - 插件导出 name = 'wiki-registry'，inject = ['systemPrompt', 'tools']
  */
@@ -94,7 +94,7 @@ const RUNTIME_020 = '0.2.0-rc.1'
 
 /** [E] 真 0.2.0-rc.1 运行时实跑观测到的宿主半工具面。 */const HOST_TOOLS = [
   'wiki_list', 'wiki_search', 'wiki_get', 'wiki_create', 'wiki_update', 'wiki_validate', 'wiki_lint',
-  'wiki_ingest', 'wiki_deprecate', 'wiki_rules', 'wiki_help', 'wiki_dirs', 'wiki_use', 'wiki_sync',
+  'wiki_ingest', 'wiki_deprecate', 'wiki_migrate', 'wiki_rules', 'wiki_help', 'wiki_dirs', 'wiki_use', 'wiki_sync',
 ]
 
 /** [E] 宿主半在 web 部署下注册的路由（路径 → handler 内分派的 method）。 */
@@ -285,9 +285,9 @@ describe('DSH 0.2.0 契约（宿主半，mock ctx）', () => {
     assert.deepEqual(plugin.inject, ['systemPrompt', 'tools'], '0.2.0 的服务名不变')
   })
 
-  test('[E] 在 0.2.0 下仍注册 14 个 wiki_* 工具（与真运行时实跑一致）', () => {
+  test('[E] 在 0.2.0 下仍注册 15 个 wiki_* 工具（与真运行时实跑一致）', () => {
     assert.deepEqual([...host.tools.keys()].sort(), [...HOST_TOOLS].sort(), `工具数/名不符：${[...host.tools.keys()].sort()}`)
-    assert.equal(HOST_TOOLS.length, 14)
+    assert.equal(HOST_TOOLS.length, 15)
     for (const [name, def] of host.tools) {
       assert.equal(def.name, name)
       assert.equal(typeof def.description, 'string', `${name} 缺 description`)

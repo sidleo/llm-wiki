@@ -16,7 +16,7 @@ export const CLI = join(REPO, 'packages', 'skill', 'bin', 'wiki.mjs')
 
 export const TOOL_NAMES = [
   'wiki_list', 'wiki_search', 'wiki_get', 'wiki_create', 'wiki_update',
-  'wiki_validate', 'wiki_lint', 'wiki_ingest', 'wiki_deprecate', 'wiki_rules',
+  'wiki_validate', 'wiki_lint', 'wiki_ingest', 'wiki_deprecate', 'wiki_migrate', 'wiki_rules',
   'wiki_dirs', 'wiki_use', 'wiki_help', 'wiki_sync',
 ]
 

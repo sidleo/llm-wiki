@@ -13,10 +13,10 @@
 
 ```bash
 node packages/doubao/bin/doubao-wiki.mjs build
-# → packages/doubao/dist/llm-wiki-plugin-0.10.0.zip
+# → packages/doubao/dist/llm-wiki-plugin-0.11.0.zip
 
 node packages/doubao/bin/doubao-wiki.mjs check        # 上传前自检（组装后校验）
-node packages/doubao/bin/doubao-wiki.mjs check --zip packages/doubao/dist/llm-wiki-plugin-0.10.0.zip
+node packages/doubao/bin/doubao-wiki.mjs check --zip packages/doubao/dist/llm-wiki-plugin-0.11.0.zip
 ```
 
 | 命令 | 作用 |
@@ -28,7 +28,7 @@ node packages/doubao/bin/doubao-wiki.mjs check --zip packages/doubao/dist/llm-wi
 ## 上传
 
 1. 豆包工作 → 左侧 **市场 / 管理** → 右上角 **添加** → **上传插件**；
-2. 选择 `packages/doubao/dist/llm-wiki-plugin-0.10.0.zip`（单个 ZIP；插件仅自己可见）；
+2. 选择 `packages/doubao/dist/llm-wiki-plugin-0.11.0.zip`（单个 ZIP；插件仅自己可见）；
 3. 上传后按提示启用插件；新开一个工作任务，让它「先加载知识库规则，再查 X」；
 4. 需要每轮强制先查库时，把 `doubao-wiki instructions` 的文本贴进**项目主文件夹的 `AGENTS.md`**
    或豆包的「设置 → 自定义指令」。
@@ -38,7 +38,7 @@ node packages/doubao/bin/doubao-wiki.mjs check --zip packages/doubao/dist/llm-wi
 ## 包结构
 
 ```text
-llm-wiki-plugin-0.10.0.zip
+llm-wiki-plugin-0.11.0.zip
 ├── plugin.json                          # 根清单（name=llm-wiki、version、com.doubao 展示信息）
 ├── com.doubao/
 │   └── assets/plugin-icon.png           # 512×512 PNG，≤500 KiB
@@ -60,7 +60,7 @@ llm-wiki-plugin-0.10.0.zip
 
 ## 能力
 
-- 14 个核心动作（list / search / get / create / update / validate / lint / ingest / deprecate /
+- 15 个核心动作（list / search / get / create / update / validate / lint / migrate / ingest / deprecate /
   rules / help / dirs / use / sync），以 `node scripts/wiki.mjs <命令>` 形式提供；
 - `wiki local`：当前项目/工作区 Wiki（`<项目>/.llm-wiki/workspace/`，与 DSH 工作区同一布局）；
 - 目录规则 `AGENTS.md` 门控、`APPEND_SYSTEM_PROMPT.md` 规则、backlinks、OKF 校验/体检、

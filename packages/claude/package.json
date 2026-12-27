@@ -1,7 +1,7 @@
 {
   "name": "@sidleo3/claude-wiki",
-  "version": "0.10.0",
-  "description": "Claude Code plugin for the llm-wiki knowledge base: bundled skill, 15 wiki tools over stdio MCP (14 wiki_* plus workspace wiki_local), and SessionStart/UserPromptSubmit context injection.",
+  "version": "0.11.0",
+  "description": "Claude Code plugin for the llm-wiki knowledge base: bundled skill, 16 wiki tools over stdio MCP (15 wiki_* plus workspace wiki_local), and SessionStart/UserPromptSubmit context injection.",
   "author": "sidleo",
   "license": "MIT",
   "type": "module",

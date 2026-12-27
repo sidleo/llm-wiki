@@ -1,5 +1,5 @@
 /**
- * tools.mjs —— MCP 形态的 14 个 wiki_* 工具（与 dsh 插件同名同参同输出）。
+ * tools.mjs —— MCP 形态的 15 个 wiki_* 工具（与 dsh 插件同名同参同输出）。
  *
  * 与 packages/dsh/wiki.mjs 的关系：**同一批 core 函数、同一份参数 schema、同一套输出文本**。
  * `wiki_use` 一律写共享注册表的全局默认（没有临时切换）。
@@ -182,8 +182,8 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
     [
       whenToUse(),
       tr(
-        '列出 llm-wiki 知识库（OKF v0.2 bundle）的目录概览（目录 → 概念数 + 类型分布 + 少量示例）。',
-        'Show a directory overview of the llm-wiki knowledge base (OKF v0.2 bundle): directories → concept counts, type distribution, and a few examples.',
+        '列出 llm-wiki 知识库（OKF v0.3 bundle）的目录概览（目录 → 概念数 + 类型分布 + 少量示例）。',
+        'Show a directory overview of the llm-wiki knowledge base (OKF v0.3 bundle): directories → concept counts, type distribution, and a few examples.',
       ),
       tr(
         '【硬要求】做任何知识相关工作的第一步，必须先调用本工具看全貌，再决定下一步。',
@@ -286,7 +286,7 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
         ) }
         const lines = [
           `${ref(dataDir, got, { typePrefix: '# ' })}`,
-          `type: ${got.type}${got.meta.status ? ` | status: ${got.meta.status}` : ''}${got.meta.runtime ? ` | runtime: ${got.meta.runtime}` : ''}`,
+          `type: ${got.type}${got.meta.status ? ` | status: ${got.meta.status}` : ''}${got.meta.runtime ? ` | runtime: ${got.meta.runtime}` : ''}${(got.meta.generated || got.meta.verified) ? ` | trust: ${got.trust}` : ''}${got.supersededBy ? ` | superseded_by: ${got.supersededBy}` : ''}`,
           '',
           got.desc || '',
           '',
@@ -310,8 +310,8 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
         'Add a concept to the llm-wiki knowledge base (pure OKF frontmatter: type required + title/description/tags/…).',
       ),
       tr(
-        '完整字段说明查 wiki help frontmatter：sources（来源，{id,resource,…}，正文用[^id]引用）/ stale_after（绝对过期时刻 ISO8601）/ status 按需手写；generated 与 verified 由 confirmed 自动维护，一般不用手写。',
-        'For full field docs, run wiki help frontmatter: sources (sources, {id,resource,…}, cited in the body with [^id]) / stale_after (absolute expiry, ISO 8601) / status when needed; generated and verified are maintained automatically, so you rarely write them by hand.',
+        '完整字段说明查 wiki help frontmatter：sources 可通过 sources 参数传入（每项 {id,resource,title?…}，正文用[^id]引用）；其余 OKF 字段按需手写；generated 与 verified 由 confirmed 自动维护，一般不用手写。',
+        'For full field docs, run wiki help frontmatter: pass sources via the sources parameter (each {id, resource, title?, …}; cite with [^id] in the body); other OKF fields can be written by hand when needed; generated and verified are maintained automatically via confirmed.',
       ),
       tr(
         '写入门控：是否需要用户确认，完全由目标目录 AGENTS.md 的「## 门控」声明决定（该声明列出需 human 确认的 type；未声明则全部自动记录）。各分类可自行定义；confirmed: true 调用带 human verified。',
@@ -330,6 +330,20 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
         body: { type: 'string', description: tr('markdown 正文（# Schema / # Computation / # Gotchas…）', 'Markdown body (# Schema / # Computation / # Gotchas…)') },
         tags: { type: 'string', description: tr('逗号分隔标签', 'Comma-separated tags') },
         status: { type: 'string', description: 'draft/stable/deprecated' },
+        sources: {
+          type: 'array',
+          description: tr('来源列表（OKF sources）：每项必须含 resource，可含 id/title 等；正文用 [^id] 脚注引用。', 'Sources list (OKF sources): each item requires resource and may include id/title, etc.; cite with [^id] in the body.'),
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              resource: { type: 'string' },
+              title: { type: 'string' },
+            },
+            required: ['resource'],
+          },
+        },
+        superseded_by: { type: 'string', description: tr('仅 deprecated 时使用：替代概念的路径（如 /metrics/gross-margin.md）', 'Only with deprecated: path to the replacement concept (e.g. /metrics/gross-margin.md)') },
         confirmed: { type: 'boolean', description: tr('true=用户已确认（写入带 human verified）', 'true = user confirmed (writes human verified)') },
         user: { type: 'string', description: tr('确认人标识，形如 alice', 'Confirmer identifier, e.g. alice') },
       },
@@ -355,6 +369,8 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
           body: args.body,
           tags: args.tags ? args.tags.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
           status: args.status,
+          sources: args.sources,
+          supersededBy: args.superseded_by,
           opts: {
             confirmed: args.confirmed === true,
             user: args.user || 'human:unknown',
@@ -377,6 +393,20 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
         id: { type: 'string', description: 'Concept ID' },
         title: { type: 'string' }, description: { type: 'string' }, body: { type: 'string' },
         type: { type: 'string' }, status: { type: 'string' }, tags: { type: 'string' },
+        sources: {
+          type: 'array',
+          description: tr('来源列表（OKF sources）：每项必须含 resource，可含 id/title 等；正文用 [^id] 脚注引用。', 'Sources list (OKF sources): each item requires resource and may include id/title, etc.; cite with [^id] in the body.'),
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              resource: { type: 'string' },
+              title: { type: 'string' },
+            },
+            required: ['resource'],
+          },
+        },
+        superseded_by: { type: 'string', description: tr('仅 deprecated 时使用：替代概念的路径', 'Only with deprecated: path to the replacement concept') },
         confirmed: { type: 'boolean', description: tr('true=用户已确认', 'true = user confirmed') },
         user: { type: 'string' },
       },
@@ -388,6 +418,8 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
         const patch = {
           title: args.title, description: args.description, body: args.body,
           type: args.type, status: args.status,
+          sources: args.sources,
+          supersededBy: args.superseded_by,
           tags: args.tags ? args.tags.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
           opts: { confirmed: args.confirmed === true, user: args.user || 'human:unknown', producer, version },
         }
@@ -401,15 +433,15 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   add(
     'wiki_validate',
     tr(
-      '校验知识库是否 OKF v0.2 合规（每个非保留 .md 有 frontmatter + 非空 type；保留文件结构）。缺可选字段/断链不判失败。',
-      'Validate that the knowledge base complies with OKF v0.2 (every non-reserved .md has frontmatter + non-empty type; reserved files follow their structure). Missing optional fields or broken links do not fail validation.',
+      '校验知识库是否 OKF v0.3 合规（frontmatter 可解析为 YAML mapping；index/log 结构正确；无 type 的 .md 不算概念）。缺可选字段/断链不判失败。',
+      'Validate that the knowledge base complies with OKF v0.3 (frontmatter parses as a YAML mapping; index/log structure is valid; .md files without type are not concepts). Missing optional fields or broken links do not fail validation.',
     ),
     { type: 'object', properties: {} },
     async () => {
       try {
         const dataDir = (await resolveActive()).path
         const v = await core.validateBundle(dataDir)
-        const lines = [v.ok ? tr('OKF v0.2 合规 ✓', 'OKF v0.2 compliant ✓') : tr('不合规：', 'Not compliant:')]
+        const lines = [v.ok ? tr('OKF v0.3 合规 ✓', 'OKF v0.3 compliant ✓') : tr('不合规：', 'Not compliant:')]
         for (const e of v.errors) lines.push('ERROR ' + e)
         for (const w of v.warnings) lines.push('warn ' + w)
         return { text: lines.join('\n') }
@@ -449,25 +481,23 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
   add(
     'wiki_ingest',
     tr(
-      '登记外部源文件进知识库（copy 不改源，生成 type: Reference 来源概念页），供后续提炼写入。',
-      'Register an external source file into the knowledge base (copy only, source untouched; creates a type: Reference source concept) for later synthesis.',
+      '登记外部源文件、目录或 http(s) URL：保存不可变原件、抽取文本缓存（按内容哈希 + 抽取器版本跳过未变内容），生成带编译指引的 type: Reference 来源页。下一步由宿主 agent 用 wiki_create 生成 status: draft、带 sources 与脚注的候选概念；人工确认后带 confirmed: true。',
+      'Register an external source file, directory, or http(s) URL: store an immutable raw copy, extract text into a cache (content hash + extractor version skip unchanged input), and create a type: Reference source page with compilation guidance. Next, the host agent uses wiki_create for status: draft candidates with sources and footnotes; after human confirmation use confirmed: true.',
     ),
     {
       type: 'object',
       properties: {
-        source: { type: 'string', description: tr('外部源文件绝对路径', 'Absolute path to the external source file') },
+        source: { type: 'string', description: tr('本地文件路径、目录路径或 http(s) URL', 'Local file path, directory path, or http(s) URL') },
         ref_dir: { type: 'string', description: tr('登记目录（缺省 references）', 'Reference directory (default references)') },
+        allow_private: { type: 'boolean', description: tr('true=允许本机/内网 URL（默认拒绝私网/环回/保留地址；仅在可信场景使用）', 'true = allow local/intranet URLs (private/loopback/reserved addresses are blocked by default; use only in trusted settings)') },
       },
       required: ['source'],
     },
     async (args = {}) => {
       try {
         const dataDir = (await resolveActive()).path
-        const r = await core.ingestSource(dataDir, { source: args.source, refDir: args.ref_dir }, { producer, version })
-        return { text: tr(
-          `ingested → ${r.refPath}${r.existed ? ' (existed)' : ''}; 来源概念 ${r.sourceConceptId}`,
-          `ingested → ${r.refPath}${r.existed ? ' (existed)' : ''}; source concept ${r.sourceConceptId}`,
-        ) }
+        const r = await core.ingestSource(dataDir, { source: args.source, refDir: args.ref_dir, allowPrivate: args.allow_private === true }, { producer, version })
+        return { text: core.formatIngestReport(r) }
       } catch (e) { return strErr(e) }
     },
   )
@@ -489,6 +519,29 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
         const dir = String(args.path || '').replace(/^\/+|\/+$/g, '')
         const r = await core.deprecateDir(dataDir, dir)
         return { text: tr(`已停用 ${r.deprecated}/${r.total} 个概念`, `Deprecated ${r.deprecated}/${r.total} ${r.total === 1 ? 'concept' : 'concepts'}`) }
+      } catch (e) { return strErr(e) }
+    },
+  )
+
+  // ──────────────────────────── wiki_migrate ────────────────────────────
+  add(
+    'wiki_migrate',
+    tr(
+      '把当前知识库迁移到 OKF v0.3：升级根 index.md 的 okf_version（保留 title/description/license 等既有元数据）、把按文件目录解析不到但按 bundle 根可解析的裸路径改成 / 开头、移除 log.md frontmatter，并报告信任层级降级。默认干跑；apply: true 才落盘，落盘后自动校验。',
+      'Migrate the current knowledge base to OKF v0.3: upgrade okf_version in root index.md (keeping title/description/license and other metadata), rewrite bare paths that resolve only from the bundle root to /-prefixed paths, remove log.md frontmatter, and report trust tier downgrades. Dry run by default; apply: true writes changes and validates.',
+    ),
+    {
+      type: 'object',
+      properties: {
+        apply: { type: 'boolean', description: tr('true=落盘（默认干跑，只返回将改写的清单）', 'true = write changes (default is a dry run that lists pending rewrites)') },
+      },
+    },
+    async (args = {}) => {
+      try {
+        const dataDir = (await resolveActive()).path
+        const r = await core.migrateBundle(dataDir, { apply: args.apply === true })
+        if (args.apply === true && r.ok) invalidateCaches()
+        return { text: core.formatMigrateReport(r) }
       } catch (e) { return strErr(e) }
     },
   )
@@ -600,7 +653,7 @@ export function createWiki({ core, config = {}, version = MCP_VERSION, producer 
     ),
     {
       type: 'object',
-      properties: { topic: { type: 'string', description: tr('主题：quickstart | files | agents | append | frontmatter | gate | bundle | sync（缺省 quickstart）', 'Topic: quickstart | files | agents | append | frontmatter | gate | bundle | sync (default quickstart)') } },
+      properties: { topic: { type: 'string', description: tr('主题：quickstart | files | agents | append | frontmatter | gate | bundle | sync | ingest | migrate | prompt（缺省 quickstart）', 'Topic: quickstart | files | agents | append | frontmatter | gate | bundle | sync | ingest | migrate | prompt (default quickstart)') } },
     },
     async (args = {}) => {
       try {

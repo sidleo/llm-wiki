@@ -1,8 +1,8 @@
 /**
  * smoke-test.mjs —— 无宿主运行时的端到端冒烟测试。
  *
- * 覆盖 9 工具（list/search/get/create/update/validate/lint/ingest/deprecate）
- * + AGENTS.md 规则解析 + 命名 bundle 注册表 + migrate 输出合规性。全部用合成数据
+ * 覆盖核心工具链（list/search/get/create/update/validate/lint/ingest/deprecate/migrate）
+ * + AGENTS.md 规则解析 + 命名 bundle 注册表 + 摄取编译指引 + migrate 输出合规性。全部用合成数据
  * （examples/demo-bundle 与 tests/fixtures），绝不触碰真实 ~/.agents 数据。
  *
  * 用法：
@@ -123,7 +123,9 @@ async function main() {
   await import('node:fs/promises').then((fs) => fs.writeFile(srcFile, 'sample external source content\nline2'))
   const ing = await core.ingestSource(tmp, { source: srcFile, refDir: 'references' }, { producer: 'smoke', version: '0.0.1' })
   check('ingest 登记源概念', ing.sourceConceptId === 'references/ingest-src', JSON.stringify(ing))
-  check('ingest 源文件已 copy', (await readdir(join(tmp, 'references'))).includes('ingest-src.txt'))
+  check('ingest 原件已存入 raw', Boolean(ing.rawPath) && ing.rawPath.startsWith('references/raw/') && (await readFile(join(tmp, ing.rawPath), 'utf8')).includes('sample external source content'), ing.rawPath)
+  const ingPage = await readFile(join(tmp, 'references', 'ingest-src.md'), 'utf8')
+  check('ingest 来源页带编译指引', /Compilation guide|编译指引/.test(ingPage) && ingPage.includes('status: draft'))
   const v3 = await core.validateBundle(tmp)
   check('ingest 后仍合规', v3.ok, v3.errors.join('; '))
 

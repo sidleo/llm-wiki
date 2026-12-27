@@ -3,8 +3,9 @@
  *
  * 纯 ESM、无宿主依赖。三形态（dsh 插件 / pi 扩展 / skill CLI）都只依赖本包。
  *
- * 导出 9 个工具函数（与 wiki_* 工具一一对应）：
- *   list / search / get / create / update / validate / lint / ingest / deprecate
+ * 导出工具函数（与 wiki_* 工具一一对应）：
+ *   list / search / get / create / update / validate / lint / migrate / ingest / deprecate
+ * 加 OKF v0.3 规则（okf.mjs）：时间戳、信任层级、生命周期、path fields；
  * 加辅助：resolveRules（AGENTS.md 规则解析）、appendLog/updateIndex/refreshIndex（维护）、
  * Git 远端同步（gitStatus/gitSync/gitInit/gitClone）、
  * parseDoc/serializeDoc（格式工具，供上层自定义编辑）。
@@ -14,8 +15,27 @@ import { dirname } from 'node:path'
 
 export { parseYaml, stringifyYaml } from './lib/yaml.mjs'
 export { getLocale, setLocale, normalizeLocale, localeFromEnv, t } from './lib/i18n.mjs'
-export { splitFrontmatter, serializeDoc, extractLinks, normalizeLink, stripCode, extractFootnoteIds } from './lib/doc.mjs'
-export { scanConceptPaths, readConcept, buildGraph, createResolver, suggestTargets, isReserved, RESERVED, readOkfVersion, collectInjectPrompts } from './lib/bundle.mjs'
+export { splitFrontmatter, serializeDoc, extractLinks, extractLinkDetails, normalizeLink, stripCode, extractFootnoteIds } from './lib/doc.mjs'
+export { scanMarkdownPaths, scanConceptPaths, readConcept, buildGraph, createResolver, suggestTargets, isReserved, RESERVED, readOkfVersion, collectInjectPrompts } from './lib/bundle.mjs'
+export {
+  OKF_VERSION,
+  OKF_SPEC_URL,
+  asList,
+  parseOkfTime,
+  currentVerifications,
+  trustTier,
+  legacyTrustTier,
+  statusOf,
+  OKF_STATUSES,
+  isCurrentStatus,
+  isDeprecated,
+  parseOkfVersion,
+  isLegacyOkfVersion,
+  pathFieldValues,
+  timestampFieldValues,
+  hasUriScheme,
+} from './lib/okf.mjs'
+export { migrateBundle, formatMigrateReport } from './lib/okf-migrate.mjs'
 export { validateBundle } from './lib/validate.mjs'
 export { lintBundle } from './lib/lint.mjs'
 export { relinkBundle, formatRelinkReport } from './lib/relink.mjs'
@@ -26,7 +46,13 @@ export { buildAgentPrompt, buildAgentPromptDoc } from './lib/prompt.mjs'
 export { LOCAL_WIKI_TOOL, buildLocalWikiTool, buildLocalWikiContext, runLocalWiki } from './lib/local-wiki.mjs'
 export { renderIndexBody, writeDirIndex, updateIndex, refreshIndex, mergeLogText, appendLog } from './lib/indexlog.mjs'
 export { createConcept, updateConcept, deprecateDir, linkReportOf, formatLinkReport, nowIso, checkId } from './lib/write.mjs'
-export { ingestSource } from './lib/ingest.mjs'
+export {
+  ingestSource,
+  formatIngestReport,
+  INGEST_EXTRACTOR_VERSION,
+  INGEST_RECORD_VERSION,
+  INGEST_MANIFEST_VERSION,
+} from './lib/ingest.mjs'
 export { conceptAbsPath, conceptLinkTarget, formatConceptRef, bundleRootOf } from './lib/ref.mjs'
 export { renderOverview, truncateByLine } from './lib/overview.mjs'
 

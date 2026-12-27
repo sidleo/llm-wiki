@@ -1,7 +1,7 @@
 {
   "name": "@sidleo3/opencode-wiki",
-  "version": "0.10.0",
-  "description": "OpenCode V2 server plugin for the llm-wiki knowledge base: 15 native JSON-Schema tools (14 wiki_* plus workspace wiki_local) and per-step context injection of the current bundle, directory APPEND rules and workspace wiki context.",
+  "version": "0.11.0",
+  "description": "OpenCode V2 server plugin for the llm-wiki knowledge base: 16 native JSON-Schema tools (15 wiki_* plus workspace wiki_local) and per-step context injection of the current bundle, directory APPEND rules and workspace wiki context.",
   "author": "sidleo",
   "license": "MIT",
   "type": "module",
@@ -47,5 +47,8 @@
     "type": "git",
     "url": "git+https://github.com/sidleo/llm-wiki.git",
     "directory": "packages/opencode"
+  },
+  "overrides": {
+    "tar": "8.2.2"
   }
 }

@@ -25,7 +25,7 @@ test('the local bundle is lazy, keeps manual rules, and writes standard OKF', as
 
   await runLocalWiki(scope, { action: 'create', path: 'ops/release/build', type: 'Reference', body: 'Run the build.' })
   await assert.rejects(access(join(root, 'AGENTS.md')), { code: 'ENOENT' })
-  assert.equal(await readOkfVersion(root), '0.2')
+  assert.equal(await readOkfVersion(root), '0.3')
   assert.match(await readFile(join(root, 'ops', 'index.md'), 'utf8'), /release\/index\.md/)
   assert.match(await readFile(join(root, 'ops', 'release', 'index.md'), 'utf8'), /build\.md/)
 
@@ -356,7 +356,7 @@ test('multi-root local Wiki reads existing libraries, writes primary by default,
   assert.match(await readFile(join(secWiki, 'sec-fact.md'), 'utf8'), /Updated in secondary/)
   await access(join(mainWiki, 'index.md'))
   await access(join(mainWiki, 'log.md'))
-  assert.match(await runLocalWiki(main, { action: 'validate' }), /OKF v0\.2 合规/)
+  assert.match(await runLocalWiki(main, { action: 'validate' }), /OKF v0\.3 合规/)
   await writeFile(join(mainWiki, 'AGENTS.md'), '# Main rules\nMain rule.\n')
   const allRules = await runLocalWiki([main, secondary], { action: 'rules' })
   assert.ok(allRules.includes(`【主库（默认写入）】${main}`))
@@ -421,7 +421,7 @@ test('validate does not claim an uninitialized library is OKF compliant', async 
   assert.ok(mainBlock)
   assert.match(mainBlock, /该知识库尚未建立/)
   assert.doesNotMatch(mainBlock, /合规/)
-  assert.match(secondaryBlock, /OKF v0\.2 合规/)
+  assert.match(secondaryBlock, /OKF v0\.3 合规/)
 
   const single = await fixture(t)
   assert.match(await runLocalWiki(single, { action: 'validate' }), /该知识库尚未建立/)

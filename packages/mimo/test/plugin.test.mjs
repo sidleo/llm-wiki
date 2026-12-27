@@ -28,6 +28,7 @@ const TOOL_NAMES = [
   'wiki_lint',
   'wiki_ingest',
   'wiki_deprecate',
+  'wiki_migrate',
   'wiki_rules',
   'wiki_help',
   'wiki_dirs',
@@ -76,7 +77,7 @@ async function withPlugin(fn) {
   }
 }
 
-test('暴露 14 个 wiki_* 工具 + wiki_local 与 system.transform 钩子', async () => {
+test('暴露 15 个 wiki_* 工具 + wiki_local 与 system.transform 钩子', async () => {
   await withPlugin(async ({ make }) => {
     const hooks = await make()
     assert.deepEqual(Object.keys(hooks.tool).sort(), [...TOOL_NAMES].sort())
@@ -126,7 +127,7 @@ test('system.transform 注入恒定引导 + 当前 bundle / 目录 / APPEND 规�
     assert.equal(output.system.length, 2)
     assert.equal(output.system[0], 'BASE', '原有 system 文本必须保留')
     const injected = output.system[1]
-    assert.match(injected, /## 通用知识库（llm-wiki · OKF v0\.2）/)
+    assert.match(injected, /## 通用知识库（llm-wiki · OKF v0\.3）/)
     assert.match(injected, /当前知识库：default（/)
     assert.match(injected, /可用目录：/)
     assert.match(injected, /MARKER-1/)
@@ -221,7 +222,7 @@ test('WIKI_LANG=en：注入、工具描述、wiki_local 错误切英文；用户
       assert.equal(output.system.length, 2)
       assert.equal(output.system[0], 'BASE')
       const injected = output.system[1]
-      assert.match(injected, /## Common knowledge base \(llm-wiki · OKF v0\.2\)/)
+      assert.match(injected, /## Common knowledge base \(llm-wiki · OKF v0\.3\)/)
       assert.match(injected, /Current knowledge base: default \(/)
       assert.match(injected, /Available directories: /)
       assert.match(injected, /【Knowledge base custom rules】/)

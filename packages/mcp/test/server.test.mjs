@@ -1,7 +1,7 @@
 /**
  * server.test.mjs —— MCP 形态端到端（真实 stdio 子进程 + 官方 SDK 客户端）。
  *
- * 覆盖：initialize/instructions（恒定引导 + bundle/目录/APPEND 规则）、tools/list（14 个）、
+ * 覆盖：initialize/instructions（恒定引导 + bundle/目录/APPEND 规则）、tools/list（15 个）、
  * 检索类工具输出、写入门控（无 confirmed → 需确认；带 confirmed → human verified）、
  * wiki_use 直接切换全局默认、wiki_sync 在非 git bundle 上的可读报错、
  * 跨形态读回（MCP 写 → CLI 读）、以及 stdout 只含 JSON-RPC。
@@ -79,7 +79,7 @@ describe('MCP server 端到端（stdio）', () => {
     assert.equal(client.getServerVersion().name, 'mcp-wiki')
   })
 
-  test('tools/list：14 个工具，名字与 DSH 版一致', async () => {
+  test('tools/list：15 个工具，名字与 DSH 版一致', async () => {
     const { tools } = await client.listTools()
     assert.deepStrictEqual(tools.map((t) => t.name).sort(), [...TOOL_NAMES].sort())
     const get = tools.find((t) => t.name === 'wiki_get')
@@ -186,7 +186,7 @@ describe('MCP server 端到端（stdio）', () => {
 
   test('wiki_validate / wiki_lint 可用', async () => {
     const v = await call('wiki_validate')
-    assert.match(v.text, /OKF v0\.2 合规 ✓/)
+    assert.match(v.text, /OKF v0\.3 合规 ✓/)
     const l = await call('wiki_lint')
     assert.match(l.text, /summary: \{/)
   })
@@ -239,7 +239,7 @@ describe('stdio 协议纯净性', () => {
     assert.deepStrictEqual(init.result.capabilities.tools, {})
 
     const list = frames.find((f) => f.id === 2)
-    assert.equal(list.result.tools.length, 14)
+    assert.equal(list.result.tools.length, 15)
 
     const call = frames.find((f) => f.id === 3)
     assert.match(call.result.content[0].text, /知识库清单/)

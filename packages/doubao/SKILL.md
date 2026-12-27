@@ -1,6 +1,6 @@
 ---
 name: llm-wiki
-description: 使用 llm-wiki 工作知识库（OKF v0.2 markdown bundle，插件自带 CLI）检索与沉淀知识。当任务要引用既有事实或结构（表、字段、接口、清单、术语、组织）、遵守既有约定或口径（指标算法、命名、流程、权限、过滤范围）、按既有做法执行（写 SQL、写代码、配环境、出报表、发布）、排查数据或结果不一致、复盘踩坑，或用户提到「按我们的规定」「上次那个坑」「库里的口径」「知识库」「llm-wiki」「OKF」「豆包工作知识库」时，先查库再回答或动手。也负责把探查结论、业务规则和坑点主动写回库，以及维护当前项目/工作区自己的知识。 Use the llm-wiki working knowledge base (OKF v0.2 markdown bundle, bundled CLI) to retrieve and record knowledge. Query the wiki before answering or acting when a task needs existing facts or structures (tables, fields, APIs, lists, terms, org), existing conventions or definitions (metric formulas, naming, workflows, permissions, filters), existing practices (SQL, code, environment setup, reports, releases), inconsistency investigation, or pitfall review; or when the user mentions rules, a previous pitfall, wiki definitions, knowledge base, llm-wiki, OKF, or the Doubao work knowledge base. Also proactively write investigation conclusions, business rules, and pitfalls back to the wiki, and maintain the current project/workspace wiki.
+description: 使用 llm-wiki 工作知识库（OKF v0.3 markdown bundle，插件自带 CLI）检索与沉淀知识。当任务要引用既有事实或结构（表、字段、接口、清单、术语、组织）、遵守既有约定或口径（指标算法、命名、流程、权限、过滤范围）、按既有做法执行（写 SQL、写代码、配环境、出报表、发布）、排查数据或结果不一致、复盘踩坑，或用户提到「按我们的规定」「上次那个坑」「库里的口径」「知识库」「llm-wiki」「OKF」「豆包工作知识库」时，先查库再回答或动手。也负责把探查结论、业务规则和坑点主动写回库，以及维护当前项目/工作区自己的知识。 Use the llm-wiki working knowledge base (OKF v0.3 markdown bundle, bundled CLI) to retrieve and record knowledge. Query the wiki before answering or acting when a task needs existing facts or structures (tables, fields, APIs, lists, terms, org), existing conventions or definitions (metric formulas, naming, workflows, permissions, filters), existing practices (SQL, code, environment setup, reports, releases), inconsistency investigation, or pitfall review; or when the user mentions rules, a previous pitfall, wiki definitions, knowledge base, llm-wiki, OKF, or the Doubao work knowledge base. Also proactively write investigation conclusions, business rules, and pitfalls back to the wiki, and maintain the current project/workspace wiki.
 metadata:
   display_name: llm-wiki 知识库 / Knowledge Base
   display_description: 检索与沉淀可复用的工作知识（表结构、指标口径、流程规范、踩坑）；自带命令行，先查库再动手，把确认过的结论写回库。 / Retrieve and record reusable work knowledge (table structures, metric definitions, workflows, pitfalls); bundled CLI; check the wiki before acting and write confirmed findings back.
@@ -67,15 +67,19 @@ W='node "<本技能目录>/scripts/wiki.mjs"'
 | `$W list [--type T] [--status S]` | 列出全部概念（按目录分组） |
 | `$W search QUERY [--type T] [--tag TAG]` | 关键词检索 |
 | `$W get ID` | 读单概念（id 或 title），附 backlinks |
-| `$W create PATH --type TYPE [--title T] [--description D] [--body TEXT\|@file] [--tags a,b] [--confirmed]` | 新增概念 |
-| `$W update ID [--title T] [--description D] [--body @file] [--status S] [--confirmed]` | 更新概念 |
-| `$W validate` / `$W lint [--fix [--apply]]` | OKF 合规校验 / 体检（断链/模糊链接/孤儿/过期/缺 index）；`--fix` 把失效路径改写成规范 `/id.md`（缺省干跑，`--apply` 才落盘） |
+| `$W create PATH --type TYPE [--title T] [--description D] [--body TEXT\|@file] [--tags a,b] [--sources JSON] [--confirmed]` | 新增概念（`--sources` 为 OKF sources 列表 JSON，每项含 `resource`） |
+| `$W update ID [--title T] [--description D] [--body @file] [--status S] [--sources JSON] [--clear-status] [--confirmed]` | 更新概念（只改传入字段） |
+| `$W validate` / `$W lint [--fix [--apply]]` | OKF v0.3 合规校验 / 体检（断链/模糊链接/孤儿/过期/缺 index）；`--fix` 把失效路径改写成规范 `/id.md`（缺省干跑，`--apply` 才落盘） |
+| `$W migrate [--apply] [--to VER]` | 把当前 bundle 迁移到 OKF v0.3（默认干跑；`--apply` 落盘，保留根元数据、改写根相对裸路径、移除 `log.md` frontmatter） |
 | `$W status` | 一屏健康摘要：概念/目录数、OKF、体检计数、在线同步 |
-| `$W ingest SOURCE [--ref-dir DIR]` | 登记外部源文件进 bundle（copy 不改源） |
+| `$W ingest SOURCE [--ref-dir DIR] [--allow-private]` | 摄取文件 / 目录 / URL：不可变原件 + 抽取缓存（sha256 + 抽取器版本增量）+ 编译指引；原始 `.md` 存为 `.md.raw`。目录输入只收可抽取的文本扩展名并跳过隐藏文件，显式指定的文件/URL 无法抽取时仍登记原件并标 `unsupported`（PDF/Office/OCR 适配器后置）；URL 默认拒绝本机/私网/保留地址与带凭据链接，需内网时显式 `--allow-private` |
+| `$W prompt [--raw] [--full] [--mcp]` | 生成「宿主常驻要求」文本（贴进宿主的自定义指令/系统提示词）；`--mcp` 输出 MCP 工具版文案 |
 | `$W deprecate DIR` | 目录级批量标 `status: deprecated` |
 | `$W dirs` / `$W use NAME` / `$W use NAME --local` | 查看命名库 / 切换本机全局默认 / 切换**本项目**默认库（写 `<项目>/.llm-wiki/bundle`） |
 | `$W sync [status\|pull\|push]` / `$W sync init --remote URL` | 在线同步（Git 远端） |
-| `$W local <list\|search\|get\|rules\|create\|update\|validate> [--root DIR]` | **当前项目/工作区 Wiki**（见下节） |
+| `$W local <list\|search\|get\|rules\|create\|update\|validate\|migrate> [--root DIR] [--apply]` | **当前项目/工作区 Wiki**（见下节）；`migrate` 默认干跑，`--apply` 落盘 |
+
+摄取限制与安全：本地单个文件（及 URL 响应）上限 20 MB，显式指定的超大文件或疑似凭据/私钥文件直接拒绝；目录最多处理 1000 个可抽取文件（超过则拒绝），跳过隐藏项、`node_modules`、符号链接、非文本、超大文件与疑似凭据并分类计数。文本解码支持 UTF-8 / UTF-16 BOM、HTML `<meta charset>` 与 HTTP charset（非 UTF-8 回退 GB18030 / Windows-1252）；HTML 抽取按标签扫描，属性中的 `>` 不破坏正文。
 
 ## 3. 写入规范（门控与 trust）
 
@@ -97,6 +101,7 @@ W='node "<本技能目录>/scripts/wiki.mjs"'
   检索/读取同理；不带 `--root` 时用当前目录；
 - 写前用 `$W local rules --root "<项目根>"` 看该 Wiki 根/子目录 `AGENTS.md` 的内容约定；
   这里的写入**直接执行**（项目 Wiki 由 agent 自主维护，不做 human 门控）；
+- 迁移到 OKF v0.3：`$W local migrate --root "<项目根>" [--apply]`（默认干跑）；
 - 只有当前项目自己的事实才写这里；跨项目/团队反复要用的知识写全局库。
 
 ## 5. 常驻要求（可选，提高触发可靠性）
@@ -181,15 +186,19 @@ W='node "<this skill directory>/scripts/wiki.mjs"'
 | `$W list [--type T] [--status S]` | List all concepts (grouped by directory) |
 | `$W search QUERY [--type T] [--tag TAG]` | Keyword search |
 | `$W get ID` | Read one concept (id or title), with backlinks |
-| `$W create PATH --type TYPE [--title T] [--description D] [--body TEXT\|@file] [--tags a,b] [--confirmed]` | Create a concept |
-| `$W update ID [--title T] [--description D] [--body @file] [--status S] [--confirmed]` | Update a concept |
-| `$W validate` / `$W lint [--fix [--apply]]` | OKF compliance validation / health check (broken links / fuzzy links / orphans / stale / missing index); `--fix` rewrites stale paths to canonical `/id.md` (dry run by default; `--apply` persists) |
+| `$W create PATH --type TYPE [--title T] [--description D] [--body TEXT\|@file] [--tags a,b] [--sources JSON] [--confirmed]` | Create a concept (`--sources` is a JSON list of OKF sources, each requiring `resource`) |
+| `$W update ID [--title T] [--description D] [--body @file] [--status S] [--sources JSON] [--clear-status] [--confirmed]` | Update a concept (only the passed fields change) |
+| `$W validate` / `$W lint [--fix [--apply]]` | OKF v0.3 compliance validation / health check (broken links / fuzzy links / orphans / stale / missing index); `--fix` rewrites stale paths to canonical `/id.md` (dry run by default; `--apply` persists) |
+| `$W migrate [--apply] [--to VER]` | Migrate the current bundle to OKF v0.3 (dry run by default; `--apply` writes — keeps root metadata, rewrites bare root-relative paths, removes `log.md` frontmatter) |
 | `$W status` | One-screen health summary: concepts / directories, OKF, lint counts, online sync |
-| `$W ingest SOURCE [--ref-dir DIR]` | Register an external source file into the bundle (copy; source unchanged) |
+| `$W ingest SOURCE [--ref-dir DIR] [--allow-private]` | Ingest a file / directory / URL: immutable raw + extraction cache (sha256 + extractor version) + compilation guide; raw `.md` files are stored as `.md.raw`. Directory input only collects extractable text extensions and skips hidden files, while an explicitly given file/URL that cannot be extracted still registers the raw source and is marked `unsupported` (PDF/Office/OCR adapters deferred). URLs block local/private/reserved addresses and embedded credentials by default; pass `--allow-private` for trusted intranet pages |
+| `$W prompt [--raw] [--full] [--mcp]` | Generate the "host persistent requirement" text (paste into the host's custom instructions / system prompt); `--mcp` outputs the MCP-tool variant |
 | `$W deprecate DIR` | Batch-mark a directory as `status: deprecated` |
 | `$W dirs` / `$W use NAME` / `$W use NAME --local` | List named libraries / switch the machine-wide global default / switch **this project's** default library (writes `<project>/.llm-wiki/bundle`) |
 | `$W sync [status\|pull\|push]` / `$W sync init --remote URL` | Online sync (Git remote) |
-| `$W local <list\|search\|get\|rules\|create\|update\|validate> [--root DIR]` | **Current project/workspace Wiki** (see next section) |
+| `$W local <list\|search\|get\|rules\|create\|update\|validate\|migrate> [--root DIR] [--apply]` | **Current project/workspace Wiki** (see next section); `migrate` is a dry run by default, `--apply` persists |
+
+Ingest limits and safety: a local file (and URL response) is capped at 20 MB; an explicitly given oversized file or suspected credential/private-key file is refused. Directory input handles at most 1000 extractable files (more is refused), skipping hidden entries, `node_modules`, symlinks, non-text files, oversized files and suspected credentials, with per-category counts. Text decoding handles UTF-8 / UTF-16 BOMs, HTML `<meta charset>` and HTTP charset (falling back to GB18030 / Windows-1252); HTML extraction scans tags so a `>` inside an attribute does not break the text.
 
 ## 3. Writing conventions (gates and trust)
 
@@ -211,6 +220,7 @@ Knowledge that belongs only to the **current project/workspace** (that project's
   search/read similarly; without `--root`, use the current directory;
 - Before writing, use `$W local rules --root "<project root>"` to read the content conventions in that Wiki root/subdirectory `AGENTS.md`;
   writes here **execute directly** (project Wikis are maintained autonomously by the agent, with no human gate);
+- Migrate to OKF v0.3 with `$W local migrate --root "<project root>" [--apply]` (dry run by default);
 - Only facts belonging to the current project go here; knowledge reused across projects/teams repeatedly goes into the global library.
 
 ## 5. Persistent requirements (optional, improves trigger reliability)

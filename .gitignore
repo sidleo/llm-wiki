@@ -1,8 +1,8 @@
 node_modules/
 .DS_Store
 pnpm-lock.yaml
+!packages/dsh/pnpm-lock.yaml
 *.tgz
-package-lock.json
 
 # 用户私有知识 bundle（真实迁移目标，不进仓库）
 ~/.agents/wiki/
@@ -20,3 +20,6 @@ package-lock.json
 
 # 本地推广文案草稿（不随公开仓库发布）
 /docs/promo/
+
+# DSH 客户端构建 sourcemap（仅本地/CI 产物）
+packages/dsh/lib/client.js.map

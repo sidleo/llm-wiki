@@ -3,7 +3,7 @@
 Codex 形态把 llm-wiki 接进 Codex 插件体系，目标是尽量对齐最完整的 DSH 版：
 
 - **内置 skill**：`skills/wiki/SKILL.md` 负责“何时必须查库、怎么检索、何时主动记录”。
-- **14 个 `wiki_*` MCP 工具**：与 DSH / Pi / MCP / Skill 形态同名、同参、同输出。
+- **15 个 `wiki_*` MCP 工具**（含 `wiki_migrate`、`wiki_ingest`）：与 DSH / Pi / MCP / Skill 形态同名、同参、同输出。`wiki_create` / `wiki_update` 支持 `sources` 参数；`wiki_ingest` 支持 `allow_private`（仅可信内网 URL），目录输入跳过不可抽取文件，显式指定的文件/URL 无法抽取时仍登记原件并标 `unsupported`。
 - **会话规则注入**：`UserPromptSubmit` / `SessionStart` hook 注入恒定引导 + 当前 bundle/目录 + 各目录 `APPEND_SYSTEM_PROMPT.md`，规则变化后下一轮自动刷新；内容未变不重复注入。
 - **项目 Wiki**：ChatGPT Work / Codex 本地项目会话按项目配置的目录读取各自已有的
   `.llm-wiki/projects/<项目 ID>/`，默认写入主目录（Primary）下的那份；副库已有知识库时才可用
@@ -16,7 +16,7 @@ Codex 形态把 llm-wiki 接进 Codex 插件体系，目标是尽量对齐最完
 
 | | DSH 插件 | Codex 插件 |
 |---|---|---|
-| 14 个 `wiki_*` 工具 | ✅ | ✅ 同名同参同输出 |
+| 15 个 `wiki_*` 工具 | ✅ | ✅ 同名同参同输出 |
 | 恒定工具引导 | system-prompt section | hook 注入（恒定引导 + 会话上下文）+ skill |
 | 当前 bundle / 目录 / APPEND 规则 | runtime context，每轮现读 | hook 注入；内容变化才刷新，compact 后重建 |
 | 规则改动即时生效 | 下一轮 | 下一轮 |

@@ -1,7 +1,6 @@
 import { constants } from 'node:fs'
-import { access, lstat, mkdir, mkdtemp, readdir, realpath, rename, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises'
+import { access, lstat, mkdir, readdir, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
 import { buildGraph, RESERVED } from './bundle.mjs'
 import { resolveRules } from './rules.mjs'
 import { getConcept, searchGraph } from './search.mjs'
@@ -9,10 +8,13 @@ import { formatConceptRef } from './ref.mjs'
 import { createConcept, updateConcept } from './write.mjs'
 import { validateBundle } from './validate.mjs'
 import { appendLog, updateIndex } from './indexlog.mjs'
+import { migrateBundle, formatMigrateReport } from './okf-migrate.mjs'
+import { OKF_VERSION } from './okf.mjs'
 import { t } from './i18n.mjs'
+import { withWriteLock } from './fsutil.mjs'
 
 const DIRECTORY = '.llm-wiki'
-const OPERATIONS = ['list', 'search', 'get', 'rules', 'create', 'update', 'validate']
+const OPERATIONS = ['list', 'search', 'get', 'rules', 'create', 'update', 'validate', 'migrate']
 const RESERVED_NAMES = new Set([...RESERVED].map((name) => name.toLowerCase().replace(/\.md$/, '')))
 
 /** 按当前语言生成 wiki_local 工具定义；宿主运行期切语言时重新调用即可。 */
@@ -20,8 +22,8 @@ export function buildLocalWikiTool() {
   return {
     name: 'wiki_local',
     description: t(
-      '读写当前工作区或项目的 Wiki（可含主库和已有知识库的次要目录）。先 list 或 search，再用 get 读全文。写入前用 rules 读取目标库的 AGENTS.md，随后直接 create 或 update。默认写主库；次要目录已有知识库时可用 root 指定。',
-      'Read and write the Wiki for the current workspace or project (may include the primary Wiki and secondary directories with existing Wikis). Run list or search first, then read full entries with get. Before writing, use rules to read the target Wiki\'s AGENTS.md, then call create or update directly. Writes go to the primary Wiki by default; pass root to target a secondary directory once its Wiki exists.',
+      '读写当前工作区或项目的 Wiki（可含主库和已有知识库的次要目录）。先 list 或 search，再用 get 读全文。写入前用 rules 读取目标库的 AGENTS.md，随后直接 create 或 update。migrate 把目标库迁移到 OKF v0.3（默认干跑，apply: true 才落盘）。默认操作主库；次要目录已有知识库时可用 root 指定。',
+      'Read and write the Wiki for the current workspace or project (may include the primary Wiki and secondary directories with existing Wikis). Run list or search first, then read full entries with get. Before writing, use rules to read the target Wiki\'s AGENTS.md, then call create or update directly. migrate upgrades the target Wiki to OKF v0.3 (dry run by default; apply: true writes changes). Operations target the primary Wiki by default; pass root to target a secondary directory once its Wiki exists.',
     ),
     parameters: {
       type: 'object',
@@ -47,6 +49,7 @@ export function buildLocalWikiTool() {
         title: { type: 'string' },
         description: { type: 'string' },
         body: { type: 'string', description: t('Markdown 正文，create 时必填', 'Markdown body; required for create') },
+        apply: { type: 'boolean', description: t('仅 migrate：true=落盘（默认干跑）', 'migrate only: true = write changes (default is a dry run)') },
       },
       required: ['action'],
     },
@@ -369,63 +372,6 @@ export async function buildLocalWikiContext(scopeRoot, { label, commands, maxCha
     : text.slice(0, maxChars) + t('\n…（用 rules 查看完整规则）', '\n… (use rules to view the full rules)')
 }
 
-async function releaseLock(lock, owner) {
-  try {
-    await unlink(join(lock, owner))
-    await rmdir(lock)
-  } catch (error) {
-    // 下一位写入者可能已经把自己的目录原子地移到这个空目录的位置。
-    if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error
-  }
-}
-
-async function recoverLock(lock) {
-  const entries = await readdir(lock).catch((error) => {
-    if (error.code === 'ENOENT') return []
-    throw error
-  })
-  const owner = entries.length === 1 && entries[0]
-  const pid = owner && /^([1-9]\d*)-/.exec(owner)?.[1]
-  if (!pid) return
-  try {
-    process.kill(Number(pid), 0)
-  } catch (error) {
-    if (error.code === 'ESRCH') await releaseLock(lock, owner)
-  }
-}
-
-// DSH 和多个项目会话可能同时更新 log.md 与索引。非空目录的原子 rename
-// 让持锁者标识和锁一起可见。进程退出后按唯一标识回收它的锁。
-async function withWriteLock(root, write) {
-  await mkdir(root, { recursive: true })
-  await assertPath(root, true)
-  const candidate = await mkdtemp(join(root, '.write-'))
-  const owner = `${process.pid}-${candidate.slice(-6)}`
-  const lock = join(root, '.write-lock')
-  try {
-    await writeFile(join(candidate, owner), '')
-    const deadline = Date.now() + 5000
-    while (true) {
-      try {
-        await rename(candidate, lock)
-        break
-      } catch (error) {
-        if (!['ENOTEMPTY', 'EEXIST', 'EPERM'].includes(error.code)) throw error
-        if (await assertPath(lock, true)) await recoverLock(lock)
-        if (Date.now() >= deadline) throw new Error(t('Wiki 正在写入，请稍后重试', 'The Wiki is being written; please try again later'))
-        await delay(35)
-      }
-    }
-    try {
-      return await write()
-    } finally {
-      await releaseLock(lock, owner)
-    }
-  } finally {
-    await rm(candidate, { recursive: true, force: true })
-  }
-}
-
 async function writeConcept(root, { action, path, type, title, description, body }, producer) {
   const parts = relativeParts(path)
   if (path.toLowerCase().endsWith('.md')) throw new Error(t('概念 ID 请省略 .md 后缀', 'Omit the .md suffix from the concept ID'))
@@ -441,8 +387,9 @@ async function writeConcept(root, { action, path, type, title, description, body
   const directoryParts = parts.slice(0, -1)
   const dirs = directoryParts.map((_, i) => directoryParts.slice(0, i + 1).join('/'))
   if (action === 'update' && !await assertPath(root, true)) throw conceptNotFound(path)
-  const opts = { ...producer, indexDirs: dirs, okfVersion: '0.2' }
+  const opts = { ...producer, indexDirs: dirs, okfVersion: OKF_VERSION }
   return withWriteLock(root, async () => {
+    await mkdir(root, { recursive: true })
     await assertPath(join(root, 'log.md'), false)
     await assertPath(join(root, 'index.md'), false)
     for (const dir of dirs) {
@@ -468,7 +415,7 @@ async function ensurePrimaryWiki(root) {
   if (await assertPath(join(root, 'index.md'), false) &&
       await assertPath(join(root, 'log.md'), false)) return
   await withWriteLock(root, async () => {
-    if (!await assertPath(join(root, 'index.md'), false)) await updateIndex(root, { okfVersion: '0.2' })
+    if (!await assertPath(join(root, 'index.md'), false)) await updateIndex(root, { okfVersion: OKF_VERSION })
     if (!await assertPath(join(root, 'log.md'), false)) {
       await appendLog(root, 'Creation', t('初始化默认知识库', 'Initialized default Wiki'))
     }
@@ -481,6 +428,16 @@ export async function runLocalWiki(scopeRoot, args, { projectId, producer, versi
   const multi = libraries.length > 1
   const primary = libraries[0]
   const action = args.action
+
+  if (action === 'migrate') {
+    const target = await selectLibrary(libraries, args.root, problems)
+    if (!target.exists) {
+      return t(`该知识库尚未建立：${target.scope}`, `This Wiki has not been created yet: ${target.scope}`)
+    }
+    const result = await withWriteLock(target.root, () => migrateBundle(target.root, { apply: args.apply === true }))
+    const text = formatMigrateReport(result)
+    return multi ? librarySection(target, text) : text
+  }
 
   if (action === 'create' || action === 'update') {
     const target = await selectLibrary(libraries, args.root, problems)
@@ -594,7 +551,7 @@ export async function runLocalWiki(scopeRoot, args, { projectId, producer, versi
           continue
         }
         const { ok, errors, warnings } = await validateBundle(lib.root)
-        out.push(section(lib, [ok ? t('OKF v0.2 合规 ✓', 'OKF v0.2 compliant ✓') : t('不合规', 'Non-compliant'), ...errors, ...warnings].join('\n')))
+        out.push(section(lib, [ok ? t('OKF v0.3 合规 ✓', 'OKF v0.3 compliant ✓') : t('不合规', 'Non-compliant'), ...errors, ...warnings].join('\n')))
       }
       return withProblems(out.join('\n\n'))
     }

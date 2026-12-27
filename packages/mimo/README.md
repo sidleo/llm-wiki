@@ -2,13 +2,13 @@
 
 为 [MiMo Code](https://github.com/XiaomiMiMo/MiMo-Code)（小米，OpenCode 系 CLI）提供 llm-wiki 通用知识库访问：
 **内嵌 vendor-core，与 DSH 插件 `@sidleo3/dsh-wiki` / Codex 插件 `@sidleo3/codex-wiki` / Pi 扩展 `@sidleo3/pi-wiki` / MCP 服务端 `@sidleo3/mcp-wiki` / skill CLI 读写同一份
-OKF v0.2 bundle（默认 `~/.agents/wiki`）**。
+OKF v0.3 bundle（默认 `~/.agents/wiki`）**。
 
 MiMo Code 里能用插件时优先用本形态，而不是 MCP：没有常驻 MCP 子进程，也不走「连接时一次性的 `instructions`」。
 
 ## 能力
 
-MiMo Code server 插件，注册 14 个 `wiki_*` 工具（与 DSH / MCP 形态同名同参同输出）+ `wiki_local`（当前工作区 Wiki），
+MiMo Code server 插件，注册 15 个 `wiki_*` 工具（与 DSH / MCP 形态同名同参同输出）+ `wiki_local`（当前工作区 Wiki），
 并通过 `experimental.chat.system.transform` **每次 LLM 调用前**注入：
 
 - 恒定引导（何时必须查库、`wiki_list` → `wiki_search` → `wiki_get` 的步骤、写入与同步入口）；
@@ -22,11 +22,14 @@ MiMo Code server 插件，注册 14 个 `wiki_*` 工具（与 DSH / MCP 形态�
 | `wiki_get` | 读单概念全文，自动附 backlinks |
 | `wiki_create` / `wiki_update` | 写入（门控读目录 `AGENTS.md`，确认后带 human verified） |
 | `wiki_validate` / `wiki_lint` | OKF 合规校验 / 体检 |
-| `wiki_ingest` / `wiki_deprecate` | 登记外部源文件 / 目录级批量停用 |
+| `wiki_migrate` | OKF v0.2 → v0.3 迁移（默认干跑，`apply: true` 落盘） |
+| `wiki_ingest` / `wiki_deprecate` | 摄取文件 / 目录 / URL（原件 + 抽取缓存 + 编译指引；目录输入跳过不可抽取文件，显式指定的文件/URL 无法抽取时仍登记原件并标 `unsupported`）/ 目录级批量停用 |
 | `wiki_rules` / `wiki_help` | 生效规则 / 机制文档 |
 | `wiki_dirs` / `wiki_use` | 命名目录分支 / 切换全局默认（写共享注册表 `active`） |
 | `wiki_sync` | Git 远端的在线同步 |
-| `wiki_local` | 当前工作区 Wiki（`<项目>/.llm-wiki/workspace/`）：list/search/get/rules/create/update/validate |
+| `wiki_local` | 当前工作区 Wiki（`<项目>/.llm-wiki/workspace/`）：list/search/get/rules/create/update/validate/migrate |
+
+`wiki_create` / `wiki_update` 支持 `sources` 参数；`wiki_ingest` 支持 `allow_private`（仅可信内网 URL，默认拒绝环回/私网/保留地址）；`wiki_migrate` 与 `wiki_local` 的 `migrate` 都是默认干跑、`apply: true` 落盘。
 
 ## 安装
 
@@ -107,7 +110,7 @@ Node 下没有宿主注入的 SDK，`@mimo-ai/plugin` 要从插件自己的 `nod
 
 | | MCP 服务端 | MiMo Code 插件 |
 |---|---|---|
-| 14 个 `wiki_*` 工具 + `wiki_local` | ✅ | ✅ 同名同参同输出 |
+| 15 个 `wiki_*` 工具 + `wiki_local` | ✅ | ✅ 同名同参同输出 |
 | 规则下发 | `initialize` 的 `instructions`，只在连接时一次 | `system.transform` 每次 LLM 调用前现读，改了下一步生效 |
 | 额外进程 | 一个 stdio Node 进程 | 无（在 MiMo 进程内） |
 | 工具描述里的重复触发段 | 每个读类工具前都带「何时用」 | 去掉，恒定引导里已有同一段（省上下文） |

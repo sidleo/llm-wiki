@@ -1,7 +1,7 @@
 /**
  * OpenCode V2 插件测试：
  * 用 mock ctx（tool.transform / session.hook / session.get）模拟宿主，验证
- * 15 个直连工具（JSON Schema 沿用 MCP/core，codemode:false）、工具执行、
+ * 16 个直连工具（JSON Schema 沿用 MCP/core，codemode:false）、工具执行、
  * wiki_local 取会话 location.directory、context hook 注入/规则刷新/错误处理、
  * 全局 wiki_use，以及 vendor-core 逐字节一致性。
  */
@@ -24,7 +24,7 @@ const DEMO = join(REPO, 'examples', 'demo-bundle')
 
 const WIKI_TOOLS = [
   'wiki_list', 'wiki_search', 'wiki_get', 'wiki_create', 'wiki_update',
-  'wiki_validate', 'wiki_lint', 'wiki_ingest', 'wiki_deprecate', 'wiki_rules',
+  'wiki_validate', 'wiki_lint', 'wiki_ingest', 'wiki_deprecate', 'wiki_migrate', 'wiki_rules',
   'wiki_dirs', 'wiki_use', 'wiki_help', 'wiki_sync',
 ]
 const ALL_TOOLS = [...WIKI_TOOLS, 'wiki_local']
@@ -122,7 +122,7 @@ test('入口默认导出 Plugin.define 的 V2 插件；包元数据符合 npm / 
   const pkg = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'))
   assert.equal(pkg.name, '@sidleo3/opencode-wiki')
   assert.equal(pkg.type, 'module')
-  assert.equal(pkg.version, '0.10.0')
+  assert.equal(pkg.version, '0.11.0')
   assert.equal(pkg.main, 'index.mjs')
   assert.equal(pkg.exports['.'], './index.mjs')
   assert.equal(pkg.exports['./server'], './index.mjs')
@@ -135,12 +135,12 @@ test('入口默认导出 Plugin.define 的 V2 插件；包元数据符合 npm / 
   assert.equal(typeof mod.default.onContext, 'undefined', '入口只应暴露 Plugin.define 返回的 { id, setup }')
 })
 
-test('注册 15 个直连工具：14 个 wiki_* 参数与 MCP/DSH 同源，wiki_local 逐字沿用 core，全部 codemode:false', async () => {
+test('注册 16 个直连工具：15 个 wiki_* 参数与 MCP/DSH 同源，wiki_local 逐字沿用 core，全部 codemode:false', async () => {
   await withTemp(async ({ dir, bundle }) => {
     const { core, state, plugin } = await setupPlugin({ dir, bundle })
     assert.equal(plugin.id, 'opencode-wiki')
-    assert.equal(plugin.tools.length, 15)
-    assert.equal(state.tools.length, 15)
+    assert.equal(plugin.tools.length, 16)
+    assert.equal(state.tools.length, 16)
     assert.deepEqual(state.tools.map((t) => t.name).sort(), [...ALL_TOOLS].sort())
 
     const mcp = createMcpWiki({ core, config: { dataDir: bundle, dataDirs: {} } })
@@ -195,7 +195,7 @@ test('工具真实执行：list / search / get / validate / create 返回 V2 {co
     assert.match(got.content, /backlinks/)
 
     const validated = await exec('wiki_validate', {})
-    assert.match(validated.content, /OKF v0\.2 合规/)
+    assert.match(validated.content, /OKF v0\.3 合规/)
 
     const help = await exec('wiki_help', { topic: 'files' })
     assert.match(help.content, /AGENTS\.md/)
@@ -408,7 +408,7 @@ test('配置优先级：options.dataDir > WIKI_DATA_DIR > 默认；dataDirs 合�
 })
 
 test('SECTION_TEXT 是恒定引导，写明 OpenCode 原生工具与 wiki_local', () => {
-  assert.match(SECTION_TEXT, /^## 通用知识库（llm-wiki · OKF v0\.2）/)
+  assert.match(SECTION_TEXT, /^## 通用知识库（llm-wiki · OKF v0\.3）/)
   assert.match(SECTION_TEXT, /wiki_list/)
   assert.match(SECTION_TEXT, /wiki_search/)
   assert.match(SECTION_TEXT, /wiki_get/)
@@ -438,7 +438,7 @@ test('WIKI_LANG=en：注入、工具描述、wiki_local 错误切英文；用户
       await state.hooks.context(event)
       const text = event.system[0].text
       assert.ok(text.startsWith(buildSectionText()), '英文恒定层应完整在最前')
-      assert.match(text, /^## Common knowledge base \(llm-wiki · OKF v0\.2\)/)
+      assert.match(text, /^## Common knowledge base \(llm-wiki · OKF v0\.3\)/)
       assert.ok(text.includes(`Current knowledge base: default (${bundle})`))
       assert.match(text, /Available directories: /)
       assert.match(text, /【Knowledge base custom rules】/)

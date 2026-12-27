@@ -1,12 +1,12 @@
 ---
 name: wiki
-version: 0.10.0
-description: 工作知识库（OKF v0.2 markdown bundle，用 `wiki` CLI 读写）：事实与结构、约定与口径、流程与规范、经验与坑点。引用既有事实/结构（表字段、接口、清单、术语、组织）、遵守既有约定/口径（指标算法、命名、流程、权限）、动手前遵循既有做法与红线（SQL、代码、环境、报表、发布）、排查不一致/报错/踩坑，或用户提到「按我们的规定」「上次那个坑」「库里的口径」、知识库、表口径文档、取数经验、SQL 知识库、接口文档、踩过的坑、llm-wiki、OKF、knowledge bundle、agent knowledge 时，先查库再回答或动手。也负责记录可复用知识、收录外部资料、体检（断链/过期/索引）与多机/多人同步。 Working knowledge base (OKF v0.2 markdown bundle, `wiki` CLI). Query the wiki before answering or acting when citing facts/structures (tables, fields, APIs, inventories, glossary, org), conventions/definitions (metrics, naming, workflows, permissions), practices/red lines (SQL, code, env setup, reports, releases), or investigating inconsistencies, errors, and pitfalls; or when the user mentions rules, a previous pitfall, wiki definitions, knowledge base, SQL knowledge base, knowledge bundle, agent knowledge, Open Knowledge Format, llm-wiki, or OKF. Also record reusable knowledge, ingest external sources, health-check (broken links, stale entries, index), and sync across machines or people.
+version: 0.11.0
+description: 工作知识库（OKF v0.3 markdown bundle，用 `wiki` CLI 读写）：事实与结构、约定与口径、流程与规范、经验与坑点。引用既有事实/结构（表字段、接口、清单、术语、组织）、遵守既有约定/口径（指标算法、命名、流程、权限）、动手前遵循既有做法与红线（SQL、代码、环境、报表、发布）、排查不一致/报错/踩坑，或用户提到「按我们的规定」「上次那个坑」「库里的口径」、知识库、表口径文档、取数经验、SQL 知识库、接口文档、踩过的坑、llm-wiki、OKF、knowledge bundle、agent knowledge 时，先查库再回答或动手。也负责记录可复用知识、收录外部资料、体检（断链/过期/索引）与多机/多人同步。 Working knowledge base (OKF v0.3 markdown bundle, `wiki` CLI). Query the wiki before answering or acting when citing facts/structures (tables, fields, APIs, inventories, glossary, org), conventions/definitions (metrics, naming, workflows, permissions), practices/red lines (SQL, code, env setup, reports, releases), or investigating inconsistencies, errors, and pitfalls; or when the user mentions rules, a previous pitfall, wiki definitions, knowledge base, SQL knowledge base, knowledge bundle, agent knowledge, Open Knowledge Format, llm-wiki, or OKF. Also record reusable knowledge, ingest external sources, health-check (broken links, stale entries, index), and sync across machines or people.
 metadata:
   requires:
     bins: ["wiki"]
   cliHelp: "wiki --help"
-  bundle-format: "OKF v0.2 (https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md)"
+  bundle-format: "OKF v0.3 (https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md)"
   data-dir-default: "~/.agents/wiki（可用 --dataDir 或 WIKI_DATA_DIR 覆盖 / override with --dataDir or WIKI_DATA_DIR）"
   multi-bundle: "命名 bundle：注册表 ~/.agents/wiki-registry.json；wiki dirs 查看、wiki use NAME（全局默认）/ --local（项目）切换、--wiki NAME 指定。Named bundles: registry ~/.agents/wiki-registry.json; wiki dirs lists, wiki use NAME (global default) / --local (project) switches, --wiki NAME selects."
 ---
@@ -18,14 +18,14 @@ metadata:
 
 # 中文指南
 
-一个知识库（OKF v0.2 + llm-wiki 范式）的通用访问层。**格式与数据是唯一事实**：任何 agent（本 skill 只是其中之一）都能读写同一 bundle。
+一个知识库（OKF v0.3 + llm-wiki 范式）的通用访问层。**格式与数据是唯一事实**：任何 agent（本 skill 只是其中之一）都能读写同一 bundle。
 
 > CLI 位置：`wiki`（在 PATH 中时直接用；装法见 `~/.agents/skills/wiki/scripts/install.sh`）。
 > 若宿主报 `command not found`（GUI 应用的 PATH 常不含 /usr/local/bin），
 > 改用绝对路径调用：`node "$HOME/.agents/skills/wiki/scripts/wiki.mjs" <子命令>`。
 >
 > **宿主已装 llm-wiki MCP 服务端时优先用它**（`@sidleo3/mcp-wiki`，见 `packages/mcp/README.md`）：
-> 同样 14 个 `wiki_*` 工具（同名/同参/同输出），少一次「先加载 SKILL.md 再拼 shell」的往返，
+> 同样 15 个 `wiki_*` 工具（同名/同参/同输出），少一次「先加载 SKILL.md 再拼 shell」的往返，
 > 写入不必走临时文件与引号转义，规则还会经 MCP `instructions` 在连接时下发。
 > 本 Skill 是无 MCP 宿主 / 未装 MCP 时的兜底。
 
@@ -90,12 +90,13 @@ metadata:
 | `wiki list [--type T] [--status S]` | 列出全部概念（按目录分组） |
 | `wiki search QUERY [--type T] [--tag TAG]` | 关键词检索 |
 | `wiki get ID` | 读单概念（id 或 title），附 backlinks |
-| `wiki create PATH --type TYPE [--title T] [--description D] [--body @file] [--tags a,b]` | 新增概念 |
-| `wiki update ID [--title T] [--description D] [--body @file] [--status S]` | 更新概念 |
-| `wiki validate` | OKF v0.2 合规校验 |
+| `wiki create PATH --type TYPE [--title T] [--description D] [--body @file] [--tags a,b] [--sources JSON] [--confirmed]` | 新增概念（`--sources` 为 OKF sources 列表 JSON，每项含 `resource`） |
+| `wiki update ID [--title T] [--description D] [--body @file] [--status S] [--sources JSON] [--clear-status] [--confirmed]` | 更新概念（只改传入字段） |
+| `wiki validate` | OKF v0.3 合规校验 |
+| `wiki migrate [--apply] [--to VER]` | 把当前 bundle 迁移到 OKF v0.3（默认干跑；`--apply` 落盘，保留根元数据、改写根相对裸路径、移除 `log.md` frontmatter） |
 | `wiki lint [--fix [--apply]]` | 体检：断链/模糊链接/孤儿/过期/缺 index；`--fix` 把失效路径改写成规范 `/id.md`（缺省干跑，`--apply` 才落盘） |
 | `wiki status` | 一屏健康摘要：概念/目录数、OKF、体检计数、在线同步 |
-| `wiki ingest SOURCE [--ref-dir DIR]` | 登记外部源文件进 bundle（copy 不改源） |
+| `wiki ingest SOURCE [--ref-dir DIR] [--allow-private]` | 摄取文件 / 目录 / URL：不可变原件存入 `<ref_dir>/raw/`（原始 `.md` 存为 `.md.raw` 以免被当作概念页）、抽取文本缓存（按 sha256 + 抽取器版本增量）、生成带编译指引的来源页。支持 MD/文本/HTML/网页；目录输入只收可抽取的文本扩展名并跳过隐藏文件，显式指定的文件/URL 无法抽取时仍登记原件并标 `unsupported`（PDF/Office/OCR 适配器后置）；URL 默认拒绝本机/私网/保留地址与带凭据链接，需内网时显式 `--allow-private` |
 | `wiki deprecate DIR` | 目录级批量标 `status: deprecated` |
 | `wiki rules [DIR]` | **载入规则**：不带 DIR = 本 bundle 全部 `APPEND_SYSTEM_PROMPT.md` 正文（= 本应被注入的全文）+ 根 AGENTS.md；带 DIR = 该目录生效的 APPEND 链 + AGENTS.md 门控链 |
 | `wiki prompt [--raw] [--full] [--mcp]` | 生成「宿主常驻要求」文本（贴进宿主的自定义指令/系统提示词）；`--mcp` 输出 MCP 工具版文案，见 `wiki help prompt` |
@@ -103,7 +104,10 @@ metadata:
 | `wiki sync [status\|pull\|push]` | 在线同步：Git 远端；`status` 只读 |
 | `wiki sync init --remote URL [--name N] [--use]` | 本地 bundle 挂 Git 远端并首推 |
 | `wiki sync clone URL DIR [--name N] [--use]` | 克隆 Git 远端知识库到本地并注册 |
-| `wiki help [主题]` | 查机制文档：quickstart｜files｜agents（怎么写 AGENTS.md）｜append（怎么写 APPEND_SYSTEM_PROMPT.md）｜frontmatter｜gate｜bundle｜sync（在线同步与冲突策略） |
+| `wiki help [主题]` | 查机制文档：quickstart｜files｜agents（怎么写 AGENTS.md）｜append（怎么写 APPEND_SYSTEM_PROMPT.md）｜frontmatter｜gate｜bundle｜sync（在线同步与冲突策略）｜ingest（资料摄取与编译）｜migrate（OKF v0.2 → v0.3）｜prompt（给宿主配常驻要求） |
+| `wiki local ... migrate [--apply]` | 将当前项目/工作区 Wiki 迁移到 OKF v0.3（默认干跑） |
+
+摄取限制与安全：本地单个文件（及 URL 响应）上限 20 MB，显式指定的超大文件或疑似凭据/私钥文件直接拒绝；目录最多处理 1000 个可抽取文件（超过则拒绝），跳过隐藏项、`node_modules`、符号链接、非文本、超大文件与疑似凭据并分类计数。文本解码支持 UTF-8 / UTF-16 BOM、HTML `<meta charset>` 与 HTTP charset（非 UTF-8 回退 GB18030 / Windows-1252）；HTML 抽取按标签扫描，属性中的 `>` 不破坏正文。
 
 想给某分类加行为规则 → 在该目录新建 `APPEND_SYSTEM_PROMPT.md`（正文即追加进 system prompt 的行为引导，写法见 `wiki help append`）；想定写门控 → 在该目录 AGENTS.md 写「## 门控」节（写法见 `wiki help agents`）。
 
@@ -136,8 +140,8 @@ metadata:
 
 ## 7. 数据与格式约定
 
-- bundle 结构：`index.md`/`log.md`/`AGENTS.md` 是保留文件（不作概念）；其余 `.md` 都是概念。
-- 概念 = YAML frontmatter（`type` 必填）+ markdown 正文；`# Schema` 放字段清单、`# Computation` 放口径 SQL、`# Gotchas` 放表级坑。
+- bundle 结构：`index.md`/`log.md` 是 OKF 保留文件（`log.md` 不得有 frontmatter），`AGENTS.md`/`APPEND_SYSTEM_PROMPT.md` 是本项目扩展的目录规则文件，都不作概念。
+- 概念 = YAML frontmatter（`type` 必填）+ markdown 正文；无 frontmatter 或无 `type` 的 `.md`（如 README、SKILL）不是概念，会被跳过；`# Schema` 放字段清单、`# Computation` 放口径 SQL、`# Gotchas` 放表级坑。
 - 过期：`stale_after`（绝对时刻）；停用：`status: deprecated`；零删除，可恢复。
 - 目录规则：AGENTS.md 向上遍历、子目录覆盖父目录——`wiki rules DIR` 可查生效结果。
 
@@ -148,14 +152,14 @@ metadata:
 
 # English Guide
 
-A generic access layer for a knowledge base (OKF v0.2 + the llm-wiki paradigm). **Format and data are the single source of truth**: any agent (this skill is only one of them) can read and write the same bundle.
+A generic access layer for a knowledge base (OKF v0.3 + the llm-wiki paradigm). **Format and data are the single source of truth**: any agent (this skill is only one of them) can read and write the same bundle.
 
 > CLI location: `wiki` (use directly when it is on PATH; install instructions at `~/.agents/skills/wiki/scripts/install.sh`).
 > If the host reports `command not found` (GUI apps often do not have /usr/local/bin on PATH),
 > call it by absolute path: `node "$HOME/.agents/skills/wiki/scripts/wiki.mjs" <subcommand>`.
 >
 > **Prefer the llm-wiki MCP server when the host has it installed** (`@sidleo3/mcp-wiki`, see `packages/mcp/README.md`):
-> the same 14 `wiki_*` tools (same names / parameters / output), one fewer round trip of "load SKILL.md first, then assemble shell commands";
+> the same 15 `wiki_*` tools (same names / parameters / output), one fewer round trip of "load SKILL.md first, then assemble shell commands";
 > writes do not need temporary files or shell quote escaping, and rules are also delivered via MCP `instructions` on connect.
 > This Skill is the fallback for hosts without MCP / when MCP is not installed.
 
@@ -220,12 +224,13 @@ Consistent with llm-wiki's index.md progressive disclosure — **read rules firs
 | `wiki list [--type T] [--status S]` | List all concepts (grouped by directory) |
 | `wiki search QUERY [--type T] [--tag TAG]` | Keyword search |
 | `wiki get ID` | Read one concept (id or title), with backlinks |
-| `wiki create PATH --type TYPE [--title T] [--description D] [--body @file] [--tags a,b]` | Create a concept |
-| `wiki update ID [--title T] [--description D] [--body @file] [--status S]` | Update a concept |
-| `wiki validate` | OKF v0.2 compliance validation |
+| `wiki create PATH --type TYPE [--title T] [--description D] [--body @file] [--tags a,b] [--sources JSON] [--confirmed]` | Create a concept (`--sources` is a JSON list of OKF sources, each requiring `resource`) |
+| `wiki update ID [--title T] [--description D] [--body @file] [--status S] [--sources JSON] [--clear-status] [--confirmed]` | Update a concept (only the passed fields change) |
+| `wiki validate` | OKF v0.3 compliance validation |
+| `wiki migrate [--apply] [--to VER]` | Migrate the current bundle to OKF v0.3 (dry run by default; `--apply` writes — keeps root metadata, rewrites bare root-relative paths, removes `log.md` frontmatter) |
 | `wiki lint [--fix [--apply]]` | Health check: broken links / fuzzy links / orphans / stale / missing index; `--fix` rewrites stale paths to canonical `/id.md` (dry run by default; `--apply` persists) |
 | `wiki status` | One-screen health summary: concepts / directories, OKF, lint counts, online sync |
-| `wiki ingest SOURCE [--ref-dir DIR]` | Register an external source file into the bundle (copy; source unchanged) |
+| `wiki ingest SOURCE [--ref-dir DIR] [--allow-private]` | Ingest a file / directory / URL: immutable raw under `<ref_dir>/raw/` (raw `.md` files are stored as `.md.raw` so they are not treated as concept pages), extracted-text cache (incremental by sha256 + extractor version), and a source page with compilation guidance. Supports MD/text/HTML/web pages; directory input only collects extractable text extensions and skips hidden files, while an explicitly given file/URL that cannot be extracted still registers the raw source and is marked `unsupported` (PDF/Office/OCR adapters deferred). URLs block local/private/reserved addresses and embedded credentials by default; pass `--allow-private` for trusted intranet pages |
 | `wiki deprecate DIR` | Batch-mark a directory as `status: deprecated` |
 | `wiki rules [DIR]` | **Load rules**: no DIR = all `APPEND_SYSTEM_PROMPT.md` bodies in this bundle (= the full text that would be injected) + root AGENTS.md; with DIR = the effective APPEND chain + AGENTS.md gate chain for that directory |
 | `wiki prompt [--raw] [--full] [--mcp]` | Generate the "host persistent requirement" text (paste into the host's custom instructions / system prompt); `--mcp` outputs the MCP-tool variant, see `wiki help prompt` |
@@ -233,7 +238,10 @@ Consistent with llm-wiki's index.md progressive disclosure — **read rules firs
 | `wiki sync [status\|pull\|push]` | Online sync: Git remote; `status` is read-only |
 | `wiki sync init --remote URL [--name N] [--use]` | Attach a local bundle to a Git remote and push for the first time |
 | `wiki sync clone URL DIR [--name N] [--use]` | Clone a remote Git knowledge base locally and register it |
-| `wiki help [topic]` | Mechanism docs: quickstart｜files｜agents (how to write AGENTS.md)｜append (how to write APPEND_SYSTEM_PROMPT.md)｜frontmatter｜gate｜bundle｜sync (online sync and conflict policy) |
+| `wiki help [topic]` | Mechanism docs: quickstart｜files｜agents (how to write AGENTS.md)｜append (how to write APPEND_SYSTEM_PROMPT.md)｜frontmatter｜gate｜bundle｜sync (online sync and conflict policy)｜ingest (source ingestion and compilation)｜migrate (OKF v0.2 → v0.3)｜prompt (configure persistent instructions for a host) |
+| `wiki local ... migrate [--apply]` | Migrate the current project/workspace Wiki to OKF v0.3 (dry run by default) |
+
+Ingest limits and safety: a local file (and URL response) is capped at 20 MB; an explicitly given oversized file or suspected credential/private-key file is refused. Directory input handles at most 1000 extractable files (more is refused), skipping hidden entries, `node_modules`, symlinks, non-text files, oversized files and suspected credentials, with per-category counts in the report. Text decoding handles UTF-8 / UTF-16 BOMs, HTML `<meta charset>` and HTTP charset (falling back to GB18030 / Windows-1252); HTML extraction scans tags so a `>` inside an attribute does not break the text.
 
 To add behavior rules for a category → create `APPEND_SYSTEM_PROMPT.md` in that directory (the body is appended to the system prompt as behavior guidance; see `wiki help append`); to define a write gate → write a `## 门控` section in that directory's AGENTS.md (see `wiki help agents`).
 
@@ -266,8 +274,8 @@ This skill itself hardcodes no scenario-specific "proactive recording" rules. Be
 
 ## 7. Data and format conventions
 
-- Bundle structure: `index.md`/`log.md`/`AGENTS.md` are reserved files (not concepts); every other `.md` is a concept.
-- Concept = YAML frontmatter (`type` required) + markdown body; `# Schema` holds the field list, `# Computation` holds definition SQL, `# Gotchas` holds table-level pitfalls.
+- Bundle structure: `index.md`/`log.md` are OKF reserved files (`log.md` must not have frontmatter); `AGENTS.md`/`APPEND_SYSTEM_PROMPT.md` are this project's declared directory-rule extensions, and none of them is a concept.
+- Concept = YAML frontmatter (`type` required) + markdown body; a `.md` without frontmatter or `type` (e.g. README, SKILL) is not a concept and is skipped; `# Schema` holds the field list, `# Computation` holds definition SQL, `# Gotchas` holds table-level pitfalls.
 - Staleness: `stale_after` (absolute time); deprecation: `status: deprecated`; zero deletion, recoverable.
 - Directory rules: AGENTS.md is resolved upward and a child overrides its parent — `wiki rules DIR` shows the effective result.
 

@@ -1,20 +1,21 @@
 #!/usr/bin/env node
 /**
- * wiki CLI —— 镜像 llm-wiki core 的 9 个工具，供任意 agent 以命令行使用。
+ * wiki CLI —— 镜像 llm-wiki core 的工具与 OKF 迁移能力，供任意 agent 以命令行使用。
  *
  * 用法：
  *   wiki list [--dataDir DIR] [--type T] [--status S]
  *   wiki search QUERY [--dataDir DIR] [--type T] [--tag TAG] [--limit N]
  *   wiki get ID [--dataDir DIR]        # 附该概念所在目录的生效规则
- *   wiki create PATH --type TYPE [--title T] [--description D] [--body FILE|TEXT] [--tags a,b] [--confirmed]
- *   wiki update ID [--title T] [--description D] [--body FILE] [--status S] [--confirmed] [--clear-status]
+ *   wiki create PATH --type TYPE [--title T] [--description D] [--body FILE|TEXT] [--tags a,b] [--sources JSON] [--confirmed]
+ *   wiki update ID [--title T] [--description D] [--body FILE] [--status S] [--sources JSON] [--confirmed] [--clear-status]
  *   wiki validate [--dataDir DIR]
+ *   wiki migrate [--apply] [--to VER] [--dataDir DIR]   # OKF v0.2 → v0.3（缺省干跑）
  *   wiki lint [--dataDir DIR]
- *   wiki ingest SOURCE [--dataDir DIR] [--ref-dir DIR]
+ *   wiki ingest SOURCE [--dataDir DIR] [--ref-dir DIR] [--allow-private]
  *   wiki deprecate DIR [--dataDir DIR]
  *   wiki status [--dataDir DIR]        # 一屏健康摘要（概念/目录、OKF、体检计数、在线同步）
  *   wiki rules [DIR] [--dataDir DIR]   # 不带 DIR = 载入全部 APPEND 规则（本应被注入的全文）
- *   wiki local <list|search|get|rules|create|update|validate> [--root DIR] [--path P] [--query Q]
+ *   wiki local <list|search|get|rules|create|update|validate|migrate> [--root DIR] [--path P] [--query Q]
  *   # 项目/工作区 Wiki：落点 <root>/.llm-wiki/workspace/（与 DSH 工作区同一布局，首次写入时创建）
  *   wiki prompt [--raw] [--full]      # 生成「宿主常驻要求」文本（贴进宿主的自定义指令/系统提示词）
  *   wiki dirs [--dataDir DIR]
@@ -55,7 +56,7 @@ async function loadCore() {
 }
 
 /** CLI 版本（写入门控的 producer 版本；随 package.json 同步）。 */
-const CLI_VERSION = '0.10.0'
+const CLI_VERSION = '0.11.0'
 
 /**
  * 输出字符上限（与 dsh 插件 maxGetChars 同值）。CLI 无宿主上限，这里只为防
@@ -164,6 +165,17 @@ function bodyFrom(p) {
   return p
 }
 
+function sourcesFrom(p) {
+  if (p === undefined) return undefined
+  const raw = p.startsWith('@') ? bodyFrom(p) : p
+  try {
+    return JSON.parse(raw)
+  } catch (e) {
+    console.error(t(`--sources 需为合法 JSON：${e.message}`, `--sources must be valid JSON: ${e.message}`))
+    process.exit(1)
+  }
+}
+
 /** wiki sync 结果文本化（与 DSH/pi 形态语义一致）。 */
 function printSync(action, r) {
   if (action === 'status') {
@@ -219,7 +231,7 @@ function printSync(action, r) {
 }
 
 /** 项目/工作区 Wiki 的可用动作（core local-wiki 语义）。 */
-const LOCAL_ACTIONS = ['list', 'search', 'get', 'rules', 'create', 'update', 'validate']
+const LOCAL_ACTIONS = ['list', 'search', 'get', 'rules', 'create', 'update', 'validate', 'migrate']
 
 /**
  * wiki local —— 读写 <root>/.llm-wiki/workspace/（DSH 工作区同一布局）。
@@ -237,7 +249,8 @@ async function runLocal(core, rest) {
   const root = resolve(arg(rest, '--root') || process.cwd())
   const params = { action }
   if (action === 'search') params.query = target
-  else if (action !== 'list' && action !== 'validate') params.path = target
+  else if (action !== 'list' && action !== 'validate' && action !== 'migrate') params.path = target
+  if (action === 'migrate' && has(rest, '--apply')) params.apply = true
   for (const key of ['type', 'title', 'description']) {
     const v = arg(rest, `--${key}`)
     if (v !== undefined) params[key] = v
@@ -300,7 +313,11 @@ async function main() {
       if (!got) { console.error(t(`未找到: ${id}。若这是真实表/概念可用 wiki create 主动补录。`, `Not found: ${id}. If this is a real table/concept, you can add it proactively with wiki create.`)); process.exit(1) }
       if (got.ambiguous) { console.error(t(`标题「${id}」有多个候选: ${got.candidates.join(', ')}`, `Multiple candidates for title "${id}": ${got.candidates.join(', ')}`)); process.exit(1) }
       console.log(`${core.formatConceptRef(dataDir, got, { typePrefix: '# ' })}`)
-      console.log(`type: ${got.type} | status: ${got.meta.status || 'stable'}`)
+      console.log(
+        `type: ${got.type} | status: ${got.meta.status || 'stable'}`
+        + `${(got.meta.generated || got.meta.verified) ? ` | trust: ${got.trust}` : ''}`
+        + `${got.supersededBy ? ` | superseded_by: ${got.supersededBy}` : ''}`,
+      )
       if (got.meta.runtime) console.log(`runtime: ${got.meta.runtime}`)
       if (got.desc) console.log(`\n${got.desc}`)
       console.log(`\n--- backlinks (${got.backlinks.length}) ---`)
@@ -332,6 +349,8 @@ async function main() {
         description: arg(rest, '--description'),
         tags: arg(rest, '--tags') ? arg(rest, '--tags').split(',').map((s) => s.trim()).filter(Boolean) : undefined,
         status: arg(rest, '--status'),
+        sources: sourcesFrom(arg(rest, '--sources')),
+        supersededBy: arg(rest, '--superseded-by'),
         body: bodyFrom(arg(rest, '--body') || ''),
         opts: { confirmed: has(rest, '--confirmed'), user: process.env.WIKI_USER, producer: 'wiki-cli', version: CLI_VERSION },
       })
@@ -347,9 +366,11 @@ async function main() {
       const t = arg(rest, '--title'); if (t !== undefined) patch.title = t
       const d = arg(rest, '--description'); if (d !== undefined) patch.description = d
       const s = arg(rest, '--status'); if (s !== undefined) patch.status = s
+      const sup = arg(rest, '--superseded-by'); if (sup !== undefined) patch.supersededBy = sup
       const tag = arg(rest, '--tags'); if (tag !== undefined) patch.tags = tag.split(',').map((x) => x.trim()).filter(Boolean)
       const type = arg(rest, '--type'); if (type !== undefined) patch.type = type
       const b = arg(rest, '--body'); if (b !== undefined) patch.body = bodyFrom(b)
+      if (arg(rest, '--sources') !== undefined) patch.sources = sourcesFrom(arg(rest, '--sources'))
       const updatedRes = await core.updateConcept(dataDir, id, patch)
       const updatedAbs = core.conceptLinkTarget(dataDir, id)
       console.log(`updated ${id}${updatedAbs ? `  ->  ${updatedAbs}` : ''}${core.formatLinkReport(updatedRes.linkReport)}`)
@@ -399,8 +420,14 @@ async function main() {
     case 'validate': {
       const v = await core.validateBundle(dataDir)
       if (!v.ok) { for (const e of v.errors) console.error('ERROR ' + e); process.exit(1) }
-      console.log('OKF v0.2 compliant ✓')
+      console.log(t('OKF v0.3 合规 ✓', 'OKF v0.3 compliant ✓'))
       for (const w of v.warnings) console.log('warn: ' + w)
+      break
+    }
+    case 'migrate': {
+      const r = await core.migrateBundle(dataDir, { apply: has(rest, '--apply'), to: arg(rest, '--to') || undefined })
+      console.log(core.formatMigrateReport(r))
+      if (r && r.ok === false) process.exit(1)
       break
     }
     case 'lint': {
@@ -416,8 +443,9 @@ async function main() {
     case 'ingest': {
       const src = positional(rest).join(' ')
       if (!src) { console.error('usage: wiki ingest SOURCE'); process.exit(1) }
-      const out = await core.ingestSource(dataDir, { source: src, refDir: arg(rest, '--ref-dir') }, { producer: 'wiki-cli', version: CLI_VERSION })
-      console.log(`ingested → ${out.refPath}${out.existed ? ' (existed)' : ''}`)
+      const out = await core.ingestSource(dataDir, { source: src, refDir: arg(rest, '--ref-dir'), allowPrivate: has(rest, '--allow-private') }, { producer: 'wiki-cli', version: CLI_VERSION })
+      console.log(core.formatIngestReport(out))
+      if (out && out.ok === false) process.exit(1)
       break
     }
     case 'deprecate': {
@@ -501,7 +529,7 @@ async function main() {
     case 'dirs': {
       const rows = await core.listBundles({ dataDir: dataDirFromArgs(args) })
       for (const r of rows) {
-        console.log(`${r.active ? '*' : ' '} ${kind}[${r.name}] ${r.path}${r.active ? t('  ← 全局默认', '  ← global default') : ''}`)
+        console.log(`${r.active ? '*' : ' '} ${r.kind}[${r.name}] ${r.path}${r.active ? t('  ← 全局默认', '  ← global default') : ''}`)
       }
       console.log(t(`\n当前生效目录：${dataDir}`, `\nActive directory: ${dataDir}`))
       console.log(t(
@@ -559,22 +587,20 @@ async function main() {
     }
     default:
       console.log(t(`wiki CLI — llm-wiki core 工具
-用法: wiki <status|list|search|get|create|update|validate|lint|ingest|deprecate|rules|prompt|index|dirs|use|sync|local|help> [args] [--dataDir DIR] [--wiki NAME]
+用法: wiki <status|list|search|get|create|update|validate|migrate|lint|ingest|deprecate|rules|prompt|index|dirs|use|sync|local|help> [args] [--dataDir DIR] [--wiki NAME]
        wiki sync [status|pull|push] [--message M] | wiki sync init --remote URL
-       wiki sync init --folder-token URL|TOKEN [--name N] | wiki sync init --new-folder 名称 --name N
        wiki sync clone URL DIR [--name N] [--use]
        wiki prompt [--raw] [--full]   # 生成「宿主常驻要求」文本（贴进宿主的自定义指令/系统提示词）
-       wiki local <list|search|get|rules|create|update|validate> [--root DIR] [--path P] [--query Q]
+       wiki local <list|search|get|rules|create|update|validate|migrate> [--root DIR] [--path P] [--query Q] [--apply]
        # 项目/工作区 Wiki：落点 <root>/.llm-wiki/workspace/（缺省 root = 当前目录）
-主题: wiki help [quickstart|files|agents|append|frontmatter|gate|bundle|sync|prompt]`, `wiki CLI — llm-wiki core tools
-Usage: wiki <status|list|search|get|create|update|validate|lint|ingest|deprecate|rules|prompt|index|dirs|use|sync|local|help> [args] [--dataDir DIR] [--wiki NAME]
+主题: wiki help [quickstart|files|agents|append|frontmatter|gate|bundle|sync|ingest|migrate|prompt]`, `wiki CLI — llm-wiki core tools
+Usage: wiki <status|list|search|get|create|update|validate|migrate|lint|ingest|deprecate|rules|prompt|index|dirs|use|sync|local|help> [args] [--dataDir DIR] [--wiki NAME]
    wiki sync [status|pull|push] [--message M] | wiki sync init --remote URL
-   wiki sync init --folder-token URL|TOKEN [--name N] | wiki sync init --new-folder NAME --name N
    wiki sync clone URL DIR [--name N] [--use]
    wiki prompt [--raw] [--full]   # generate the "host standing instructions" text (paste into host custom instructions / system prompt)
-   wiki local <list|search|get|rules|create|update|validate> [--root DIR] [--path P] [--query Q]
+    wiki local <list|search|get|rules|create|update|validate|migrate> [--root DIR] [--path P] [--query Q] [--apply]
    # Project/workspace Wiki: stored under <root>/.llm-wiki/workspace/ (default root = current directory)
-Topics: wiki help [quickstart|files|agents|append|frontmatter|gate|bundle|sync|prompt]`))
+Topics: wiki help [quickstart|files|agents|append|frontmatter|gate|bundle|sync|ingest|migrate|prompt]`))
       process.exit(cmd ? 1 : 0)
   }
 }

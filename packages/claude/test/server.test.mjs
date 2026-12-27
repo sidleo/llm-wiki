@@ -14,7 +14,7 @@ const DEMO = join(REPO, 'examples', 'demo-bundle')
 
 const WIKI_TOOLS = [
   'wiki_list', 'wiki_search', 'wiki_get', 'wiki_create', 'wiki_update',
-  'wiki_validate', 'wiki_lint', 'wiki_ingest', 'wiki_deprecate', 'wiki_rules',
+  'wiki_validate', 'wiki_lint', 'wiki_ingest', 'wiki_deprecate', 'wiki_migrate', 'wiki_rules',
   'wiki_dirs', 'wiki_use', 'wiki_help', 'wiki_sync',
 ]
 const ALL_TOOLS = [...WIKI_TOOLS, 'wiki_local']
@@ -73,23 +73,23 @@ describe('Claude Code MCP 服务端（stdio）', () => {
     return result
   }
 
-  test('--check 打印 15 个工具、当前 bundle 与工作区 Wiki 路径', async () => {
+  test('--check 打印 16 个工具、当前 bundle 与工作区 Wiki 路径', async () => {
     const ws = await newWorkspace()
     const r = spawnSync(process.execPath, [SERVER, '--check'], {
       env: { ...baseEnv, CLAUDE_PROJECT_DIR: ws },
       encoding: 'utf8',
     })
     assert.equal(r.status, 0, r.stderr)
-    assert.match(r.stdout, /llm-wiki Claude Code MCP 服务端 0\.10\.0/)
-    assert.match(r.stdout, /--- tools（15）---/)
-    assert.match(r.stdout, /wiki_local\s+\(action, root, path, query, type, title, description, body\)/)
+    assert.match(r.stdout, /llm-wiki Claude Code MCP 服务端 0\.11\.0/)
+    assert.match(r.stdout, /--- tools（16）---/)
+    assert.match(r.stdout, /wiki_local\s+\(action, root, path, query, type, title, description, body, apply\)/)
     assert.match(r.stdout, new RegExp(`工作区 Wiki：${escapeRe(join(ws, '.llm-wiki', 'workspace'))}`))
     assert.match(r.stdout, new RegExp(APPEND_MARKER))
     assert.match(r.stdout, /来源：CLAUDE_PROJECT_DIR/)
     assert.ok(r.stdout.includes('wiki_local'), '应按启用状态列出工具')
   })
 
-  test('initialize / tools-list / tools-call：15 个工具可用，wiki_local 可读写当前工作区', async () => {
+  test('initialize / tools-list / tools-call：16 个工具可用，wiki_local 可读写当前工作区', async () => {
     const ws = await newWorkspace()
     const mcp = startMcp(SERVER, { env: { ...baseEnv, CLAUDE_PROJECT_DIR: ws }, cwd: tmpRoot })
     try {
@@ -97,9 +97,9 @@ describe('Claude Code MCP 服务端（stdio）', () => {
       assert.equal(init.protocolVersion, '2025-06-18')
       assert.equal(init.serverInfo.name, 'claude-wiki')
       assert.equal(init.serverInfo.title, 'LLM Wiki for Claude Code')
-      assert.equal(init.serverInfo.version, '0.10.0')
+      assert.equal(init.serverInfo.version, '0.11.0')
       assert.deepEqual(init.capabilities.tools, {})
-      assert.match(init.instructions, /^## 通用知识库（llm-wiki · OKF v0\.2）/)
+      assert.match(init.instructions, /^## 通用知识库（llm-wiki · OKF v0\.3）/)
       assert.ok(init.instructions.length <= 4000, `server instructions 必须自截到 4000，实际 ${init.instructions.length}`)
       assert.match(init.instructions, new RegExp(APPEND_MARKER))
 
@@ -112,7 +112,7 @@ describe('Claude Code MCP 服务端（stdio）', () => {
         assert.equal(tool.inputSchema.type, 'object')
       }
 
-      // 14 个全局 wiki_*（从同步的 MCP 工具层来）
+      // 15 个全局 wiki_*（从同步的 MCP 工具层来）
       const globalList = await callTool(mcp, 'wiki_list', {})
       assert.ok(!globalList.result.isError)
       assert.match(globalList.text, /orders/)
@@ -221,7 +221,7 @@ describe('Claude Code MCP 服务端（stdio）', () => {
     try {
       const init = await initialize(mcp)
       assert.ok(init.instructions.length <= 4000, `instructions 长度 ${init.instructions.length}`)
-      assert.match(init.instructions, /## 通用知识库（llm-wiki · OKF v0\.2）/)
+      assert.match(init.instructions, /## 通用知识库（llm-wiki · OKF v0\.3）/)
       assert.match(init.instructions, new RegExp(escapeRe(huge)))
       assert.match(init.instructions, /超限截断|超出.*上限/)
     } finally {

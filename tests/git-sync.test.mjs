@@ -207,4 +207,27 @@ describe("git remote sync (在线知识库)", { skip }, () => {
     assert.equal(r.step, "remote");
     assert.match(r.next, /remote add|init/);
   });
+
+  test("gitSync 不提交临时/备份文件", async () => {
+    const origin2 = join(tmp, "origin2.git");
+    execFileSync("git", ["init", "--bare", "-b", "main", origin2], { stdio: "ignore" });
+    const C = join(tmp, "C");
+    await cp(DEMO, C, { recursive: true });
+    const init = await core.gitInit(C, { remote: origin2, branch: "main", push: true });
+    assert.equal(init.ok, true, JSON.stringify(init));
+
+    const orders = join(C, "tables", "orders.md");
+    await writeFile(orders, (await readFile(orders, "utf8")) + "\nSync staging probe.\n");
+    const tempFiles = [".orders.md.tmp-123-abcd", "draft.md~", "scratch.swp", "notes.tmp"]
+    for (const name of tempFiles) await writeFile(join(C, name), "transient\n")
+    const r = await core.gitSync(C, { message: "wiki: staging probe" });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    const tracked = git(["show", "--name-only", "--pretty=format:", "HEAD"], C)
+      .split("\n").map((s) => s.trim()).filter(Boolean);
+    assert.ok(tracked.includes("tables/orders.md"))
+    for (const name of tempFiles) {
+      assert.ok(!tracked.includes(name), `不应提交临时文件 ${name}`)
+      assert.equal(await exists(join(C, name)), true, `临时文件 ${name} 应留在工作区`)
+    }
+  });
 });

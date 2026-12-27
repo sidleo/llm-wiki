@@ -15,11 +15,10 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { buildGraph } from './bundle.mjs'
-import { splitFrontmatter, serializeDoc, normalizeLink } from './doc.mjs'
+import { splitFrontmatter, serializeDoc, normalizeLink, mapMarkdownDestinations } from './doc.mjs'
 import { appendLog } from './indexlog.mjs'
 import { t } from './i18n.mjs'
 
-const MD_LINK = /(\[[^\]]*\]\()(<[^>]*>|[^()\s]+)(\))/g
 const WIKI_LINK = /\[\[([^\]|]+)(\|[^\]]*)?\]\]/g
 
 /** 匹配位置是否落在行内代码里（前面有奇数个反引号） */
@@ -29,45 +28,20 @@ function insideCode(line, idx) {
   return n % 2 === 1
 }
 
-/**
- * 改写一行文本里的链接（代码围栏内的行由调用方跳过）。
- * @returns {{ text: string, changed: number }}
- */
-function rewriteLine(line, baseDir, viaByRaw, root, hitRaws) {
-  let changed = 0
-  let text = line.replace(MD_LINK, (m, head, dest, tail, offset) => {
-    if (insideCode(line, offset)) return m
-    const [path, anchor] = splitAnchor(dest)
-    const raw = normalizeLink(path, baseDir, { root })
-    const hit = raw && viaByRaw.get(raw)
-    if (!hit) return m
-    changed++
-    hitRaws.add(raw)
-    return `${head}/${hit.target}.md${anchor}${tail}`
-  })
-  text = text.replace(WIKI_LINK, (m, target, alias, offset) => {
-    if (insideCode(line, offset)) return m
-    const raw = normalizeLink(target, '', { root })
-    const hit = raw && viaByRaw.get(raw)
-    if (!hit) return m
-    changed++
-    hitRaws.add(raw)
-    return `[[${hit.target}${alias || ''}]]`
-  })
-  return { text, changed }
-}
-
-function splitAnchor(dest) {
-  const bare = dest.trim()
-  const at = bare.search(/[?#]/)
-  return at < 0 ? [bare, ''] : [bare.slice(0, at), bare.slice(at)]
-}
-
 /** 改写正文（跳过 frontmatter 之外的围栏块）。 */
 function rewriteBody(body, baseDir, viaByRaw, root, hitRaws) {
-  const lines = String(body || '').split('\n')
-  let fence = null
   let changed = 0
+  // 行内链接 + 单行/多行引用式定义行：引用用法本身不含路径，不改
+  const mapped = mapMarkdownDestinations(body, ({ pathPart, suffix }) => {
+    const raw = normalizeLink(pathPart, baseDir, { root })
+    const hit = raw && viaByRaw.get(raw)
+    if (!hit) return null
+    changed++
+    hitRaws.add(raw)
+    return `/${hit.target}.md${suffix}`
+  })
+  const lines = mapped.split('\n')
+  let fence = null
   const out = lines.map((line) => {
     const f = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(line)
     if (fence) {
@@ -78,9 +52,15 @@ function rewriteBody(body, baseDir, viaByRaw, root, hitRaws) {
       fence = { ch: f[1][0], len: f[1].length }
       return line
     }
-    const r = rewriteLine(line, baseDir, viaByRaw, root, hitRaws)
-    changed += r.changed
-    return r.text
+    return line.replace(WIKI_LINK, (m, target, alias, offset) => {
+      if (insideCode(line, offset)) return m
+      const raw = normalizeLink(target, '', { root })
+      const hit = raw && viaByRaw.get(raw)
+      if (!hit) return m
+      changed++
+      hitRaws.add(raw)
+      return `[[${hit.target}${alias || ''}]]`
+    })
   })
   return { body: out.join('\n'), changed }
 }

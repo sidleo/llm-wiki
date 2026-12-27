@@ -128,9 +128,9 @@ describe('DSH 配置页（宿主半）', () => {
     await rm(tmp, { recursive: true, force: true })
   })
 
-  test('工具与注入不受配置界面影响（14 个工具 + 恒定层 section）', async () => {
+  test('工具与注入不受配置界面影响（15 个工具 + 恒定层 section）', async () => {
     assert.equal(plugin.inject.join(','), 'systemPrompt,tools')
-    assert.equal(mock.tools.size, 14)
+    assert.equal(mock.tools.size, 15)
     const assembly = { sections: [], contexts: [] }
     await mock.handlers['system-prompt/assemble'](assembly, {}, async () => {})
     const section = assembly.sections.find((s) => s.name === 'wiki-registry')
@@ -238,7 +238,7 @@ describe('DSH 配置页（宿主半）', () => {
 
     const before = await readFile(join(demo, 'index.md'), 'utf8')
     // 只破坏索引正文、保留根的 okf_version frontmatter（真实场景：手改/合并丢条目）
-    await writeFile(join(demo, 'index.md'), '---\nokf_version: 0.2\n---\n\n# 过期的索引\n')
+    await writeFile(join(demo, 'index.md'), '---\nokf_version: 0.3\n---\n\n# 过期的索引\n')
     assert.notEqual(await readFile(join(demo, 'index.md'), 'utf8'), before)
     const idx = await callRoute(route('/api/dsh-wiki/index'), { method: 'POST', body: { bundle: 'demo' } })
     assert.equal(idx.body.ok, true, JSON.stringify(idx.body))
@@ -282,7 +282,7 @@ describe('DSH 配置页（宿主半）', () => {
     plugin.apply(bare.ctx, { dataDir: demo, dataDirs: { demo } })
     await settle()
     assert.equal(bare.routes.size, 0)
-    assert.equal(bare.tools.size, 14)
+    assert.equal(bare.tools.size, 15)
     const list = await bare.tools.get('wiki_list').execute({})
     assert.match(list.text, /demo/)
   })

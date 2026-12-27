@@ -26,8 +26,8 @@ import { t } from '../vendor-core/lib/i18n.mjs'
  */
 const SECTION_LINES = [
   [
-    '## 通用知识库（llm-wiki · OKF v0.2）',
-    '## General Knowledge Base (llm-wiki · OKF v0.2)',
+    '## 通用知识库（llm-wiki · OKF v0.3）',
+    '## General Knowledge Base (llm-wiki · OKF v0.3)',
   ],
   [
     '> 收录反复要用到的知识：事实与结构、约定与口径、流程与规范、经验与坑点；目录自由分层（type 由各库自定），概念间用真实链接交叉引用。',
@@ -42,8 +42,8 @@ const SECTION_LINES = [
     '> [When you must query the wiki] When citing existing facts or structures (fields/interfaces/checklists/glossaries), following existing conventions or definitions (algorithms/naming/workflows/permissions), when prior practices and red lines apply before acting, when something doesn\'t add up or is inconsistent and needs investigation, or when the user says "per our rules" or "that pitfall from last time" — query the wiki before answering.',
   ],
   [
-    `> Claude Code 中这些是 MCP 工具，显示名为 \`${MCP_TOOL_PREFIX}wiki_*\`（如 \`${MCP_TOOL_PREFIX}wiki_search\`），指向同一组工具；工作区 Wiki 用第 15 个工具 \`wiki_local\`（\`${MCP_TOOL_PREFIX}wiki_local\`）。`,
-    `> In Claude Code these are MCP tools whose display names are \`${MCP_TOOL_PREFIX}wiki_*\` (e.g. \`${MCP_TOOL_PREFIX}wiki_search\`), pointing to the same tool set; the workspace Wiki uses the 15th tool \`wiki_local\` (\`${MCP_TOOL_PREFIX}wiki_local\`).`,
+    `> Claude Code 中这些是 MCP 工具，显示名为 \`${MCP_TOOL_PREFIX}wiki_*\`（如 \`${MCP_TOOL_PREFIX}wiki_search\`），指向同一组工具；工作区 Wiki 用第 16 个工具 \`wiki_local\`（\`${MCP_TOOL_PREFIX}wiki_local\`）。`,
+    `> In Claude Code these are MCP tools whose display names are \`${MCP_TOOL_PREFIX}wiki_*\` (e.g. \`${MCP_TOOL_PREFIX}wiki_search\`), pointing to the same tool set; the workspace Wiki uses the 16th tool \`wiki_local\` (\`${MCP_TOOL_PREFIX}wiki_local\`).`,
   ],
   [
     '- 步骤1 wiki_list — 目录树 + 概念清单（type/title/id）',
@@ -62,12 +62,12 @@ const SECTION_LINES = [
     '- wiki_create / wiki_update — writes (gate rules read from directory AGENTS.md; add human verified after confirmation)',
   ],
   [
-    '- wiki_validate — OKF v0.2 合规校验；wiki_lint — 体检（断链/孤儿/过期/缺 index）',
-    '- wiki_validate — OKF v0.2 compliance check; wiki_lint — health check (broken links/orphans/stale/missing index)',
+    '- wiki_validate — OKF v0.3 合规校验；wiki_lint — 体检（断链/孤儿/过期/缺 index）；wiki_migrate — v0.2 → v0.3 迁移（默认干跑）',
+    '- wiki_validate — OKF v0.3 compliance check; wiki_lint — health check (broken links/orphans/stale/missing index); wiki_migrate — v0.2 → v0.3 migration (dry run by default)',
   ],
   [
-    '- wiki_ingest — 登记外部源文件进 bundle；wiki_deprecate — 目录级批量停用（status: deprecated）',
-    '- wiki_ingest — register external source files into the bundle; wiki_deprecate — directory-level bulk deprecation (status: deprecated)',
+    '- wiki_ingest — 摄取外部资料（文件/目录/URL → 原件 + 抽取缓存 + 编译指引）；编译候选概念由 agent 用 wiki_create 生成 status: draft 与来源脚注，人工确认后才 confirmed。见 wiki_help ingest；wiki_deprecate — 目录级批量停用（status: deprecated）',
+    '- wiki_ingest — ingest external material (file/directory/URL → raw + extraction cache + compilation guide); the agent compiles status: draft candidates with wiki_create and source footnotes, confirming with the user before confirmed. See wiki_help ingest; wiki_deprecate — directory-level bulk deprecation (status: deprecated)',
   ],
   [
     '- wiki_dirs — 查看已配置的目录分支；wiki_use <name> — 切换全局默认分支（写注册表 active，影响所有形态与新会话）',
@@ -86,8 +86,8 @@ const SECTION_LINES = [
     '- wiki_help — mechanism docs (reserved files / how to write AGENTS.md / how to write APPEND_SYSTEM_PROMPT.md / frontmatter / gate / multiple directories). To add behavior rules for a category → create APPEND_SYSTEM_PROMPT.md in that directory (its body is the appended behavior rules); to define write gating → add a `## 门控` section in that directory\'s AGENTS.md. Details: wiki help.',
   ],
   [
-    '- 工作区 Wiki：当前工作区的 `.llm-wiki/workspace/` 用 `wiki_local`（action：list / search / get / rules / create / update / validate）读写，写入无需确认；规则看该目录 AGENTS.md。当前工作区上下文随本次注入附上。',
-    '- Workspace Wiki: use `wiki_local` (actions: list / search / get / rules / create / update / validate) to read and write `.llm-wiki/workspace/` in the current workspace; writes need no confirmation; see that directory\'s AGENTS.md for rules. The current workspace context is attached to this injection.',
+    '- 工作区 Wiki：当前工作区的 `.llm-wiki/workspace/` 用 `wiki_local`（action：list / search / get / rules / create / update / validate / migrate）读写，写入无需确认；规则看该目录 AGENTS.md。当前工作区上下文随本次注入附上。',
+    '- Workspace Wiki: use `wiki_local` (actions: list / search / get / rules / create / update / validate / migrate) to read and write `.llm-wiki/workspace/` in the current workspace; writes need no confirmation; see that directory\'s AGENTS.md for rules. The current workspace context is attached to this injection.',
   ],
 ]
 

@@ -2,14 +2,14 @@
 
 [OpenCode](https://opencode.ai) **V2 原生 server 插件**：为 OpenCode 提供 llm-wiki 通用知识库访问。
 **内嵌 vendor-core，与 DSH 插件 `@sidleo3/dsh-wiki` / Claude Code 插件 `@sidleo3/claude-wiki` / Codex 插件 `@sidleo3/codex-wiki` / Pi 扩展 `@sidleo3/pi-wiki` / MiMo Code 插件 `@sidleo3/mimo-wiki` / MCP 服务端 `@sidleo3/mcp-wiki` / skill CLI 读写同一份
-OKF v0.2 bundle（默认 `~/.agents/wiki`）**。
+OKF v0.3 bundle（默认 `~/.agents/wiki`）**。
 
 > **版本要求**：OpenCode **2.6.0**（`opencode --version` → `opencode v2.6.0`，本机 `/Applications/OpenCode.app/Contents/Resources/opencode-cli` 2.6.0 实测）与 SDK **`@opencode/plugin@2.6.0`**（本包 `dependencies` 精确固定为 `"2.6.0"`，不带 `^`）。V1 的 `@opencode-ai/plugin`（1.x）与 V2 插件 API 不兼容，本包**不支持 V1 OpenCode**。
 > 最后核对官方文档与 SDK：**2026-12-17**（[插件总览](https://opencode.ai/docs/build/plugins/)、[Server 插件](https://opencode.ai/docs/build/plugins/server/)、[迁移 V1](https://opencode.ai/docs/build/plugins/migrate-v1/)）。
 
 ## 能力
 
-- **15 个直连工具**（`options: { codemode: false }`，JSON Schema 参数，注册在模型可直接调用的一层）：
+- **16 个直连工具**（`options: { codemode: false }`，JSON Schema 参数，注册在模型可直接调用的一层）：
 
 | 工具 | 用途 |
 |------|------|
@@ -18,13 +18,14 @@ OKF v0.2 bundle（默认 `~/.agents/wiki`）**。
 | `wiki_get` | 读单概念全文，自动附 backlinks |
 | `wiki_create` / `wiki_update` | 写入（门控读目录 `AGENTS.md`，确认后带 human verified） |
 | `wiki_validate` / `wiki_lint` | OKF 合规校验 / 体检 |
-| `wiki_ingest` / `wiki_deprecate` | 登记外部源文件 / 目录级批量停用 |
+| `wiki_migrate` | OKF v0.2 → v0.3 迁移（默认干跑，`apply: true` 落盘） |
+| `wiki_ingest` / `wiki_deprecate` | 摄取文件 / 目录 / URL（原件 + 抽取缓存 + 编译指引；目录输入跳过不可抽取文件，显式指定的文件/URL 无法抽取时仍登记原件并标 `unsupported`）/ 目录级批量停用 |
 | `wiki_rules` / `wiki_help` | 生效规则 / 机制文档 |
 | `wiki_dirs` / `wiki_use` | 命名目录分支 / 切换全局默认（写共享注册表 `active`） |
 | `wiki_sync` | Git 远端的在线同步 |
-| `wiki_local` | 当前会话工作区 Wiki（`<工作区>/.llm-wiki/workspace/`）：list/search/get/rules/create/update/validate |
+| `wiki_local` | 当前会话工作区 Wiki（`<工作区>/.llm-wiki/workspace/`）：list/search/get/rules/create/update/validate/migrate |
 
-  前 14 个 `wiki_*` 与 DSH / MCP 形态**同名、同参（JSON Schema）、同输出**（`lib/tools.mjs` 由 sync-vendor 从 `packages/mcp/lib` 同步，测试与 `packages/mcp/lib` 对拍）。第 15 个 `wiki_local` 参数逐字沿用 `core.LOCAL_WIKI_TOOL`，直接调 `core.runLocalWiki`。
+  前 15 个 `wiki_*` 与 DSH / MCP 形态**同名、同参（JSON Schema）、同输出**（`lib/tools.mjs` 由 sync-vendor 从 `packages/mcp/lib` 同步，测试与 `packages/mcp/lib` 对拍）。第 16 个 `wiki_local` 参数逐字沿用 `core.LOCAL_WIKI_TOOL`，直接调 `core.runLocalWiki`。`wiki_create` / `wiki_update` 支持 `sources` 参数；`wiki_ingest` 支持 `allow_private`（仅可信内网 URL，默认拒绝环回/私网/保留地址）；`wiki_migrate` 与 `wiki_local` 的 `migrate` 都是默认干跑、`apply: true` 落盘。
 
 - **每个模型步骤（含工具续跑）注入上下文**：`ctx.session.hook("context", event => event.system.push({ type: "text", text }))`，
   每次出站模型请求前追加：
@@ -76,7 +77,7 @@ OKF v0.2 bundle（默认 `~/.agents/wiki`）**。
 }
 ```
 
-固定版本写 `"@sidleo3/opencode-wiki@0.10.0"`；需要 options 时用对象形式：
+固定版本写 `"@sidleo3/opencode-wiki@0.11.0"`；需要 options 时用对象形式：
 
 ```jsonc
 {
@@ -125,7 +126,7 @@ OpenCode V2 也会自动加载项目 `.opencode/plugins/`（注意 V2 目录名�
 
 | 能力 | DSH（基准） | OpenCode V2 插件 |
 |---|---|---|
-| 14 个 `wiki_*` 工具 | ✓ | ✓ 同名同参同输出 |
+| 15 个 `wiki_*` 工具 | ✓ | ✓ 同名同参同输出 |
 | `wiki_local` 工作区 Wiki | ✓（会话工作区服务） | ✓（当前会话 `location.directory` → `.llm-wiki/workspace/`） |
 | 恒定引导 + 当前 bundle/目录/APPEND 注入 | ✓（system prompt section + runtime context） | ✓（`context` hook 追加本次出站 system 文本；不写入历史） |
 | 规则改动下一次调用生效 | ✓ | ✓（每次请求现读；实测改动后下一次运行生效） |
@@ -148,7 +149,7 @@ OpenCode V2 也会自动加载项目 `.opencode/plugins/`（注意 V2 目录名�
 
 ```bash
 node packages/opencode/scripts/sync-vendor.mjs     # 同步 packages/core 与 packages/mcp/lib/{tools,format}.mjs
-cd packages/opencode && npm install && npm test    # 12 项 mock 宿主测试 + 仓库级 vendor-sync 闸门（均含 vendor 逐字节校验）
+cd packages/opencode && npm install && npm test    # 14 项 mock 宿主测试 + 仓库级 vendor-sync 闸门（均含 vendor 逐字节校验）
 cd packages/opencode && npm run check              # node --check 全部源文件
 node --test tests/vendor-sync.test.mjs             # 单独跑仓库级 vendor 漂移闸门（VENDOR_FORMS 已含 opencode；npm test 已包含）
 ```
@@ -164,8 +165,8 @@ node --test tests/vendor-sync.test.mjs             # 单独跑仓库级 vendor �
 - 配置 `plugins: [{ "package": "<repo>/packages/opencode", "options": { "dataDir": "<tmp>/bundle" } }]`，`providers.mock.package = "@opencode/ai/providers/openai-compatible"`，`settings.baseURL = http://127.0.0.1:49401/v1`。
 - `opencode run --standalone --model mock/mock-model "..."` → mock provider 首次请求返回 `wiki_local` 工具调用（create `smoke/note`），第二次请求返回最终文本；命令 exit 0，日志无 ERROR，日志显示
   `loading plugin ... entrypoint=file:///.../packages/opencode/index.mjs`。
-- 抓到的出站请求：27 个工具（12 个内置 + 15 个 `wiki_*`，含 `wiki_local`，schema 与 core 一致）；`wiki_local` 被模型直接调用成功，文件实际创建在
-  `<workspace>/.llm-wiki/workspace/smoke/note.md`，`generated.by: agent:opencode-wiki/0.10.0`（不是插件实例目录）。
+- 抓到的出站请求：27 个工具（12 个内置 + 16 个 `wiki_*`，含 `wiki_local`，schema 与 core 一致）；`wiki_local` 被模型直接调用成功，文件实际创建在
+  `<workspace>/.llm-wiki/workspace/smoke/note.md`，`generated.by: agent:opencode-wiki/0.11.0`（不是插件实例目录）。
 - 工具续跑的第二次模型请求（`messages` 含 `tool` 角色）中 `system` **再次**包含完整注入（14,152 字符，含 `SECTION_TEXT`、`当前知识库：default（<tmp>/bundle）`、工作区路径与 `【当前工作区 Wiki】`）；`options.dataDir` 生效。
 - 加入 bundle 根 `APPEND_SYSTEM_PROMPT.md`（`SMOKE-APPEND-V1`）与 `<workspace>/.llm-wiki/workspace/AGENTS.md`（`SMOKE-LOCAL-RULE`）后重跑：两次模型请求的 `system` 都含 `SMOKE-APPEND-V1` 与 `SMOKE-LOCAL-RULE`（14,311 字符）；把 APPEND 改成 `SMOKE-APPEND-V2` 后下一次运行只含 V2（14,311 字符），规则刷新在真实宿主生效。
 

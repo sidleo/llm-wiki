@@ -25,7 +25,9 @@ jobs:
         run: npm install -g npm@11.21.3
 
       - name: Install DSH build dependencies
-        run: npm install --prefix packages/dsh --ignore-scripts --no-save --no-package-lock
+        run: |
+          npm install -g pnpm@11.21.0
+          pnpm --dir packages/dsh install --frozen-lockfile --ignore-scripts
 
       - name: Verify vendored cores and package file lists
         run: node --test tests/vendor-sync.test.mjs

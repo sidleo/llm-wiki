@@ -9,6 +9,7 @@
 import { buildGraph, suggestTargets } from './bundle.mjs'
 import { readdir } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
+import { parseOkfTime, statusOf, OKF_STATUSES, isEmptyValue } from './okf.mjs'
 import { t } from './i18n.mjs'
 
 /**
@@ -17,7 +18,7 @@ import { t } from './i18n.mjs'
  */
 export async function lintBundle(root, opts = {}) {
   const now = opts.now ? new Date(opts.now) : new Date()
-  const { nodes, forward, back, unresolved, via, resolver } = await buildGraph(root)
+  const { nodes, forward, back, unresolved, via, resolver, legacy } = await buildGraph(root)
   const issues = []
 
   for (const [src, targets] of unresolved) {
@@ -49,8 +50,8 @@ export async function lintBundle(root, opts = {}) {
         via: e.via,
         raw: e.raw,
         msg: t(
-          `${src} → 链接「${e.raw || e.target}」靠${e.via === 'base' ? '短名' : '标题'}才命中 ${e.target}（路径已失效或写法不精确；wiki_lint fix 可改写）`,
-          `${src} → link "${e.raw || e.target}" matched ${e.target} only by ${e.via === 'base' ? 'short name' : 'title'} (path stale or imprecise; wiki_lint fix can rewrite it)`,
+          `${src} → 链接「${e.raw || e.target}」靠${e.via === 'base' ? '短名' : e.via === 'root' ? ' v0.2 根相对回退' : '标题'}才命中 ${e.target}（路径已失效或写法不精确；wiki_migrate / wiki lint --fix 可改写）`,
+          `${src} → link "${e.raw || e.target}" matched ${e.target} only by ${e.via === 'base' ? 'short name' : e.via === 'root' ? 'the v0.2 root fallback' : 'title'} (path stale or imprecise; wiki_migrate / wiki lint --fix can rewrite it)`,
         ),
       })
     }
@@ -63,16 +64,33 @@ export async function lintBundle(root, opts = {}) {
     if (outs.size === 0 && ins.size === 0) {
       issues.push({ sev: 'info', kind: 'orphan', id, msg: t(`${id}: 无入链也无出链（孤儿页）`, `${id}: no incoming or outgoing links (orphan page)`) })
     }
-    // 过期
-    if (concept.meta.stale_after != null) {
-      const expiresAt = Date.parse(String(concept.meta.stale_after))
-      if (!Number.isNaN(expiresAt) && expiresAt <= now.getTime()) {
+    // 过期（§5.5）：stale_after 只接受 RFC 3339；无法解析不得当作新鲜
+    if (!isEmptyValue(concept.meta.stale_after)) {
+      const expiresAt = parseOkfTime(concept.meta.stale_after)
+      if (expiresAt === null) {
+        issues.push({ sev: 'warn', kind: 'stale-malformed', id, msg: t(`${id}: stale_after 无法解析（${String(concept.meta.stale_after)}），不视为新鲜`, `${id}: stale_after cannot be parsed (${String(concept.meta.stale_after)}); not treated as fresh`) })
+      } else if (expiresAt <= now.getTime()) {
         issues.push({ sev: 'warn', kind: 'stale', id, msg: t(`${id}: 已过期（stale_after=${concept.meta.stale_after}）`, `${id}: stale (stale_after=${concept.meta.stale_after})`) })
       }
     }
-    // deprecated 提示
-    if (concept.meta.status === 'deprecated') {
-      issues.push({ sev: 'info', kind: 'deprecated', id, msg: t(`${id}: 已废弃（status: deprecated）`, `${id}: deprecated (status: deprecated)`) })
+    // 生命周期：deprecated / 未知 status / superseded_by
+    const st = statusOf(concept.meta)
+    const sup = isEmptyValue(concept.meta.superseded_by) ? null : concept.meta.superseded_by
+    if (st === 'deprecated') {
+      issues.push({ sev: 'info', kind: 'deprecated', id, msg: t(`${id}: 已废弃（status: deprecated）${sup ? `，替代：${sup}` : ''}`, `${id}: deprecated (status: deprecated)${sup ? `, superseded by ${sup}` : ''}`) })
+    } else if (!OKF_STATUSES.includes(st)) {
+      issues.push({ sev: 'warn', kind: 'unknown-status', id, msg: t(`${id}: 未知 status「${st}」不算 stable（按非当前知识处理）`, `${id}: unknown status "${st}" is not stable (treated as not current)`) })
+    }
+    if (sup !== null) {
+      if (st !== 'deprecated') {
+        issues.push({ sev: 'warn', kind: 'superseded-without-deprecated', id, msg: t(`${id}: superseded_by 只在 status: deprecated 时有意义`, `${id}: superseded_by has meaning only with status: deprecated`) })
+      }
+      const baseDir = dirname(id).replace(/\\/g, '/')
+      // path field：只按确定路径解析（不做短名/title 猜测），v0.2/未声明版本可根回退
+      const hit = resolver.resolvePath(String(sup), baseDir === '.' ? '' : baseDir, legacy)
+      if (!hit || !hit.id) {
+        issues.push({ sev: 'warn', kind: 'superseded-missing', id, target: String(sup), msg: t(`${id}: superseded_by 指向不存在的概念 ${sup}`, `${id}: superseded_by points to missing concept ${sup}`) })
+      }
     }
     // 缺 description
     if (!concept.desc) {
@@ -118,6 +136,7 @@ export async function lintBundle(root, opts = {}) {
       concepts: nodes.size,
       broken: issues.filter((i) => i.kind === 'broken-link').length,
       stale: issues.filter((i) => i.kind === 'stale').length,
+      staleMalformed: issues.filter((i) => i.kind === 'stale-malformed').length,
       orphans: issues.filter((i) => i.kind === 'orphan').length,
       fuzzy: issues.filter((i) => i.kind === 'fuzzy-link').length,
     },

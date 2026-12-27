@@ -75,8 +75,8 @@ describe("pi-wiki extension (en)", () => {
     return t.execute("id", params || {}, undefined, undefined, ctx);
   };
 
-  test("注册 15 个工具，描述/参数描述/提示全部英文（结构标记除外）", () => {
-    assert.equal(registered.size, 15);
+  test("注册 16 个工具，描述/参数描述/提示全部英文（结构标记除外）", () => {
+    assert.equal(registered.size, 16);
     for (const [name, t] of registered) {
       const texts = [
         ["description", t.description],
@@ -99,7 +99,7 @@ describe("pi-wiki extension (en)", () => {
     assert.match(tool("wiki_get").description, /Read a full concept/);
     assert.match(tool("wiki_create").description, /Add a concept/);
     assert.match(tool("wiki_update").description, /Update an existing concept/);
-    assert.match(tool("wiki_validate").description, /OKF v0\.2/);
+    assert.match(tool("wiki_validate").description, /OKF v0\.3/);
     assert.match(tool("wiki_lint").description, /health check/);
     assert.match(tool("wiki_ingest").description, /Register an external source file/);
     assert.match(tool("wiki_deprecate").description, /Directory-level deprecation/);
@@ -124,7 +124,7 @@ describe("pi-wiki extension (en)", () => {
     const fire = (ctx = {}) => list[0]({ type: "before_agent_start", prompt: "x", systemPrompt: "BASE" }, ctx);
     const r = await fire();
     assert.match(r.systemPrompt, /^BASE/, "保留原 system prompt");
-    assert.match(r.systemPrompt, /## Common knowledge base \(llm-wiki · OKF v0\.2\)/, "英文恒定引导缺失");
+    assert.match(r.systemPrompt, /## Common knowledge base \(llm-wiki · OKF v0\.3\)/, "英文恒定引导缺失");
     assert.match(r.systemPrompt, /【Hard requirement】.*`wiki_list`/);
     assert.match(r.systemPrompt, new RegExp(`Current knowledge base: default \\(${esc(tmpDir)}\\)`), "英文当前库上下文缺失");
     assert.match(r.systemPrompt, /Available directories: .*tables/, "英文目录清单缺失");
@@ -181,7 +181,7 @@ describe("pi-wiki extension (en)", () => {
 
   test("wiki_validate 输出英文合规结论", async () => {
     const r = await run("wiki_validate");
-    assert.match(r.text, /^OKF v0\.2 compliant ✓/);
+    assert.match(r.text, /^OKF v0\.3 compliant ✓/);
   });
 
   test("wiki_create / wiki_update / wiki_get 英文包装，无入链提示英文", async () => {

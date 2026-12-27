@@ -66,9 +66,21 @@ if (argv.includes('--version') || argv.includes('-V')) {
   process.exit(0)
 }
 
-/** 输出一行 JSON-RPC。 */
+/**
+ * 输出一行 JSON-RPC，并在该行写完后 resolve（stdout.write 的写回调）。
+ *
+ * 【为什么必须 await】stdin 立即关闭时，readline 的 close 事件会在响应尚未刷完时触发；
+ * 若此时 process.exit(0)，大响应（尤其是多字节中文）会被截在 UTF-8 序列中间，JSON 行损坏。
+ * 调用方 await 本 Promise，close 时也不强制退出，让事件循环把 stdout 自然排空后再结束。
+ */
 function writeMessage(message) {
-  process.stdout.write(JSON.stringify(message) + '\n')
+  const line = JSON.stringify(message) + '\n'
+  return new Promise((resolve, reject) => {
+    process.stdout.write(line, (error) => {
+      if (error) reject(error)
+      else resolve()
+    })
+  })
 }
 
 /** 构造并处理当前 Codex 知识库服务。 */
@@ -127,7 +139,7 @@ async function main() {
   async function handle(message) {
     if (!message || message.jsonrpc !== '2.0' || typeof message.method !== 'string') {
       if (message && Object.prototype.hasOwnProperty.call(message, 'id')) {
-        fail(message.id ?? null, -32600, 'Invalid Request')
+        await fail(message.id ?? null, -32600, 'Invalid Request')
       }
       return
     }
@@ -140,7 +152,7 @@ async function main() {
       if (method === 'initialize') {
         const requested = params && typeof params.protocolVersion === 'string' ? params.protocolVersion : ''
         const protocolVersion = SUPPORTED_PROTOCOLS.includes(requested) ? requested : LATEST_PROTOCOL
-        ok(id, {
+        await ok(id, {
           protocolVersion,
           capabilities: { tools: {} },
           serverInfo: { name: 'codex-wiki', title: 'LLM Wiki', version: MCP_VERSION },
@@ -150,12 +162,12 @@ async function main() {
       }
 
       if (method === 'ping' || method === 'logging/setLevel' || method === 'shutdown') {
-        ok(id, {})
+        await ok(id, {})
         return
       }
 
       if (method === 'tools/list') {
-        ok(id, {
+        await ok(id, {
           tools: [...wiki.tools.values()].map((t) => ({
             name: t.name,
             description: t.description,
@@ -169,7 +181,7 @@ async function main() {
         const name = String(params && params.name ? params.name : '')
         const tool = wiki.tools.get(name)
         if (!tool) {
-          ok(id, {
+          await ok(id, {
             content: [{
               type: 'text',
               text: t(
@@ -183,9 +195,9 @@ async function main() {
         }
         try {
           const result = await tool.run((params && params.arguments) || {})
-          ok(id, { content: [{ type: 'text', text: result.text }] })
+          await ok(id, { content: [{ type: 'text', text: result.text }] })
         } catch (e) {
-          ok(id, {
+          await ok(id, {
             content: [{
               type: 'text',
               text: t('错误：', 'Error: ') + (e && e.message ? e.message : String(e)),
@@ -196,9 +208,9 @@ async function main() {
         return
       }
 
-      fail(id, -32601, `Method not found: ${method}`)
+      await fail(id, -32601, `Method not found: ${method}`)
     } catch (e) {
-      fail(id, -32603, e && e.message ? e.message : String(e))
+      await fail(id, -32603, e && e.message ? e.message : String(e))
     }
   }
 
@@ -212,14 +224,16 @@ async function main() {
       try {
         message = JSON.parse(raw)
       } catch (e) {
-        writeMessage({ jsonrpc: '2.0', id: null, error: { code: -32700, message: `Parse error: ${e.message}` } })
+        await writeMessage({ jsonrpc: '2.0', id: null, error: { code: -32700, message: `Parse error: ${e.message}` } })
         return
       }
       await handle(message)
     })
   })
   rl.on('close', () => {
-    chain.finally(() => process.exit(0))
+    // 不强制 process.exit：chain 里每条响应都 await 了写回调；让事件循环在 stdout
+    // 排空后自然退出，避免 stdin 立即关闭时截断尚未刷出的响应。
+    chain.catch(() => {})
   })
   return null
 }

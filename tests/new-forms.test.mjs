@@ -7,15 +7,15 @@ import './locale-zh.mjs'
  *   1. packages/claude / packages/opencode / packages/trae 的包结构与导出形状。
  *   2. Claude Code hooks：hookSpecificOutput.additionalContext JSON、9,500 字符截断、
  *      错误静默、SessionStart 重注、UserPromptSubmit 去重与规则刷新。
- *   3. Claude Code MCP 服务端：15 个工具（14 wiki_* + wiki_local）与 schema 对拍，
+ *   3. Claude Code MCP 服务端：16 个工具（15 wiki_* + wiki_local）与 schema 对拍，
  *      工作区根 CLAUDE_PROJECT_DIR / 无效值不回退 cwd。
- *   4. OpenCode V2 插件：入口默认导出 Plugin.define 形状、15 工具 JSON Schema 与
+ *   4. OpenCode V2 插件：入口默认导出 Plugin.define 形状、16 工具 JSON Schema 与
  *      DSH/MCP 对拍、context hook 每步注入与规则刷新、wiki_local 按会话
  *      location.directory 定位（不落到插件实例目录）。
  *   5. Trae CLI 2.0：Codex 插件原样可用（manifest / hooks / MCP），Trae 适配层
  *      无独立插件载荷与额外 hooks；本机 traecli 隔离安装验证。
  *   6. 真实 CLI 加载检查：Claude Code `plugin validate`（隔离 HOME）、
- *      OpenCode 2.6.0 `--standalone plugin list` 日志确认本地插件入口被加载
+ *      OpenCode 2.6.0 `--standalone debug agents` 日志确认本地插件入口被加载
  *      （隔离 HOME/XDG，不读写用户配置）。
  *
  * 原则：不复用开发者测试断言；只读实现包，不改源码/用户配置；所有状态写到
@@ -49,6 +49,7 @@ const WIKI_TOOLS = [
   "wiki_lint",
   "wiki_ingest",
   "wiki_deprecate",
+  "wiki_migrate",
   "wiki_rules",
   "wiki_dirs",
   "wiki_use",
@@ -56,7 +57,7 @@ const WIKI_TOOLS = [
   "wiki_sync",
 ];
 const ALL_TOOLS = [...WIKI_TOOLS, "wiki_local"];
-const SECTION_HEAD = "## 通用知识库（llm-wiki · OKF v0.2）";
+const SECTION_HEAD = "## 通用知识库（llm-wiki · OKF v0.3）";
 const CLAUDE_HOOK_MAX = 9500;
 
 async function exists(path) {
@@ -555,7 +556,7 @@ async function callMcpTool(client, name, args = {}) {
 }
 
 describe("Claude Code MCP 服务端（独立 stdio 客户端）", () => {
-  test("initialize/tools/list：15 个工具，14 wiki_* 与 MCP 同 schema，wiki_local 等于 core；wiki_local 写入工作区", async () => {
+  test("initialize/tools/list：16 个工具，15 wiki_* 与 MCP 同 schema，wiki_local 等于 core；wiki_local 写入工作区", async () => {
     const fx = await makeFixture("qa-claude-mcp-");
     try {
       const ws = join(fx.root, "workspace");
@@ -900,7 +901,7 @@ async function setupOpencodeEntry({ fx, workA, workB, failSessionGet = false, op
 }
 
 describe("OpenCode V2 插件（独立 mock 宿主）", () => {
-  test("默认入口 setup 注册 15 个直连工具；14 wiki_* 与 MCP 同 schema、与 DSH 结构一致；wiki_local 等于 core", async () => {
+  test("默认入口 setup 注册 16 个直连工具；15 wiki_* 与 MCP 同 schema、与 DSH 结构一致；wiki_local 等于 core", async () => {
     const fx = await makeFixture("qa-opencode-tools-");
     try {
       const workA = join(fx.root, "work-a");
@@ -911,9 +912,9 @@ describe("OpenCode V2 插件（独立 mock 宿主）", () => {
         const { state } = await setupOpencodeEntry({ fx, workA, workB });
         assert.equal(state.transforms, 1);
         assert.equal(typeof state.hooks.context, "function");
-        assert.equal(state.tools.length, 15);
+        assert.equal(state.tools.length, 16);
         const names = state.tools.map((t) => t.name);
-        assert.equal(new Set(names).size, 15, "工具名不应重复");
+        assert.equal(new Set(names).size, 16, "工具名不应重复");
         assert.deepEqual([...names].sort(), [...ALL_TOOLS].sort());
 
         const core = await import(join(ROOT, "packages", "core", "index.mjs"));
@@ -932,7 +933,7 @@ describe("OpenCode V2 插件（独立 mock 宿主）", () => {
           },
           { dataDir: fx.bundle, dataDirs: {} },
         );
-        assert.equal(dshTools.size, 14);
+        assert.equal(dshTools.size, 15);
 
         const byName = new Map(state.tools.map((t) => [t.name, t]));
         for (const tool of state.tools) {
@@ -984,7 +985,7 @@ describe("OpenCode V2 插件（独立 mock 宿主）", () => {
         assert.match(created.content, /已创建 qa\/oc-note/);
         const bundleFile = await readFile(join(fx.bundle, "qa", "oc-note.md"), "utf8");
         assert.match(bundleFile, /written through opencode-wiki/);
-        assert.match(bundleFile, /agent:opencode-wiki\/0\.10\.0/);
+        assert.match(bundleFile, /agent:opencode-wiki\/0\.11\.0/);
 
         const localA = await exec("wiki_local", {
           action: "create",
@@ -1105,7 +1106,7 @@ describe("OpenCode V2 插件（独立 mock 宿主）", () => {
 const TRAECLI = findExecutable(process.env.TRAECLI_BIN || "traecli");
 
 describe("Trae CLI 2.0 兼容验收", () => {
-  test("Codex 插件原样可用：MCP --check 暴露 14 工具且无 wiki_local", async () => {
+  test("Codex 插件原样可用：MCP --check 暴露 15 工具且无 wiki_local", async () => {
     const fx = await makeFixture("qa-trae-codex-");
     try {
       const r = spawnSync(process.execPath, [join(CODEX, "bin", "wiki-mcp.mjs"), "--check"], {
@@ -1114,7 +1115,7 @@ describe("Trae CLI 2.0 兼容验收", () => {
         timeout: 20000,
       });
       assert.equal(r.status, 0, r.stderr);
-      assert.match(r.stdout, /--- tools（14）---/);
+      assert.match(r.stdout, /--- tools（15）---/);
       assert.match(r.stdout, /wiki_list/);
       assert.match(r.stdout, /wiki_sync/);
       assert.equal(r.stdout.includes("wiki_local"), false, "Trae 通过 Codex 插件不提供 wiki_local");
@@ -1239,28 +1240,43 @@ describe("真实 CLI 加载检查（隔离 HOME，不改用户配置）", () => 
       };
       delete env.WIKI_BUNDLES;
       delete env.WIKI_DATA_DIR;
-      const r = spawnSync(
-        OPENCODE_BIN,
-        ["--standalone", "--print-logs", "--log-level", "debug", "plugin", "list"],
-        { env, cwd: fx.root, encoding: "utf8", timeout: 60000 },
-      );
-      assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
-
       const logPath = join(fx.root, "data", "opencode", "log", "opencode.log");
+      const loaded = /msg="loading plugin"[^\n]*entrypoint=file:\/\/.*packages\/opencode\/index\.mjs/;
+
+      // `plugin list` 在服务器完成插件加载前就打印并退出，与 SIGTERM 竞争时
+      // `loading plugin` 会整体丢失（高负载下可复现）；`debug agents` 要等服务器
+      // 准备好 agent 注册表才返回，能确定性地触发并等待插件加载完成。
+      // 日志由服务器子进程异步落盘，因此再留轮询与重试兜底（3 次 × 最多 10s）。
+      let r;
+      let output = "";
       let log = "";
-      for (let i = 0; i < 20; i += 1) {
-        try {
-          log = await readFile(logPath, "utf8");
-        } catch {
-          log = "";
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        r = spawnSync(
+          OPENCODE_BIN,
+          ["--standalone", "--print-logs", "--log-level", "debug", "debug", "agents"],
+          { env, cwd: fx.root, encoding: "utf8", timeout: 60000 },
+        );
+        output = `${r.stdout || ""}${r.stderr || ""}`;
+        if (r.status !== 0) break;
+        const deadline = Date.now() + 10000;
+        log = "";
+        while (Date.now() < deadline) {
+          try {
+            log = await readFile(logPath, "utf8");
+          } catch {
+            log = "";
+          }
+          if (loaded.test(log) || loaded.test(output)) break;
+          await sleep(100);
         }
-        if (log.includes("loading plugin")) break;
-        await sleep(50);
+        if (loaded.test(log) || loaded.test(output)) break;
       }
-      assert.ok(log.length > 0, `未找到 OpenCode 日志 ${logPath}（输出：${r.stdout}${r.stderr}）`);
-      assert.match(log, /loading plugin/);
-      assert.match(log, /entrypoint=file:\/\/.*packages\/opencode\/index\.mjs/);
-      assert.equal(/level=ERROR/.test(log), false, `OpenCode 加载插件时出现 ERROR：\n${log.slice(-2000)}`);
+      const transcript = `${log}\n${output}`;
+      assert.equal(r?.status, 0, `${r?.stdout || ""}\n${r?.stderr || ""}`);
+      assert.ok(log.length > 0, `未找到 OpenCode 日志 ${logPath}（输出：${output}）`);
+      assert.match(transcript, /loading plugin/);
+      assert.match(transcript, /entrypoint=file:\/\/.*packages\/opencode\/index\.mjs/);
+      assert.equal(/level=ERROR/.test(transcript), false, `OpenCode 加载插件时出现 ERROR：\n${transcript.slice(-2000)}`);
     } finally {
       await fx.cleanup();
     }

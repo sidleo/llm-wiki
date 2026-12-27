@@ -8,32 +8,43 @@
  * - confirmed     → 追加 verified:[{by: human:<user>}]
  */
 
-import { readFile, writeFile, mkdir, unlink, readdir } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { splitFrontmatter, serializeDoc } from './doc.mjs'
 import { isReserved, buildGraph, suggestTargets } from './bundle.mjs'
 import { appendLog, updateIndex } from './indexlog.mjs'
+import { asList } from './okf.mjs'
 import { t } from './i18n.mjs'
+import { withWriteLock, atomicWriteFile } from './fsutil.mjs'
 
 /** 当前时间 ISO 8601（UTC） */
 export function nowIso() {
   return new Date().toISOString()
 }
 
-/** 检查 id（concept 相对路径）是否合法：非空、不以 / 结尾、不以 . 段开头、非保留名。 */
+/** 检查 id（concept 相对路径）是否合法：bundle 相对、无穿越/控制字符、非保留名。 */
 export function checkId(id) {
   if (!id || typeof id !== 'string') return t('id 不能为空', 'id must not be empty')
-  const clean = id.replace(/^\/+/, '').replace(/\.md$/, '')
+  const raw = id.replace(/^\/+/, '')
+  if (!raw) return t('id 不能为空', 'id must not be empty')
+  if (raw.includes('\\')) return t(`id 不得包含反斜杠: ${id}`, `id must not contain backslashes: ${id}`)
+  if (/[\x00-\x1f\x7f<>:"|?*]/.test(raw)) return t(`id 含非法字符: ${id}`, `id contains illegal characters: ${id}`)
+  const clean = raw.replace(/\.md$/i, '')
   const segs = clean.split('/')
   for (const s of segs) {
     if (!s) return t(`id 含空路径段: ${id}`, `id contains an empty path segment: ${id}`)
     if (s === '.' || s === '..') return t(`id 不得含 . / .. : ${id}`, `id must not contain . or .. segments: ${id}`)
-    if (isReserved(s) && segs.length === 1) return t(`id 与保留文件名冲突: ${id}`, `id conflicts with a reserved file name: ${id}`)
+    if (s.startsWith('.') || /[. ]$/.test(s)) return t(`id 路径段不得以点开头或以点/空格结尾: ${id}`, `id segments must not start with a dot or end with a dot/space: ${id}`)
+    if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s)) {
+      return t(`id 使用了 Windows 保留设备名: ${id}`, `id uses a Windows reserved device name: ${id}`)
+    }
   }
+  const last = segs[segs.length - 1]
+  if (isReserved(`${last}.md`)) return t(`id 与保留文件名冲突: ${id}`, `id conflicts with a reserved file name: ${id}`)
   return null
 }
 
-function buildMeta({ type, title, description, resource, tags, status, staleAfter, runtime, parameters, computation, executor, attester, sources, extra }) {
+function buildMeta({ type, title, description, resource, tags, status, supersededBy, staleAfter, runtime, parameters, computation, executor, attester, sources, extra }) {
   const meta = {}
   if (type) meta.type = type
   if (title) meta.title = title
@@ -41,6 +52,7 @@ function buildMeta({ type, title, description, resource, tags, status, staleAfte
   if (resource) meta.resource = resource
   if (tags?.length) meta.tags = tags
   if (status) meta.status = status
+  if (supersededBy) meta.superseded_by = supersededBy
   if (staleAfter) meta.stale_after = staleAfter
   if (runtime) meta.runtime = runtime
   if (parameters?.length) meta.parameters = parameters
@@ -68,6 +80,10 @@ function buildMeta({ type, title, description, resource, tags, status, staleAfte
  * @param {{confirmed?:boolean, user?:string, producer?:string, version?:string, logAction?:boolean, indexDirs?:string[], okfVersion?:string}} [p.opts]
  */
 export async function createConcept(root, p) {
+  return withWriteLock(root, () => createConceptLocked(root, p))
+}
+
+async function createConceptLocked(root, p) {
   const idErr = checkId(p.id)
   if (idErr) throw new Error(idErr)
   if (!p.type) throw new Error(t('type 必填', 'type is required'))
@@ -78,16 +94,18 @@ export async function createConcept(root, p) {
   const meta = buildMeta({ ...p, type: p.type, title: p.title, description: p.description })
   const producer = p.opts?.producer || 'llm-wiki'
   const version = p.opts?.version || '0.1.0'
-  const gen = { by: p.opts?.confirmed ? `agent:${producer}/${version}` : `agent:${producer}/${version}`, at: nowIso() }
+  const now = nowIso()
+  const gen = { by: `agent:${producer}/${version}`, at: now }
   meta.generated = gen
   if (p.opts?.confirmed) {
     const user = p.opts.user || 'human:unknown'
-    meta.verified = [{ by: user.startsWith('human:') ? user : `human:${user}`, at: nowIso() }]
+    meta.verified = [{ by: user.startsWith('human:') ? user : `human:${user}`, at: now }]
   }
 
   const text = serializeDoc({ meta, body: p.body || '' })
-  await mkdir(dirname(file), { recursive: true })
-  await writeFile(file, text)
+  await atomicWriteFile(file, text)
+  // 批量写入（如目录摄取）可先落盘，等全部写完再统一建图/刷新索引，避免逐项全量建图。
+  if (p.opts?.deferIndex) return { id: p.id, file, linkReport: null }
 
   const graph = await buildGraph(root) // index 与链接自查共用一张图
 
@@ -105,6 +123,12 @@ export async function createConcept(root, p) {
  * 本实现取 merge 语义：读旧 meta，覆盖传入字段，保留其余；trust 字段自动维护。
  */
 export async function updateConcept(root, id, p) {
+  const idErr = checkId(id)
+  if (idErr) throw new Error(idErr)
+  return withWriteLock(root, () => updateConceptLocked(root, id, p))
+}
+
+async function updateConceptLocked(root, id, p) {
   const file = join(root, `${id}.md`)
   let text
   try {
@@ -125,6 +149,7 @@ export async function updateConcept(root, id, p) {
   if (p.resource !== undefined) assign('resource', p.resource)
   if (p.tags !== undefined) assign('tags', p.tags)
   if (p.status !== undefined) assign('status', p.status)
+  if (p.supersededBy !== undefined) assign('superseded_by', p.supersededBy)
   if (p.staleAfter !== undefined) assign('stale_after', p.staleAfter)
   if (p.runtime !== undefined) assign('runtime', p.runtime)
   if (p.parameters !== undefined) assign('parameters', p.parameters)
@@ -135,29 +160,30 @@ export async function updateConcept(root, id, p) {
   // trust：更新总是刷新 generated.at（内容变化）；confirmed 追加 verified
   const producer = p.opts?.producer || 'llm-wiki'
   const version = p.opts?.version || '0.1.0'
-  next.generated = { by: `agent:${producer}/${version}`, at: nowIso() }
+  const now = nowIso()
+  next.generated = { by: `agent:${producer}/${version}`, at: now }
   if (p.opts?.confirmed) {
-    const user = (p.opts.user || 'human:unknown').startsWith('human:') ? p.opts.user : `human:${p.opts.user || 'unknown'}`
-    const list = Array.isArray(next.verified) ? next.verified : next.verified ? [next.verified] : []
-    const existing = list.filter((v) => v && v.by === user)
-    if (existing.length) {
-      existing[0].at = nowIso()
-    } else {
-      list.push({ by: user, at: nowIso() })
-    }
+    const rawUser = p.opts.user || 'human:unknown'
+    const user = rawUser.startsWith('human:') ? rawUser : `human:${rawUser}`
+    // v0.3 §5.3：旧验证事件保留为历史；本次确认追加一条当前事件（不覆盖历史）
+    const list = asList(next.verified).filter((v) => v && typeof v === 'object')
+    list.push({ by: user, at: now })
     next.verified = list
   }
 
   const body = p.body !== undefined ? p.body : oldBody
   const outText = serializeDoc({ meta: next, body })
-  await writeFile(file, outText)
+  await atomicWriteFile(file, outText)
+  if (p.opts?.deferIndex) return { id, linkReport: null }
 
   const graph = await buildGraph(root) // index 与链接自查共用一张图
 
   const title = next.title || id.split('/').pop()
   const dir = dirname(id).replace(/\\/g, '/') === '.' ? '' : dirname(id).replace(/\\/g, '/')
-  await appendLog(root, 'Update', `Updated [${title}](${id}.md)`)
-  await updateIndex(root, { dirs: p.opts?.indexDirs ?? [dir], okfVersion: p.opts?.okfVersion, graph })
+  if (p.opts?.logAction !== false) {
+    await appendLog(root, 'Update', `Updated [${title}](${id}.md)`)
+    await updateIndex(root, { dirs: p.opts?.indexDirs ?? [dir], okfVersion: p.opts?.okfVersion, graph })
+  }
   return { id, linkReport: linkReportOf(graph, id) }
 }
 
@@ -167,6 +193,10 @@ export async function updateConcept(root, id, p) {
  * @param {string} dir bundle 相对目录（'' = 全库）
  */
 export async function deprecateDir(root, dir) {
+  return withWriteLock(root, () => deprecateDirLocked(root, dir))
+}
+
+async function deprecateDirLocked(root, dir) {
   const graph = await buildGraph(root)
   const prefix = dir ? dir.replace(/\/+$/, '') + '/' : ''
   const targets = [...graph.nodes.keys()].filter((id) => (prefix ? id.startsWith(prefix) : true))
@@ -180,7 +210,7 @@ export async function deprecateDir(root, dir) {
     meta.status = 'deprecated'
     const producer = 'llm-wiki'
     meta.generated = { by: `agent:${producer}/0.1.0`, at: nowIso() }
-    await writeFile(file, serializeDoc({ meta, body }))
+    await atomicWriteFile(file, serializeDoc({ meta, body }))
     n++
   }
   if (n > 0) {

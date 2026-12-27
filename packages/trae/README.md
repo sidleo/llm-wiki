@@ -1,7 +1,7 @@
 # @sidleo3/trae-wiki — Trae CLI 2.0 的 llm-wiki 知识库（复用 Codex 插件）
 
 Trae CLI 2.0（`traecli`，Codex 分支）原生接受 Codex 插件格式。本形态**不复制插件实现**：直接把
-[`packages/codex`](../codex/) 原样安装进 Trae CLI 2.0，即得到同一个技能、14 个 `wiki_*` MCP 工具与
+[`packages/codex`](../codex/) 原样安装进 Trae CLI 2.0，即得到同一个技能、15 个 `wiki_*` MCP 工具（含 `wiki_migrate`、`wiki_ingest`）与
 `SessionStart` / `UserPromptSubmit` 上下文注入。manifest 不需要 Trae 特有改动（实测 `traecli 0.223.0`）。
 
 > 适用范围：**仅 Trae CLI 2.0**。Trae CN IDE 3.4.22 的插件清单是 `.trae-plugin/plugin.json`，不是本路线；
@@ -38,7 +38,7 @@ traecli mcp list                     # wiki  enabled，cwd = 插件缓存根目�
 
 | 能力 | Trae CLI 2.0 + Codex 插件 | 说明 |
 |---|---|---|
-| 14 个 `wiki_*` 工具 | ✅ | MCP 服务 `wiki`；模型看到的工具名是 `mcp__wiki__wiki_*`（Codex 代码模式下经 `exec` 的 ALL_TOOLS 列出） |
+| 15 个 `wiki_*` 工具（含 `wiki_migrate`、`wiki_ingest`） | ✅ | MCP 服务 `wiki`；模型看到的工具名是 `mcp__wiki__wiki_*`（Codex 代码模式下经 `exec` 的 ALL_TOOLS 列出） |
 | 内置 skill | ✅ | 插件 `skills/wiki/SKILL.md`，模型技能清单里显示为 `llm-wiki:wiki` |
 | 恒定引导 + 当前 bundle / 目录 / APPEND 规则 | ✅ | `SessionStart` 注入为 **developer message**，不是 system prompt |
 | 规则改动下一轮生效 | ✅ | `UserPromptSubmit` 现读；内容未变不重复注入，规则变化后注入新内容 |

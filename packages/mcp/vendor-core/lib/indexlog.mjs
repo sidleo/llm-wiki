@@ -2,17 +2,21 @@
  * index.md / log.md 维护。
  *
  * - index.md：目录索引。按目录分组列出概念链接 + description。
- *   根 index.md 可带 okf_version frontmatter；子目录 index.md 无 frontmatter。
+ *   根 index.md 可带 bundle 元数据（okf_version / title / description / license / x-*，§8.1）；
+ *   子目录 index.md 无 frontmatter。重建根 index 时必须保留既有 frontmatter。
  * - log.md：变更历史，ISO-8601 日期标题（YYYY-MM-DD），最新在前，追加式。
  *
  * 维护策略：写操作后刷新「受影响目录 + 根」两处 index（可配置关闭）。
  */
 
-import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { buildGraph } from './bundle.mjs'
 import { splitFrontmatter } from './doc.mjs'
+import { stringifyYaml } from './yaml.mjs'
+import { OKF_VERSION } from './okf.mjs'
 import { t } from './i18n.mjs'
+import { withWriteLock, atomicWriteFile } from './fsutil.mjs'
 
 /**
  * 渲染 index.md 正文（目录入口式）。
@@ -84,32 +88,53 @@ function indexLine(it) {
  * 写入某目录 index.md。
  * @param {string} root bundle 根
  * @param {string} dir bundle 相对目录，'' = 根
- * @param {{ okfVersion?: string, graph?: object }} opts graph 可传入已建好的链接图（写操作里复用，省一次全库扫描）
+ * @param {{ okfVersion?: string, forceOkfVersion?: boolean, graph?: object }} opts
+ *   graph 可传入已建好的链接图（写操作里复用，省一次全库扫描）；
+ *   okfVersion 只在新建根 index（无文件）或 forceOkfVersion 时写入/覆盖。
+ *   forceOkfVersion 供迁移显式升级版本使用；普通写入保留既有元数据与版本声明。
  */
 export async function writeDirIndex(root, dir, opts = {}) {
+  return withWriteLock(root, () => writeDirIndexLocked(root, dir, opts))
+}
+
+async function writeDirIndexLocked(root, dir, opts = {}) {
   const graph = opts.graph || (await buildGraph(root))
   const relDir = dir ? dir + '/' : ''
   const file = join(root, relDir + 'index.md')
-  let oldHeader = ''
+  let existing = null
   try {
-    const old = await readFile(file, 'utf8')
-    const { meta, body } = splitFrontmatter(old)
-    if (meta.okf_version) oldHeader = `okf_version: ${String(meta.okf_version)}\n`
+    existing = await readFile(file, 'utf8')
   } catch {
     // 不存在
   }
   const bodyText = renderIndexBody(graph, dir)
-  const text =
-    (dir === '' && (oldHeader || opts.okfVersion) ? `---\n${oldHeader || `okf_version: "${opts.okfVersion}"\n`}---\n\n` : '') +
-    bodyText
-  await mkdir(dirname(file), { recursive: true })
-  await writeFile(file, text)
+  let text = bodyText
+  if (dir === '') {
+    let meta = {}
+    if (existing === null) {
+      meta = { okf_version: opts.okfVersion || OKF_VERSION }
+    } else {
+      const split = splitFrontmatter(existing)
+      if (split.hasFM && split.meta && typeof split.meta === 'object') meta = { ...split.meta }
+      if (opts.forceOkfVersion && opts.okfVersion) meta.okf_version = opts.okfVersion
+    }
+    if (meta.okf_version !== undefined && meta.okf_version !== null && meta.okf_version !== '') {
+      meta.okf_version = String(meta.okf_version) // SHOULD quote values that look like numbers（"0.3"）
+    }
+    const yaml = Object.keys(meta).length ? stringifyYaml(meta) : ''
+    if (yaml) text = `---\n${yaml}\n---\n\n` + bodyText
+  }
+  await atomicWriteFile(file, text)
 }
 
 /** 刷新根 index + 指定目录 index（目录缺省只刷新根）。传入 graph 可复用同一张图。 */
-export async function updateIndex(root, { dirs = [], okfVersion, graph } = {}) {
+export async function updateIndex(root, { dirs = [], okfVersion, forceOkfVersion = false, graph } = {}) {
+  return withWriteLock(root, () => updateIndexLocked(root, { dirs, okfVersion, forceOkfVersion, graph }))
+}
+
+async function updateIndexLocked(root, { dirs = [], okfVersion, forceOkfVersion = false, graph } = {}) {
   const g = graph || (await buildGraph(root))
-  await writeDirIndex(root, '', { okfVersion, graph: g })
+  await writeDirIndex(root, '', { okfVersion, forceOkfVersion, graph: g })
   for (const d of new Set(dirs.filter(Boolean))) {
     await writeDirIndex(root, d, { graph: g })
   }
@@ -121,6 +146,10 @@ export async function updateIndex(root, { dirs = [], okfVersion, graph } = {}) {
  * @returns {Promise<{files: string[]}>} 写出的 bundle 相对路径列表
  */
 export async function refreshIndex(root) {
+  return withWriteLock(root, () => refreshIndexLocked(root))
+}
+
+async function refreshIndexLocked(root) {
   const graph = await buildGraph(root)
   const dirs = new Set()
   for (const [id] of graph.nodes) {
@@ -203,6 +232,10 @@ export function mergeLogText(ours, theirs) {
  * @param {string} [date] YYYY-MM-DD，缺省今天
  */
 export async function appendLog(root, action, entry, date) {
+  return withWriteLock(root, () => appendLogLocked(root, action, entry, date))
+}
+
+async function appendLogLocked(root, action, entry, date) {
   const d = date || new Date().toISOString().slice(0, 10)
   const file = join(root, 'log.md')
   let text = ''
@@ -221,6 +254,5 @@ export async function appendLog(root, action, entry, date) {
   } else {
     text = (text ? text.trimEnd() + '\n\n' : '') + `${heading}\n${line}\n`
   }
-  await mkdir(dirname(file), { recursive: true })
-  await writeFile(file, text)
+  await atomicWriteFile(file, text)
 }

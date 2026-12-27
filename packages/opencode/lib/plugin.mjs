@@ -1,10 +1,10 @@
 /**
  * plugin.mjs —— OpenCode V2 原生 server 插件适配层。
  *
- * 复用 MCP 形态的 14 个 wiki_* 工具实现（lib/tools.mjs 由 scripts/sync-vendor.mjs 从
+ * 复用 MCP 形态的 15 个 wiki_* 工具实现（lib/tools.mjs 由 scripts/sync-vendor.mjs 从
  * packages/mcp/lib 同步，与 DSH / MCP / Claude 同名同参同输出），OpenCode 侧只做四件事：
  *   1) 通过同步的 `ctx.tool.transform(editor => editor.add(...))` 注册 15 个工具
- *      （14 wiki_* + wiki_local），参数直接用 V2 原生 JSON Schema，不再转 zod；
+ *      （15 wiki_* + wiki_local），参数直接用 V2 原生 JSON Schema，不再转 zod；
  *   2) 每个工具设 `options: { codemode: false }`，成为模型可直接调用的直连工具
  *      （不显式关闭时 OpenCode V2 默认让工具走 Code Mode 的代码内调用）；
  *   3) `ctx.session.hook("context", event => event.system.push({type:"text",text}))`

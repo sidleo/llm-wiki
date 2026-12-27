@@ -5,6 +5,7 @@
  * - 顶层 `key: value` 标量（裸/引号/数字/bool/null）
  * - 行内序列 `[a, b]` 与行内映射 `{ a: x, b: y }`（可嵌套）
  * - 缩进块映射（`key:` 换行后子键）与块序列（`- item` / `- key: val` 项 map）
+ * - 块标量（`|` / `>` 及 chomping 指示符）与行内 `#` 注释
  * - 全行注释（`#` 开头）
  *
  * 不求覆盖完整 YAML 规范；OKF 官方样例与常规 frontmatter 均在覆盖内。
@@ -26,12 +27,44 @@ function inferScalar(raw) {
 function unquote(v) {
   const s = v.trim()
   if (s.length >= 2 && s[0] === "'" && s.endsWith("'")) {
-    return s.slice(1, -1).replace(/\\(['\\])/g, '$1')
+    return s.slice(1, -1).replace(/''/g, "'").replace(/\\(['\\])/g, '$1')
   }
   if (s.length >= 2 && s[0] === '"' && s.endsWith('"')) {
-    return s.slice(1, -1).replace(/\\(["\\])/g, '$1')
+    const body = s.slice(1, -1)
+    const escapeMap = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', '"': '"', '\\': '\\', '/': '/' }
+    let out = ''
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i]
+      if (ch !== '\\') { out += ch; continue }
+      const n = body[++i]
+      if (n === undefined) { out += '\\'; break }
+      if (n === 'u' && /^[0-9a-fA-F]{4}$/.test(body.slice(i + 1, i + 5))) {
+        out += String.fromCharCode(Number.parseInt(body.slice(i + 1, i + 5), 16))
+        i += 4
+      } else if (Object.prototype.hasOwnProperty.call(escapeMap, n)) {
+        out += escapeMap[n]
+      } else {
+        out += n
+      }
+    }
+    return out
   }
   return s
+}
+
+/** 去掉 YAML 值末尾的行内注释（引号内的 # 不算）。 */
+function stripInlineComment(text) {
+  let quote = ''
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (quote) {
+      if (ch === quote && text[i - 1] !== '\\') quote = ''
+      continue
+    }
+    if (ch === "'" || ch === '"') { quote = ch; continue }
+    if (ch === '#' && (i === 0 || /\s/.test(text[i - 1]))) return text.slice(0, i).trimEnd()
+  }
+  return text
 }
 
 function isObj(x) {
@@ -39,8 +72,11 @@ function isObj(x) {
 }
 
 function parseValueExpr(expr) {
-  const e = expr.trim()
+  const e = stripInlineComment(expr).trim()
   if (!e) return ''
+  if (e.length >= 2 && ((e[0] === '"' && e.endsWith('"')) || (e[0] === "'" && e.endsWith("'")))) {
+    return unquote(e)
+  }
   if (e[0] === '[') {
     if (!e.endsWith(']')) return unquote(e)
     const inner = e.slice(1, -1).trim()
@@ -97,7 +133,7 @@ function splitKeyVal(seg) {
       const key = s.slice(0, i).trim()
       if (!key) return null
       if (!/^[A-Za-z0-9_.\-/]+$/.test(key)) return null
-      return [key, s.slice(i + 1).trim()]
+      return [key, stripInlineComment(s.slice(i + 1)).trim()]
     }
   }
   return null
@@ -107,6 +143,64 @@ function indentOf(line) {
   let n = 0
   while (n < line.length && line[n] === ' ') n++
   return n
+}
+
+/**
+ * 把块标量（`key: |`、`- key: >` 等）折叠成 JSON 引号字符串，交给
+ * 现有子集解析器。这样块内容里的空行、`#`、`---` 都不会被当作结构处理。
+ */
+function preprocessBlockScalars(text) {
+  const lines = String(text).replace(/^\uFEFF/, '').split('\n').map((l) => l.replace(/\r$/, ''))
+  const out = []
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const map = /^(\s*)((?:-\s+)?)([A-Za-z0-9_.\-/]+\s*:\s*)([|>])([+-]?\d?|\d?[+-]?)\s*(?:#.*)?$/.exec(line)
+    const seq = !map && /^(\s*-\s+)([|>])([+-]?\d?|\d?[+-]?)\s*(?:#.*)?$/.exec(line)
+    const m = map || seq
+    if (!m) { out.push(line); continue }
+    const parentIndent = map
+      ? m[1].length + (m[2] ? m[2].length : 0)
+      : m[1].length
+    const style = map ? m[4] : m[2]
+    const indicator = map ? m[5] : m[3]
+    const chomp = indicator.includes('-') ? '-' : indicator.includes('+') ? '+' : ''
+    const explicitIndent = /\d/.exec(indicator)
+    let j = i + 1
+    const content = []
+    while (j < lines.length) {
+      const cur = lines[j]
+      if (cur.trim() === '') { content.push(cur); j++; continue }
+      if (indentOf(cur) <= parentIndent) break
+      content.push(cur)
+      j++
+    }
+    const nonEmpty = content.filter((l) => l.trim() !== '')
+    const baseIndent = explicitIndent
+      ? parentIndent + Number(explicitIndent[0])
+      : (nonEmpty.length ? Math.min(...nonEmpty.map(indentOf)) : parentIndent + 1)
+    const bodyLines = content.map((l) => (l.trim() === '' ? '' : l.slice(Math.min(baseIndent, l.length))))
+    let value = ''
+    if (bodyLines.length) {
+      if (style === '|') {
+        value = bodyLines.join('\n')
+      } else {
+        for (let k = 0; k < bodyLines.length; k++) {
+          const cur = bodyLines[k]
+          if (k === 0) value = cur
+          else if (cur === '') value += '\n'
+          else if (bodyLines[k - 1] === '') value += cur
+          else value += ' ' + cur
+        }
+      }
+      if (chomp === '-') value = value.replace(/\n+$/, '')
+      else if (chomp === '+') { if (!value.endsWith('\n')) value += '\n' }
+      else value = value.replace(/\n+$/, '') + '\n'
+    }
+    if (map) out.push(`${m[1]}${m[2]}${m[3]}${JSON.stringify(value)}`)
+    else out.push(`${m[1]}${JSON.stringify(value)}`)
+    i = j - 1
+  }
+  return out.join('\n')
 }
 
 // ── 解析（递归下降：map 块 / seq 块）──────────────────
@@ -201,7 +295,7 @@ function parseSeq(lines, start, indent) {
  */
 export function parseYaml(text) {
   const lines = []
-  for (const raw of String(text).split('\n')) {
+  for (const raw of preprocessBlockScalars(text).split('\n')) {
     const s = raw.replace(/^\uFEFF/, '').replace(/\r$/, '')
     const t = s.trim()
     if (!t || t.startsWith('#')) continue
@@ -223,7 +317,7 @@ function quoteScalar(s) {
     /^(true|false|null|~)$/i.test(str) ||
     /^-?\d+(\.\d+)?$/.test(str)
   if (!needs) return str
-  return `"${str.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+  return `"${str.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '\\r').replace(/\n/g, '\\n').replace(/\t/g, '\\t')}"`
 }
 
 function inlineValue(v) {

@@ -14,7 +14,7 @@ const DEMO = join(REPO, 'examples', 'demo-bundle')
 
 const WIKI_TOOLS = [
   'wiki_list', 'wiki_search', 'wiki_get', 'wiki_create', 'wiki_update',
-  'wiki_validate', 'wiki_lint', 'wiki_ingest', 'wiki_deprecate', 'wiki_rules',
+  'wiki_validate', 'wiki_lint', 'wiki_ingest', 'wiki_deprecate', 'wiki_migrate', 'wiki_rules',
   'wiki_dirs', 'wiki_use', 'wiki_help', 'wiki_sync',
 ]
 const ALL_TOOLS = [...WIKI_TOOLS, 'wiki_local']
@@ -65,7 +65,7 @@ describe('Claude Code 插件结构与工具表', () => {
     const server = mcp.mcpServers.wiki
     assert.equal(server.command, 'node')
     assert.ok(server.args.includes('${CLAUDE_PLUGIN_ROOT}/server/wiki-mcp.mjs'))
-    assert.equal(server.alwaysLoad, true, '15 个 wiki 工具应始终加载，不依赖 tool search 才发现')
+    assert.equal(server.alwaysLoad, true, '16 个 wiki 工具应始终加载，不依赖 tool search 才发现')
     assert.equal('cwd' in server, false, 'Claude Code 的插件 MCP 配置不使用 Codex 的 cwd 字段')
     assert.equal(await exists(join(ROOT, 'server', 'wiki-mcp.mjs')), true)
     assert.equal(await exists(join(ROOT, 'bin')), false, '不要把服务端放进会被 Claude Code 加到 Bash PATH 的 bin/')
@@ -104,11 +104,11 @@ describe('Claude Code 插件结构与工具表', () => {
     assert.ok(description.length < 1536, 'skill listing 会在 1,536 字符处截断 description')
   })
 
-  test('工具表是 14 个 wiki_* + 第 15 个 wiki_local，参数 schema 逐字沿用 core', async () => {
+  test('工具表是 15 个 wiki_* + 第 16 个 wiki_local，参数 schema 逐字沿用 core', async () => {
     const core = await loadCore()
     const wiki = createClaudeWiki({ core, config: { dataDir: DEMO } })
     assert.deepEqual([...wiki.tools.keys()].sort(), [...ALL_TOOLS].sort())
-    assert.equal(wiki.tools.size, 15)
+    assert.equal(wiki.tools.size, 16)
 
     const local = wiki.tools.get('wiki_local')
     assert.deepEqual(local.parameters, core.LOCAL_WIKI_TOOL.parameters)
@@ -127,7 +127,7 @@ describe('Claude Code 插件结构与工具表', () => {
   })
 
   test('SECTION_TEXT 是恒定引导，写明 Claude Code 工具前缀与 wiki_local', () => {
-    assert.match(SECTION_TEXT, /^## 通用知识库（llm-wiki · OKF v0\.2）/)
+    assert.match(SECTION_TEXT, /^## 通用知识库（llm-wiki · OKF v0\.3）/)
     assert.match(SECTION_TEXT, /wiki_list/)
     assert.match(SECTION_TEXT, /wiki_search/)
     assert.match(SECTION_TEXT, /wiki_get/)

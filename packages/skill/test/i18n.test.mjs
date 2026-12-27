@@ -45,14 +45,14 @@ describe('wiki CLI 文案双语', () => {
     const zh = run([], 'zh', { cwd: tmp, env })
     assert.equal(zh.status, 0, zh.stderr)
     assert.match(zh.stdout, /^wiki CLI — llm-wiki core 工具\n用法: wiki /)
-    assert.match(zh.stdout, /主题: wiki help \[quickstart\|files\|agents\|append\|frontmatter\|gate\|bundle\|sync\|prompt\]/)
+    assert.match(zh.stdout, /主题: wiki help \[quickstart\|files\|agents\|append\|frontmatter\|gate\|bundle\|sync\|ingest\|migrate\|prompt\]/)
     assert.doesNotMatch(zh.stdout, /llm-wiki core tools/)
 
     const en = run([], 'en', { cwd: tmp, env })
     assert.equal(en.status, 0, en.stderr)
     assert.match(en.stdout, /^wiki CLI — llm-wiki core tools\nUsage: wiki /)
     assert.match(en.stdout, /# Project\/workspace Wiki: stored under <root>\/\.llm-wiki\/workspace\//)
-    assert.match(en.stdout, /^Topics: wiki help \[quickstart\|files\|agents\|append\|frontmatter\|gate\|bundle\|sync\|prompt\]$/m)
+    assert.match(en.stdout, /^Topics: wiki help \[quickstart\|files\|agents\|append\|frontmatter\|gate\|bundle\|sync\|ingest\|migrate\|prompt\]$/m)
     assert.doesNotMatch(en.stdout, CJK)
 
     const zhHelp = run(['help', 'quickstart'], 'zh')

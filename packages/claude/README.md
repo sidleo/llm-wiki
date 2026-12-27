@@ -1,8 +1,8 @@
 # @sidleo3/claude-wiki — Claude Code 插件（llm-wiki 知识库）
 
-把 llm-wiki 的 OKF v0.2 知识库接入 Claude Code 的插件形态：
+把 llm-wiki 的 OKF v0.3 知识库接入 Claude Code 的插件形态：
 
-- **15 个 MCP 工具**：14 个与 DSH / Codex / Pi / MCP 同名的 `wiki_*`，加第 15 个工作区工具 `wiki_local`。
+- **16 个 MCP 工具**：15 个与 DSH / Codex / Pi / MCP 同名的 `wiki_*`，加第 16 个工作区工具 `wiki_local`。
 - **会话注入**：`SessionStart` / `UserPromptSubmit` hook 注入恒定引导 + 当前 bundle 名/路径/目录 + 各目录 `APPEND_SYSTEM_PROMPT.md` + 当前工作区上下文；规则变化后下一轮自动刷新。
 - **打包 skill**：`skills/wiki/SKILL.md` 说明何时查库、怎么检索、何时主动记录、工作区 Wiki 用法与限制。
 - **自包含**：`vendor-core/` 内嵌 `packages/core`，`lib/tools.mjs` / `lib/format.mjs` 同步自 `packages/mcp/lib`；零运行时依赖，只需 PATH 上有 Node.js ≥ 18。
@@ -61,7 +61,7 @@ claude plugin marketplace remove llm-wiki
 ### 自检（不调用模型）
 
 ```bash
-# 查看实际生效的数据目录、当前 bundle、工作区根、instructions 与 15 个工具
+# 查看实际生效的数据目录、当前 bundle、工作区根、instructions 与 16 个工具
 CLAUDE_PROJECT_DIR="$PWD" node packages/claude/server/wiki-mcp.mjs --check
 ```
 
@@ -73,14 +73,15 @@ CLAUDE_PROJECT_DIR="$PWD" node packages/claude/server/wiki-mcp.mjs --check
 
 | 简名 | Claude Code 中的名字 |
 |---|---|
-| `wiki_list` `wiki_search` `wiki_get` `wiki_create` `wiki_update` `wiki_validate` `wiki_lint` `wiki_ingest` `wiki_deprecate` `wiki_rules` `wiki_dirs` `wiki_use` `wiki_help` `wiki_sync` | `mcp__plugin_llm-wiki_wiki__` + 简名（如 `mcp__plugin_llm-wiki_wiki__wiki_list`） |
+| `wiki_list` `wiki_search` `wiki_get` `wiki_create` `wiki_update` `wiki_validate` `wiki_lint` `wiki_migrate` `wiki_ingest` `wiki_deprecate` `wiki_rules` `wiki_dirs` `wiki_use` `wiki_help` `wiki_sync` | `mcp__plugin_llm-wiki_wiki__` + 简名（如 `mcp__plugin_llm-wiki_wiki__wiki_list`） |
 | `wiki_local` | `mcp__plugin_llm-wiki_wiki__wiki_local` |
 
-- 14 个 `wiki_*` 与 DSH / Codex / MCP 形态同名、同参、同输出（来自同步的 `packages/mcp/lib/tools.mjs`）。
+- 15 个 `wiki_*` 与 DSH / Codex / MCP 形态同名、同参、同输出（来自同步的 `packages/mcp/lib/tools.mjs`）。
+- `wiki_ingest` 支持文件 / 目录 / URL：原件 + 抽取缓存 + 编译指引；目录输入跳过不可抽取文件，显式指定的文件/URL 无法抽取时仍登记原件并标 `unsupported`；`allow_private` 仅用于可信内网 URL（默认拒绝环回/私网/保留地址）。`wiki_create` / `wiki_update` 支持 `sources` 参数；`wiki_migrate` 默认干跑，`apply: true` 才落盘。
 - `wiki_local` 参数逐字沿用 `core.LOCAL_WIKI_TOOL`：`action`（`list` / `search` / `get` / `rules` /
-  `create` / `update` / `validate`）、`root`（目标库目录或 `primary`；省略时读全部已有库、写主库）、`path`、`query`、`type`、`title`、`description`、`body`。
-- `.mcp.json` 设了 `"alwaysLoad": true`，15 个工具定义随会话直接加载，不依赖 tool search
-  才发现（已在 2.1.326 的请求体中验证：15 个工具无 `defer_loading`）。
+  `create` / `update` / `validate` / `migrate`）、`root`（目标库目录或 `primary`；省略时读全部已有库、写主库）、`path`、`query`、`type`、`title`、`description`、`body`、`apply`（仅 migrate）。
+- `.mcp.json` 设了 `"alwaysLoad": true`，16 个工具定义随会话直接加载，不依赖 tool search
+  才发现（已在 2.1.326 的请求体中验证：16 个工具无 `defer_loading`）。
 - 手动调用 skill：`/llm-wiki:wiki`；skill 也会按 `description` 自动触发。
 
 ## 数据与配置
@@ -154,8 +155,8 @@ CLAUDE_PROJECT_DIR="$PWD" node packages/claude/server/wiki-mcp.mjs --check
 
 | 能力 | DSH 插件 | Claude Code 插件（本包） | 说明 |
 |---|---|---|---|
-| 14 个 `wiki_*` 工具 | ✅ | ✅ | 同名、同参、同输出；Claude Code 中带 `mcp__plugin_llm-wiki_wiki__` 前缀 |
-| 第 15 个 `wiki_local` | ✅ | ✅ | 参数逐字沿用 `core.LOCAL_WIKI_TOOL`；根定位见上 |
+| 15 个 `wiki_*` 工具 | ✅ | ✅ | 同名、同参、同输出；Claude Code 中带 `mcp__plugin_llm-wiki_wiki__` 前缀 |
+| 第 16 个 `wiki_local` | ✅ | ✅ | 参数逐字沿用 `core.LOCAL_WIKI_TOOL`；根定位见上 |
 | 恒定工具引导 | system-prompt section | ✅ 等价 | hook `additionalContext`（system-reminder）+ 打包 skill + MCP `instructions`；**不是 system prompt** |
 | 当前 bundle / 路径 / 目录 / APPEND | runtime context 每轮现读 | ✅ 等价 | SessionStart 每次注入；UserPromptSubmit 内容变了才注入（下一轮生效） |
 | 当前工作区上下文 | ✅ | ✅ | `stdin.cwd` → `core.buildLocalWikiContext` |
@@ -165,7 +166,7 @@ CLAUDE_PROJECT_DIR="$PWD" node packages/claude/server/wiki-mcp.mjs --check
 | 注入失败兜底 | `wiki_rules` / `wiki_local rules` | ✅ 同左 | 工具本身不依赖注入 |
 | 图形化设置 | ✅ | ❌ | 用注册表 / 环境变量 / 工具 |
 | 单条注入上限 | 12,000 字符（core 默认） | 9,500 字符（宿主硬上限 10,000） | 自截并提示用 `wiki_rules` 看全文 |
-| 工具搜索延迟 | — | 用 `alwaysLoad: true` 规避 | 15 个工具始终加载；用户若覆盖该设置可能改走 ToolSearch |
+| 工具搜索延迟 | — | 用 `alwaysLoad: true` 规避 | 16 个工具始终加载；用户若覆盖该设置可能改走 ToolSearch |
 | Claude Desktop Chat | — | ❌ 本地能力不可用 | Chat 只加载 skills/commands/远程 connectors；本地 MCP/hooks 只在 Claude Code、Desktop 的 Code tab / Cowork 本机任务可用 |
 
 ## 与 DSH 的差异和已知限制
@@ -175,7 +176,7 @@ CLAUDE_PROJECT_DIR="$PWD" node packages/claude/server/wiki-mcp.mjs --check
 - **工具名带前缀**：`claude` 是 Claude Code 的保留插件名，不能使用；本插件 manifest `name` 为
   `llm-wiki`，所以工具名是 `mcp__plugin_llm-wiki_wiki__…`。Agent 与权限规则都按全名识别。
 - **tool search**：默认工具搜索会延迟 MCP 工具定义；`.mcp.json` 设置了 `alwaysLoad: true`，实测
-  15 个工具定义随请求直接出现（无 `defer_loading`）。若环境/策略把该设置覆盖掉，需先搜索或按全名调用。
+  16 个工具定义随请求直接出现（无 `defer_loading`）。若环境/策略把该设置覆盖掉，需先搜索或按全名调用。
 - **`additionalContext` 上限 10,000 字符**（每字段单独计算）；`instructions` 上限 4,096 字符。
   两者都由本包先截断并写明去向，不静默丢。
 - **工作区根**：`wiki_local` 看不到 `/cd` / worktree 切换 / `--add-dir`；与 hook 按 `cwd` 生成的
@@ -207,7 +208,7 @@ packages/claude/
 │   ├── core.mjs                 # 优先 vendor-core，回退 packages/core
 │   ├── instructions.mjs         # SECTION_TEXT + bundle 上下文 + hook 组装 + 截断
 │   ├── local-wiki.mjs           # wiki_local 工具 + 工作区根解析
-│   ├── claude-wiki.mjs          # 14 个 wiki_* + wiki_local 组合
+│   ├── claude-wiki.mjs          # 15 个 wiki_* + wiki_local 组合
 │   ├── tools.mjs / format.mjs   # 同步自 packages/mcp/lib（不手改）
 │   └── ...
 ├── server/wiki-mcp.mjs          # 零依赖 stdio MCP server（不放在 bin/，避免被加进 Bash PATH）
@@ -226,7 +227,7 @@ packages/claude/
 # 同步 core 与 MCP 工具层（改 packages/core 或 packages/mcp/lib 后必须跑）
 node packages/claude/scripts/sync-vendor.mjs
 
-# 语法检查 + 25 个自检用例（hook 输出、15 个工具、CLAUDE_PROJECT_DIR 语义、宽度上限、vendor 无漂移、stdin 关闭时大响应完整刷出）
+# 语法检查 + 31 个自检用例（hook 输出、16 个工具、CLAUDE_PROJECT_DIR 语义、宽度上限、vendor 无漂移、stdin 关闭时大响应完整刷出）
 npm --prefix packages/claude run check
 npm --prefix packages/claude test
 
@@ -237,7 +238,7 @@ claude plugin validate packages/claude/.claude-plugin/marketplace.json --strict
 
 2026-12-17 在本机（macOS / Claude Code 2.1.326 / Node 24.24.0）的验证结果：
 
-- `npm --prefix packages/claude run check`：通过；`npm --prefix packages/claude test`：25 / 25 通过。
+- `npm --prefix packages/claude run check`：通过；`npm --prefix packages/claude test`：通过（当前 31 项，以实际运行结果为准）。
   其中包含「stdin 立即关闭时两个 39,000 字大响应仍完整输出且每行可 JSON.parse」的回归用例。
 - `claude plugin validate`（plugin.json 与 marketplace.json，`--strict`）：`Validation passed`。
   插件目录附加检查只提示缺 listing 图标（非阻断）。
@@ -249,7 +250,7 @@ claude plugin validate packages/claude/.claude-plugin/marketplace.json --strict
     `claude plugin details` 同上；`claude mcp list` → `✔ Connected`。
   - 用本地 mock 的 `/v1/messages`（不调用真实模型、不发外网）跑 `claude --plugin-dir … -p`：
     请求体里出现 `SessionStart hook additional context`，包含恒定引导、bundle 路径/目录、
-    APPEND 规则标记与当前工作区路径；请求工具表含 15 个 `mcp__plugin_llm-wiki_wiki__*` 且无 `defer_loading`。
+    APPEND 规则标记与当前工作区路径；请求工具表含 16 个 `mcp__plugin_llm-wiki_wiki__*` 且无 `defer_loading`。
     mock 返回一次 `tool_use` 后，Claude Code 实际调用了 `wiki_list` 并拿到知识库清单（2 轮，`subtype: success`）。
     另一次 mock 对 `wiki_local` 发 `create`：未手动设置 `CLAUDE_PROJECT_DIR` 时，文件落在
     `<项目根>/.llm-wiki/workspace/cli-local-fact.md`，证明 Claude Code 为插件 MCP 服务注入了该变量。

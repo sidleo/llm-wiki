@@ -8,7 +8,7 @@
     {
       "name": "llm-wiki",
       "source": "./",
-      "description": "LLM Wiki for Claude Code: bundled skill, 15 wiki tools over MCP (14 wiki_* plus workspace wiki_local), and SessionStart/UserPromptSubmit context hooks.",
+      "description": "LLM Wiki for Claude Code: bundled skill, 16 wiki tools over MCP (15 wiki_* plus workspace wiki_local), and SessionStart/UserPromptSubmit context hooks.",
       "category": "productivity",
       "tags": [
         "knowledge-base",

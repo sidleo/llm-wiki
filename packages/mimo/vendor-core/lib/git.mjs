@@ -19,17 +19,26 @@
  */
 
 import { execFile } from 'node:child_process'
-import { writeFile, access, readdir, realpath } from 'node:fs/promises'
+import { access, readdir, realpath } from 'node:fs/promises'
 import { join, dirname, basename } from 'node:path'
 import { mergeLogText, refreshIndex } from './indexlog.mjs'
 import { writeRegistry, expandTilde } from './registry.mjs'
 import { t } from './i18n.mjs'
+import { withWriteLock, atomicWriteFile } from './fsutil.mjs'
 
 /** 默认超时（ms）：fetch/push 走网络，但工具调用不能无限等。 */
 export const DEFAULT_GIT_TIMEOUT_MS = 60000
 
 /** 缺省忽略文件（仅 init 且文件缺失时创建，绝不覆盖已有）。 */
-const DEFAULT_GITIGNORE = ['.DS_Store', '.obsidian/workspace*.json', '*.tmp', ''].join('\n')
+const DEFAULT_GITIGNORE = [
+  '.DS_Store',
+  '.obsidian/workspace*.json',
+  '*.tmp',
+  '*.tmp-*',
+  '*.swp',
+  '*~',
+  '',
+].join('\n')
 
 function gitBin(opts = {}) {
   return opts.gitBin || process.env.WIKI_GIT_BIN || 'git'
@@ -265,6 +274,10 @@ async function stageText(root, path, stage, opts = {}) {
  * @param {{message?:string, remote?:string, push?:boolean, timeoutMs?:number, gitBin?:string}} [opts]
  */
 export async function gitSync(root, opts = {}) {
+  return withWriteLock(root, () => gitSyncLocked(root, opts))
+}
+
+async function gitSyncLocked(root, opts = {}) {
   const pre = await precheck(root, opts)
   if (!pre.ok) return pre
 
@@ -281,7 +294,16 @@ export async function gitSync(root, opts = {}) {
 
   // 1) 提交本地改动（保证不丢），无改动则跳过
   let committed = 0
-  const add = await run(root, ['add', '-A', '.'], opts)
+  // 不把同步途中可能残留的临时/交换文件提交进历史（原子写的 `.name.tmp-*`、
+  // 编辑器备份 `*~`/`*.swp` 等）。这些文件仍留在工作区，由用户自行处理。
+  const add = await run(root, [
+    'add', '-A', '--', '.',
+    ':(exclude)*.tmp',
+    ':(exclude)*.tmp-*',
+    ':(exclude).*.tmp-*',
+    ':(exclude)*.swp',
+    ':(exclude)*~',
+  ], opts)
   if (!add.ok) return { ok: false, step: 'add', error: add.error, next: t('检查工作区是否有不可读文件。', 'Check whether the working tree contains unreadable files.') }
   const staged = await run(root, ['diff', '--cached', '--name-only'], opts)
   const stagedFiles = staged.ok ? staged.stdout.split('\n').map((s) => s.trim()).filter(Boolean) : []
@@ -363,7 +385,7 @@ export async function gitSync(root, opts = {}) {
         const ours = (await stageText(root, 'log.md', 2, opts)) ?? ''
         const theirs = (await stageText(root, 'log.md', 3, opts)) ?? ''
         const mergedText = mergeLogText(ours, theirs)
-        await writeFile(join(root, 'log.md'), mergedText)
+        await atomicWriteFile(join(root, 'log.md'), mergedText)
         const a2 = await run(root, ['add', '--', 'log.md'], opts)
         if (!a2.ok) return { ok: false, step: 'merge', error: a2.error, next: t('log.md 合并写回失败。', 'Failed to write the merged log.md back.') }
         steps.push(t('合并 log.md（并集）', 'Merged log.md (union)'))
@@ -464,7 +486,7 @@ export async function gitInit(root, opts = {}) {
 
   const ignorePath = join(root, '.gitignore')
   if (!(await pathExists(ignorePath))) {
-    await writeFile(ignorePath, DEFAULT_GITIGNORE)
+    await atomicWriteFile(ignorePath, DEFAULT_GITIGNORE)
     steps.push(t('创建最小 .gitignore', 'Created minimal .gitignore'))
   }
 

@@ -4,7 +4,7 @@
  * 覆盖：
  * 1) 宿主：WIKI_LANG=en 初始提示词/上下文/工具说明/结果与错误为英文，用户 APPEND 原样保留；
  * 2) 客户端上报 /api/dsh-wiki/locale 后：zh* → zh、其他 → en；提示词/上下文缓存失效；
- *    14 个 wiki_* 工具与 wiki_local 重注册（旧注册 dispose，在途调用持有的旧定义仍可执行）；
+ *    15 个 wiki_* 工具与 wiki_local 重注册（旧注册 dispose，在途调用持有的旧定义仍可执行）；
  * 3) 工作区上下文 label 随语言切换（当前工作区 / Current working directory）；
  * 4) 客户端产物：manifest 注入 locale 包、字典 zh/en 同键、slot 带 locale + label 函数、
  *    页面文案与应用后 locale 上报随切换更新。
@@ -151,7 +151,7 @@ describe('DSH 宿主双语与语言切换', () => {
       const asm = await assemble(host.handlers, {})
       const section = asm.sections.find((s) => s.name === 'wiki-registry').text
       const context = asm.contexts.find((c) => c.name === 'wiki-registry:bundle').text
-      assert.match(section, /^## Common knowledge base \(llm-wiki · OKF v0\.2\)/)
+      assert.match(section, /^## Common knowledge base \(llm-wiki · OKF v0\.3\)/)
       assert.match(section, /【When you must consult the knowledge base】/)
       assert.doesNotMatch(section, /通用知识库/)
       assert.match(context, new RegExp(`Current knowledge base: .*\\(${bundle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`))
@@ -172,7 +172,7 @@ describe('DSH 宿主双语与语言切换', () => {
       const got = await host.tools.get('wiki_get').definition.execute({ id: 'no/such' }, {})
       assert.match(got.text, /^Not found: no\/such/)
       const val = await host.tools.get('wiki_validate').definition.execute({}, {})
-      assert.match(val.text, /OKF v0\.2 compliant ✓/)
+      assert.match(val.text, /OKF v0\.3 compliant ✓/)
       const rules = await host.tools.get('wiki_rules').definition.execute({}, {})
       assert.match(rules.text, /All rules in this bundle/)
       const dirs = await host.tools.get('wiki_dirs').definition.execute({}, {})
@@ -205,7 +205,7 @@ describe('DSH 宿主双语与语言切换', () => {
       assert.match(enList.definition.description, /^Show a directory overview/, '旧定义对象不应被就地改写')
       assert.match(zhList.definition.description, /^列出 llm-wiki 知识库/)
       assert.equal(host.tools.get('wiki_get').definition.parameters.properties.id.description, 'Concept ID（如 tables/orders）或 title')
-      assert.ok(host.tools.size === 14, `切换后工具数应为 14，实际 ${host.tools.size}`)
+      assert.ok(host.tools.size === 15, `切换后工具数应为 15，实际 ${host.tools.size}`)
       assert.ok(host.revisions.some((d) => d.name === 'wiki_list' && /^Show/.test(d.description)))
       assert.ok(host.revisions.some((d) => d.name === 'wiki_list' && /^列出/.test(d.description)))
 
@@ -213,7 +213,7 @@ describe('DSH 宿主双语与语言切换', () => {
       const zhAsm = await assemble(host.handlers, {})
       const zhSection = zhAsm.sections.find((s) => s.name === 'wiki-registry').text
       const zhContext = zhAsm.contexts.find((c) => c.name === 'wiki-registry:bundle').text
-      assert.match(zhSection, /^## 通用知识库（llm-wiki · OKF v0\.2）/)
+      assert.match(zhSection, /^## 通用知识库（llm-wiki · OKF v0\.3）/)
       assert.match(zhContext, /当前知识库：/)
       assert.notEqual(zhContext, enContext)
       assert.match(zhContext, /用前先 DESCRIBE 核对线上结构/, '用户 APPEND 仍原样保留')

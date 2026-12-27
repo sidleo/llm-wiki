@@ -63,7 +63,7 @@ describe('Claude Code 自有文案随 WIKI_LANG=en 自动切换', () => {
   }
 
   test('instructions 常量使用英文，工具名与协议字段保持不变', () => {
-    assert.match(SECTION_TEXT, /^## General Knowledge Base \(llm-wiki · OKF v0\.2\)/)
+    assert.match(SECTION_TEXT, /^## General Knowledge Base \(llm-wiki · OKF v0\.3\)/)
     assert.match(SECTION_TEXT, /Step 1 wiki_list/)
     assert.match(SECTION_TEXT, /wiki_local/)
     assert.equal(SECTION_TEXT.includes('通用知识库'), false)
@@ -150,7 +150,7 @@ describe('Claude Code 自有文案随 WIKI_LANG=en 自动切换', () => {
   test('MCP 服务端 --help / --check / initialize / 协议错误输出英文', async () => {
     const help = spawnSync(process.execPath, [SERVER, '--help'], { env: envBase, encoding: 'utf8' })
     assert.equal(help.status, 0, help.stderr)
-    assert.match(help.stdout, /llm-wiki Claude Code MCP server 0\.10\.0 \(stdio\)/)
+    assert.match(help.stdout, /llm-wiki Claude Code MCP server 0\.11\.0 \(stdio\)/)
     assert.match(help.stdout, /Usage:/)
     assert.equal(help.stdout.includes('用法：'), false)
 
@@ -159,10 +159,10 @@ describe('Claude Code 自有文案随 WIKI_LANG=en 自动切换', () => {
     assert.match(check.stdout, /Data directory: /)
     assert.match(check.stdout, /Workspace root: /)
     assert.ok(check.stdout.includes('(source: CLAUDE_PROJECT_DIR)'))
-    assert.match(check.stdout, /--- tools \(15\) ---/)
+    assert.match(check.stdout, /--- tools \(16\) ---/)
     assert.ok(check.stdout.includes('OK: .mcp.json points to this file.'))
     assert.equal(check.stdout.includes('数据目录：'), false)
-    assert.equal(check.stdout.includes('--- tools（15）---'), false)
+    assert.equal(check.stdout.includes('--- tools（16）---'), false)
 
     const mcp = startMcp(SERVER, { env: envBase, cwd: tmpRoot })
     try {

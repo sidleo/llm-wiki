@@ -6,7 +6,7 @@ skill 版 = `SKILL.md` 说明 + `wiki` CLI，任何支持 Agent Skills 的宿主
 
 > **Codex 用户优先装 Codex 插件**（`packages/codex`，见其 README）：内置 skill、MCP 工具与规则 hook。
 > **其他宿主支持 MCP 时优先装 MCP 版**（`@sidleo3/mcp-wiki`，见 `packages/mcp/README.md`）：
-> 同样是 14 个 `wiki_*` 工具（同名/同参/同输出），但少一次「先加载 SKILL.md 再拼 shell」的往返、
+> 同样是 15 个 `wiki_*` 工具（同名/同参/同输出），但少一次「先加载 SKILL.md 再拼 shell」的往返、
 > 写入不必走临时文件转义，且工具调用在宿主审批界面里可见。本 skill 版作为无 MCP 宿主或未装 MCP 时的兜底。
 
 ## 方式 A：自包含打包（推荐，零外部依赖）

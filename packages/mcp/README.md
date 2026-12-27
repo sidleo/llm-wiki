@@ -1,17 +1,19 @@
 # @sidleo3/mcp-wiki — MCP 服务端（llm-wiki 知识库）
 
 给**任何支持 MCP 的 agent 宿主**（Claude Code / Cursor / Codex / …）提供 llm-wiki 通用知识库访问：
-**内嵌 vendor-core，与 DSH 插件 `@sidleo3/dsh-wiki` / Codex 插件 `@sidleo3/codex-wiki` / pi 扩展 `@sidleo3/pi-wiki` / skill CLI 完全相同的实现**
-（`scripts/sync-vendor.mjs` 从 `packages/core` 同步），读写同一份 OKF v0.2 bundle（默认 `~/.agents/wiki`）。
+**内嵌 vendor-core，与 DSH 插件 `@sidleo3/dsh-wiki` / Codex 插件 `@sidleo3/codex-wiki` / Claude Code 插件 `@sidleo3/claude-wiki` / OpenCode 插件 `@sidleo3/opencode-wiki` / pi 扩展 `@sidleo3/pi-wiki` / MiMo Code 插件 `@sidleo3/mimo-wiki` / 豆包工作插件包 `@sidleo3/doubao-wiki` / skill CLI 完全相同的实现**
+（`scripts/sync-vendor.mjs` 从 `packages/core` 同步），读写同一份 OKF v0.3 bundle（默认 `~/.agents/wiki`）。
 
-设计目标：**在没有插件机制的宿主里，把体验做到尽量接近 DSH 版**——同样的 14 个 `wiki_*` 工具（同名/同参/同输出文本）、
+设计目标：**在没有插件机制的宿主里，把体验做到尽量接近 DSH 版**——同样的 15 个 `wiki_*` 工具（同名/同参/同输出文本）、
 同样的目录规则下发、同样的写入门控与 trust 语义。
+
+工具一览（15 个）：`wiki_list` · `wiki_search` · `wiki_get` · `wiki_create` · `wiki_update` · `wiki_validate` · `wiki_lint` · `wiki_migrate` · `wiki_ingest` · `wiki_deprecate` · `wiki_rules` · `wiki_help` · `wiki_dirs` · `wiki_use` · `wiki_sync`。`wiki_create` / `wiki_update` 支持 `sources` 参数；`wiki_ingest` 支持 `allow_private`（仅可信内网 URL，默认拒绝环回/私网/保留地址），目录输入跳过不可抽取文件，显式指定的文件/URL 无法抽取时仍登记原件并标 `unsupported`；`wiki_migrate` 默认干跑，`apply: true` 才落盘。
 
 ## 与 DSH 版的能力对照
 
 | | DSH 插件 | MCP 形态 |
 |---|---|---|
-| 14 个 `wiki_*` 工具 | ✅ | ✅ 同名同参同输出（`test/parity.test.mjs` 逐字节对拍） |
+| 15 个 `wiki_*` 工具 | ✅ | ✅ 同名同参同输出（`test/parity.test.mjs` 逐字节对拍） |
 | 恒定工具引导 | system-prompt section | `initialize` 的 `instructions` 字段 |
 | 当前 bundle / 目录清单 / 各目录 `APPEND_SYSTEM_PROMPT.md` 规则 | runtime context 快照（每轮） | 同一段文本，随 `instructions` 一次下发 |
 | 规则改动后即时生效 | 下一轮自动重读 | 需重连，或调 `wiki_rules` |
@@ -27,7 +29,7 @@
 
 ```bash
 cd packages/mcp && npm install --omit=dev
-node "$PWD/bin/wiki-mcp.mjs" --check     # 自检：打印生效目录 / instructions / 14 个工具
+node "$PWD/bin/wiki-mcp.mjs" --check     # 自检：打印生效目录 / instructions / 15 个工具
 ```
 
 ### 方式 B：npm 安装
@@ -74,7 +76,7 @@ command = "/usr/local/bin/node"
 args = ["/abs/path/to/packages/mcp/bin/wiki-mcp.mjs"]
 ```
 
-配好后重启宿主，模型侧应看到 14 个 `wiki_*` 工具（部分宿主会显示为 `mcp__wiki__wiki_list` 这类带前缀的名字，
+配好后重启宿主，模型侧应看到 15 个 `wiki_*` 工具（部分宿主会显示为 `mcp__wiki__wiki_list` 这类带前缀的名字，
 指向的是同一个工具；`instructions` 里已说明这层映射）。
 
 ## 命令行参数与环境变量
@@ -91,7 +93,7 @@ wiki-mcp [--data-dir DIR] [--bundles 名=路径[,名=路径]] [--check]
 | `WIKI_REGISTRY_FILE` | 命名 bundle 注册表路径覆盖（默认 `~/.agents/wiki-registry.json`） |
 | `WIKI_LANG` | 插件自有文案的语言：`zh` / `en` / `auto`；缺省依次跟随终端或系统 locale（非中文用英文）。用户 APPEND/AGENTS/知识条目不翻译 |
 
-命名 bundle 注册表与另四形态**共享同一份**：`wiki_dirs` 查看、`wiki_use <名字>` 切换全局默认。
+命名 bundle 注册表与其它形态**共享同一份**：`wiki_dirs` 查看、`wiki_use <名字>` 切换全局默认。
 
 ## 纯本地说明
 
@@ -118,13 +120,13 @@ MCP 协议只在 `initialize` 时下发一次 `instructions`，因此规则送�
 
 ```bash
 cd packages/mcp && npm install && npm test
-# parity：14 个工具名/参数/描述与 DSH 插件对拍 + wiki_list/search/get/help 输出逐字节一致
+# parity：15 个工具名/参数/描述与 DSH 插件对拍 + wiki_list/search/get/help 输出逐字节一致
 # server：initialize instructions、tools/list、门控、（un)confirmed 写入、全局 wiki_use、非 git 库的 sync 报错、
 #         MCP 写 → CLI 读回的跨形态一致性、手写协议帧验证 stdout 纯净
 ```
 
 ## 相关
 
-- 数据格式：[`schema.md`](../../schema.md)（OKF v0.2 对齐）
+- 数据格式：[`schema.md`](../../schema.md)（OKF v0.3 对齐）
 - 目录规则与注入机制：[`SPEC-EXTENSIONS.md`](../../SPEC-EXTENSIONS.md)
-- 另四形态：DSH 插件 [`packages/dsh`](../dsh)、Codex 插件 [`packages/codex`](../codex)、pi 扩展 [`packages/pi`](../pi)、skill + CLI [`packages/skill`](../skill)
+- 其它形态：DSH 插件 [`packages/dsh`](../dsh)、Codex 插件 [`packages/codex`](../codex)、Claude Code 插件 [`packages/claude`](../claude)、OpenCode 插件 [`packages/opencode`](../opencode)、pi 扩展 [`packages/pi`](../pi)、MiMo Code 插件 [`packages/mimo`](../mimo)、Trae CLI 2.0 适配 [`packages/trae`](../trae)、skill + CLI [`packages/skill`](../skill)、豆包工作插件包 [`packages/doubao`](../doubao)

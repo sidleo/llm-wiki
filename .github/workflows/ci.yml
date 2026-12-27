@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install MCP server dependencies
+        run: npm ci --prefix packages/mcp
+
+      - name: Install OpenCode plugin dependency
+        run: npm ci --prefix packages/opencode
+
+      - name: Install Pi extension dependencies
+        run: npm ci --prefix packages/pi
+
+      - name: Install MiMo plugin dependencies
+        run: npm ci --prefix packages/mimo
+
+      - name: Install pnpm for DSH build dependencies
+        run: npm install -g pnpm@11.21.0
+
+      - name: Install DSH build and test dependencies
+        run: pnpm --dir packages/dsh install --frozen-lockfile --ignore-scripts
+
+      - name: Build DSH client bundle
+        run: npm run --prefix packages/dsh build
+
+      - name: Check diff whitespace
+        run: git diff --check
+
+      - name: Smoke test
+        run: node scripts/smoke-test.mjs
+
+      - name: Root test suite (Chinese baseline)
+        run: node --import ./tests/locale-zh.mjs --test --test-concurrency=1
+
+      - name: DSH i18n test
+        run: node --import ./tests/locale-zh.mjs --test packages/dsh/test/i18n.test.mjs
+
+      - name: DSH typecheck
+        run: npm run --prefix packages/dsh typecheck
+
+      - name: Package tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          for dir in packages/*; do
+            [ -f "$dir/package.json" ] || continue
+            has_test="$(node -p "Boolean(require('./$dir/package.json').scripts?.test)")"
+            if [ "$has_test" != "true" ]; then
+              continue
+            fi
+            echo "::group::npm test ($dir)"
+            (cd "$dir" && npm test)
+            echo "::endgroup::"
+          done

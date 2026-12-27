@@ -1,7 +1,7 @@
 /**
  * plugin.mjs —— MiMo Code server 插件适配层。
  *
- * 复用 MCP 形态的 14 个 wiki_* 工具实现（lib/tools.mjs，随 sync-vendor 从 packages/mcp/lib
+ * 复用 MCP 形态的 15 个 wiki_* 工具实现（lib/tools.mjs，随 sync-vendor 从 packages/mcp/lib
  * 同步，同名同参同输出），MiMo 侧只做四件事：
  *   1) 把工具的 JSON Schema 参数转成 MiMo 要求的 zod raw shape（`tool({ args })`）；
  *   2) 把 `experimental.chat.system.transform` 当注入通道：每次 LLM 调用前追加恒定引导
@@ -22,7 +22,7 @@ import { t } from '../vendor-core/lib/i18n.mjs'
 
 /** 恒定层正文（与 DSH 的 SECTION_TEXT 同句，仅形态相关的那行不同）。 */
 const SECTION_TEXT_ZH = [
-  '## 通用知识库（llm-wiki · OKF v0.2）',
+  '## 通用知识库（llm-wiki · OKF v0.3）',
   '> 收录反复要用到的知识：事实与结构、约定与口径、流程与规范、经验与坑点；目录自由分层（type 由各库自定），概念间用真实链接交叉引用。',
   '> 【硬要求】涉及知识检索/写入的第一步：先 `wiki_list` 看全貌（渐进披露），再决定下一步——不要凭印象直接搜或写。',
   '> 【何时必须查库】要引用既有事实或结构（字段/接口/清单/术语表）、要遵守既有约定或口径（算法/命名/流程/权限）、动手前有既有做法与红线、出现对不上或不一致要排查、或用户说「按我们的规定」「上次那个坑」时——先查库再回答。',
@@ -30,17 +30,17 @@ const SECTION_TEXT_ZH = [
   '- 步骤2 wiki_search — 关键词检索（匹配 frontmatter + 正文）',
   '- 步骤3 wiki_get — 读取单个概念完整正文（自动附 backlinks：引用它的坑点/概念）',
   '- wiki_create / wiki_update — 写入（门控读目录 AGENTS.md 规则，确认后带 human verified）',
-  '- wiki_validate — OKF v0.2 合规校验；wiki_lint — 体检（断链/孤儿/过期/缺 index）',
-  '- wiki_ingest — 登记外部源文件进 bundle；wiki_deprecate — 目录级批量停用（status: deprecated）',
+  '- wiki_validate — OKF v0.3 合规校验；wiki_lint — 体检（断链/孤儿/过期/缺 index）；wiki_migrate — v0.2 → v0.3 迁移（默认干跑）',
+  '- wiki_ingest — 摄取外部资料（文件/目录/URL → 原件 + 抽取缓存 + 编译指引）；编译候选概念由 agent 用 wiki_create 生成 status: draft 与来源脚注，人工确认后才 confirmed。见 wiki_help ingest；wiki_deprecate — 目录级批量停用（status: deprecated）',
   '- wiki_dirs — 查看已配置的目录分支；wiki_use <name> — 切换全局默认分支（写注册表 active，影响所有形态与新会话）',
   '- wiki_sync — 在线知识库同步（Git 远端，status/sync/pull/push/init/clone）：提交+拉取合并+推送；冲突停下来报清单，绝不 force/覆盖。见 wiki_help sync。',
-  '- wiki_local — 当前工作区/项目 Wiki（list/search/get/rules/create/update/validate）；有工作区时自动可用。',
+  '- wiki_local — 当前工作区/项目 Wiki（list/search/get/rules/create/update/validate/migrate）；有工作区时自动可用。',
   '- 命名目录：wiki_dirs 查看、wiki_use 切换；注册新目录编辑 `~/.agents/wiki-registry.json`，或用环境变量 WIKI_BUNDLES。本形态无图形化配置。',
   '- wiki_help — 查机制文档（保留文件/怎么写 AGENTS.md/怎么写 APPEND_SYSTEM_PROMPT.md/frontmatter/门控/多目录）。想给某分类加行为规则 → 在该目录建 APPEND_SYSTEM_PROMPT.md（正文即追加的 system prompt）；想定写门控 → 在该目录 AGENTS.md 写「## 门控」节。详情 wiki help。',
 ].join('\n')
 
 const SECTION_TEXT_EN = [
-  '## Common knowledge base (llm-wiki · OKF v0.2)',
+  '## Common knowledge base (llm-wiki · OKF v0.3)',
   '> Stores knowledge you will use repeatedly: facts and structures, conventions and definitions, processes and standards, experience and pitfalls. Directories are freely layered (each bundle defines its own types), and concepts cross-reference one another with real links.',
   '> 【Hard requirement】Whenever a task involves knowledge retrieval or writing, start by calling `wiki_list` to see the full picture (progressive disclosure), then decide the next step — do not search or write from memory.',
   '> 【When you must consult the knowledge base】When you need to cite existing facts or structures (fields, interfaces, lists, glossaries), follow established conventions or definitions (algorithms, naming, processes, permissions), respect existing practices or red lines before acting, investigate a mismatch or inconsistency, or the user mentions “per our rules” or “the pitfall from last time” — consult the knowledge base before answering.',
@@ -48,11 +48,11 @@ const SECTION_TEXT_EN = [
   '- Step 2 wiki_search — keyword search (matches frontmatter + body)',
   '- Step 3 wiki_get — read one concept in full (automatically includes backlinks: pitfalls and concepts that reference it)',
   '- wiki_create / wiki_update — write (the gate reads the directory AGENTS.md rules; confirmed writes carry human verified)',
-  '- wiki_validate — OKF v0.2 compliance check; wiki_lint — health check (broken links, orphans, stale pages, missing index)',
-  '- wiki_ingest — register an external source file in the bundle; wiki_deprecate — directory-level bulk deprecation (status: deprecated)',
+  '- wiki_validate — OKF v0.3 compliance check; wiki_lint — health check (broken links, orphans, stale pages, missing index); wiki_migrate — v0.2 → v0.3 migration (dry run by default)',
+  '- wiki_ingest — ingest external material (file/directory/URL → raw + extraction cache + compilation guide); the agent compiles status: draft candidates with wiki_create and source footnotes, confirming with the user before confirmed. See wiki_help ingest; wiki_deprecate — directory-level bulk deprecation (status: deprecated)',
   '- wiki_dirs — list configured directory branches; wiki_use <name> — switch the global default branch (writes active to the registry; affects all forms and new sessions)',
   '- wiki_sync — online knowledge base sync (Git remote, status/sync/pull/push/init/clone): commit + fetch/merge + push; on conflicts, stop and report the list, never force or overwrite. See wiki_help sync.',
-  '- wiki_local — current workspace/project Wiki (list/search/get/rules/create/update/validate); available automatically when a workspace exists.',
+  '- wiki_local — current workspace/project Wiki (list/search/get/rules/create/update/validate/migrate); available automatically when a workspace exists.',
   '- Named directories: list with wiki_dirs, switch with wiki_use; to register a new directory, edit `~/.agents/wiki-registry.json` or set `WIKI_BUNDLES`. This form has no GUI configuration.',
   '- wiki_help — read mechanics docs (reserved files / how to write AGENTS.md / how to write APPEND_SYSTEM_PROMPT.md / frontmatter / gate / multiple directories). To add behavior rules to a category, create APPEND_SYSTEM_PROMPT.md in that directory (its body is appended to the system prompt); to define a write gate, add a `## 门控` section to that directory’s AGENTS.md. Run wiki help for details.',
 ].join('\n')

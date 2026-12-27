@@ -3,7 +3,7 @@
  * wiki-mcp —— Claude Code 插件内置的 llm-wiki MCP 服务端（stdio）。
  *
  * 零运行时依赖：直接实现 MCP stdio transport 所需的 JSON-RPC 消息
- * （initialize / ping / tools-list / tools-call）。14 个 wiki_* 工具的实现来自
+ * （initialize / ping / tools-list / tools-call）。15 个 wiki_* 工具的实现来自
  * 同步的 packages/mcp/lib/tools.mjs，保证与 DSH / Codex / Pi / MCP 形态同名同参同输出；
  * 第 15 个 wiki_local 由 lib/local-wiki.mjs 提供（读写当前工作区 .llm-wiki/workspace/）。
  *

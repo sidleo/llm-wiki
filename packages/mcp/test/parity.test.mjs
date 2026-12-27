@@ -2,7 +2,7 @@
  * parity.test.mjs —— MCP 形态 vs DSH 插件的工具定义/输出对拍（防四形态漂移）。
  *
  * 断言三件事：
- * 1) 14 个工具名集合一致；
+ * 1) 15 个工具名集合一致；
  * 2) 参数 schema 结构一致（除 wiki_dirs/wiki_use/wiki_rules/wiki_sync 这 4 个改写措辞的
  *    工具外，其余连描述文字都逐字一致）；
  * 3) 同一 bundle 上 wiki_list / wiki_search / wiki_get 的输出文本逐字节一致。
@@ -48,7 +48,7 @@ describe('MCP 形态与 DSH 插件对拍', () => {
     assert.equal(MCP_VERSION, pkg.version)
   })
 
-  test('工具名集合一致（14 个）', () => {
+  test('工具名集合一致（15 个）', () => {
     assert.deepStrictEqual([...mcp.tools.keys()].sort(), [...TOOL_NAMES].sort())
     assert.deepStrictEqual([...dsh.keys()].sort(), [...TOOL_NAMES].sort())
   })

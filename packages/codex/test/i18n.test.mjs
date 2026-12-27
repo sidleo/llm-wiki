@@ -59,13 +59,13 @@ describe('Codex 自有文案随 WIKI_LANG=en 自动切换', () => {
   }
 
   test('instructions 英文快照与按语言重建，工具名与协议字段保持不变', () => {
-    assert.match(SECTION_TEXT, /^## .*knowledge base \(llm-wiki · OKF v0\.2\)/i)
+    assert.match(SECTION_TEXT, /^## .*knowledge base \(llm-wiki · OKF v0\.3\)/i)
     assert.equal(SECTION_TEXT.includes('通用知识库'), false)
     assert.match(SECTION_TEXT, /wiki_list/)
     assert.match(SECTION_TEXT, /Tool names start with `wiki_`/)
 
     setLocale('zh')
-    assert.match(buildSectionText(), /^## 通用知识库（llm-wiki · OKF v0\.2）/)
+    assert.match(buildSectionText(), /^## 通用知识库（llm-wiki · OKF v0\.3）/)
     setLocale(null)
     assert.equal(buildSectionText(), SECTION_TEXT)
   })
@@ -142,7 +142,7 @@ describe('Codex 自有文案随 WIKI_LANG=en 自动切换', () => {
   test('MCP 服务端 --help / --check 与协议错误输出英文', async () => {
     const help = spawnSync(process.execPath, [SERVER, '--help'], { env: envBase, encoding: 'utf8' })
     assert.equal(help.status, 0, help.stderr)
-    assert.match(help.stdout, /wiki-mcp 0\.10\.0 — llm-wiki Codex plugin MCP server \(stdio\)/)
+    assert.match(help.stdout, /wiki-mcp 0\.11\.0 — llm-wiki Codex plugin MCP server \(stdio\)/)
     assert.match(help.stdout, /Usage:/)
     assert.match(help.stdout, /Options:/)
     assert.equal(help.stdout.includes('用法：'), false)
@@ -150,13 +150,13 @@ describe('Codex 自有文案随 WIKI_LANG=en 自动切换', () => {
     const check = spawnSync(process.execPath, [SERVER, '--check'], { env: envBase, encoding: 'utf8' })
     assert.equal(check.status, 0, check.stderr)
     assert.match(check.stdout, /Data directory: /)
-    assert.match(check.stdout, /--- tools \(14\) ---/)
+    assert.match(check.stdout, /--- tools \(15\) ---/)
     assert.match(check.stdout, /--- instructions \(\d+ chars\) ---/)
     assert.ok(check.stdout.includes('OK: .mcp.json points to this file.'))
-    assert.match(check.stdout, /knowledge base \(llm-wiki · OKF v0\.2\)/i)
+    assert.match(check.stdout, /knowledge base \(llm-wiki · OKF v0\.3\)/i)
     assert.ok(check.stdout.includes(RULE_MARKER), '用户 APPEND 规则不翻译')
     assert.equal(check.stdout.includes('数据目录：'), false)
-    assert.equal(check.stdout.includes('--- tools（14）---'), false)
+    assert.equal(check.stdout.includes('--- tools（15）---'), false)
 
     const result = await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, [SERVER], {
@@ -198,7 +198,7 @@ describe('Codex 自有文案随 WIKI_LANG=en 自动切换', () => {
       }
     })
     const init = result.frames.find((frame) => frame.id === 1)
-    assert.match(init.result.instructions, /knowledge base \(llm-wiki · OKF v0\.2\)/i)
+    assert.match(init.result.instructions, /knowledge base \(llm-wiki · OKF v0\.3\)/i)
     assert.ok(init.result.instructions.includes(`Current knowledge base: default (${bundle})`))
     assert.ok(init.result.instructions.includes(RULE_MARKER))
     const unknown = result.frames.find((frame) => frame.id === 2)

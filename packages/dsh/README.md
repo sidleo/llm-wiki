@@ -2,7 +2,7 @@
 
 为 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) 提供的
 llm-wiki 通用知识库插件：**内嵌 vendor-core，与 pi 扩展 / MCP 服务端 / skill CLI 同一实现**（`packages/dsh/scripts/sync-vendor.mjs` 从 `packages/core` 同步），
-读写同一份 OKF v0.2 bundle（默认 `~/.agents/wiki`）。
+读写同一份 OKF v0.3 bundle（默认 `~/.agents/wiki`）。
 
 ## 安装
 
@@ -18,7 +18,7 @@ dsh plugin --profile web add link:/path/to/packages/dsh
 
 ## 兼容性（DSH 版本）
 
-已核对版本：**0.1.7-rc.2**（开发基线）、**0.2.0-rc.1** 与 **0.2.1-rc.2**（复核，桌面版实测加载：14 个 `wiki_*` 工具可用、system prompt 注入可见、`/api/dsh-wiki/state` 与 `/health` 返回 200）；**0.4.0-alpha.1**（复核宿主工作区 API：`resolveBySession`、环境主目录与 `resources`，由 `tests/local-wiki.test.mjs` 的 mock 契约固定）。
+已核对版本：**0.1.7-rc.2**（开发基线）、**0.2.0-rc.1** 与 **0.2.1-rc.2**（复核，桌面版实测加载：`wiki_*` 工具可用（当前 15 个）、system prompt 注入可见、`/api/dsh-wiki/state` 与 `/health` 返回 200）；**0.4.0-alpha.1**（复核宿主工作区 API：`resolveBySession`、环境主目录与 `resources`，由 `tests/local-wiki.test.mjs` 的 mock 契约固定）。
 
 **客户端契约**（0.1.7-rc.2 / 0.2.0-rc.1 / 0.2.1-rc.2 一致）：
 
@@ -58,9 +58,10 @@ dsh plugin --profile web add link:/path/to/packages/dsh
     在目标续跑等请求序列边界上更是整段前缀作废——故不放。
   - **概念计数不参与注入**（每次写入都变的高频源），目录树与分支清单按需用
     `wiki_list` / `wiki_dirs` 获取。
-- **14 个工具**：`wiki_list` / `wiki_search` / `wiki_get`（附 backlinks）/ `wiki_create` /
-  `wiki_update` / `wiki_validate` / `wiki_lint` / `wiki_ingest` / `wiki_deprecate` /
+- **15 个工具**：`wiki_list` / `wiki_search` / `wiki_get`（附 backlinks）/ `wiki_create` /
+  `wiki_update` / `wiki_validate` / `wiki_lint` / `wiki_migrate` / `wiki_ingest` / `wiki_deprecate` /
   `wiki_rules` / `wiki_help`（机制文档自助查）/ `wiki_dirs` / `wiki_use` / `wiki_sync`。
+  `wiki_ingest` 支持文件 / 目录 / URL：不可变原件 + 抽取缓存 + 编译指引；候选概念由 agent 生成 draft，人工确认后才 verified。目录输入跳过不可抽取文件，显式指定的文件/URL 无法抽取时仍登记原件并标 `unsupported`（PDF/Office/OCR 适配器后置）；`allow_private` 仅用于可信内网 URL。`wiki_create` / `wiki_update` 支持 `sources` 参数；`wiki_migrate` 默认干跑，`apply: true` 才落盘。
 - **在线同步**：本地目录 bundle → Git 远端（`git.mjs`：status/sync/init/clone，绝不 force push）。
 - **图形化配置**（DSH **0.1.7-rc.2 起；0.2.1-rc.2 已复核**）：浏览器半 `lib/client.js` 把同一个配置页注册进两个 slot——
   `settings.section`（**设置 → llm-wiki 知识库**，一等区块）与 `plugins.bundle.config`
@@ -113,13 +114,13 @@ dsh plugin --profile web add link:/path/to/packages/dsh
 
 ```bash
 node --check wiki.mjs
-node tests/dsh-mock-test.mjs        # 宿主无关 mock：14 工具注册 + 注入分层 + 门控 + 多目录 + 同步诊断（35 项）
+node tests/dsh-mock-test.mjs        # 宿主无关 mock：15 工具注册 + 注入分层 + 门控 + 多目录 + 同步诊断（35 项）
 node --test tests/dsh-config-test.mjs       # 配置页宿主半：/api/dsh-wiki/*（9 项）
 node --test tests/dsh-client-bundle-test.mjs # 配置页产物契约（两个 slot）+ jsdom 渲染（8 项）
 
 # 浏览器半构建（改 src/client/ 后必须重跑）
-npm install && npm run build        # 产出 lib/client.js（tsdown，banner = __ModuleLoader__.load）
-npm run typecheck                   # tsc --noEmit
+pnpm install --frozen-lockfile && pnpm run build   # 产出 lib/client.js（tsdown，banner = __ModuleLoader__.load）
+pnpm run typecheck                                 # tsc --noEmit
 
 # 本地迭代：profile 用仓库目录替换 registry 版本（改 host 半需重启 dsh web）
 dsh plugin --profile web add link:/path/to/packages/dsh

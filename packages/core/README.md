@@ -2,10 +2,10 @@
 
 llm-wiki 通用知识库的共享核心引擎（Node ESM，零外部依赖）。
 
-实现：OKF v0.2 解析/序列化、链接归一化与链接图（含 backlinks）、检索、合规校验、
+实现：OKF v0.3 解析/序列化、链接归一化与链接图（含 backlinks）、检索、合规校验、
 lint、index/log 维护（refreshIndex 重生成、mergeLogText 冲突并集）、
 AGENTS.md / APPEND_SYSTEM_PROMPT.md 规则解析（向上遍历）、
-写入门控（gateForType）、ingest、migrate、Git 远端同步
+写入门控（gateForType）、ingest（文件 / 目录 / URL → 原件 + 抽取缓存 + 来源页编译指引）、migrate、Git 远端同步
 （gitAvailable/gitStatus/gitSync/gitInit/gitClone：本地目录后端；无三方依赖、凭证交给 git、
 绝不 force push；index 重生成、log 取并集，概念冲突停止并回滚工作区）。
 

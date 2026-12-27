@@ -64,7 +64,7 @@ describe('中英自动切换（core + MCP）', () => {
     assert.match(local.description, /^Read and write the Wiki/)
     assert.doesNotMatch(local.description, /读写当前工作区/)
     assert.match(local.parameters.properties.root.description, /Workspace\/project directory/)
-    assert.equal(local.parameters.properties.action.enum.join(','), 'list,search,get,rules,create,update,validate')
+    assert.equal(local.parameters.properties.action.enum.join(','), 'list,search,get,rules,create,update,validate,migrate')
   })
 
   test('local-wiki 运行时英文输出，用户规则原文保留', async () => {
@@ -85,7 +85,7 @@ describe('中英自动切换（core + MCP）', () => {
         type: 'Reference',
         description: 'i18n probe',
         body: 'Probe body.',
-      }, { producer: 'i18n-test', version: '0.10.0' })
+      }, { producer: 'i18n-test', version: '0.11.0' })
       assert.match(created, /^Created notes\/i18n-probe/)
       const got = await runLocalWiki(workspace, { action: 'get', path: 'notes/i18n-probe' })
       assert.match(got, /Probe body\./)
@@ -103,7 +103,7 @@ describe('中英自动切换（core + MCP）', () => {
     assert.match(wiki.tools.get('wiki_rules').description, /Check it before writing/)
 
     const base = buildSectionText()
-    assert.match(base, /^## Common knowledge base \(llm-wiki · OKF v0\.2\)/)
+    assert.match(base, /^## Common knowledge base \(llm-wiki · OKF v0\.3\)/)
     assert.match(base, /【Hard requirement】/)
     assert.doesNotMatch(base, /通用知识库/)
 
@@ -112,7 +112,7 @@ describe('中英自动切换（core + MCP）', () => {
     const noHit = await wiki.tools.get('wiki_search').run({ query: '不存在的内容xyz' })
     assert.match(noHit.text, /^No matches\./)
     const validate = await wiki.tools.get('wiki_validate').run({})
-    assert.match(validate.text, /^OKF v0\.2 compliant ✓/)
+    assert.match(validate.text, /^OKF v0\.3 compliant ✓/)
     const help = await wiki.tools.get('wiki_help').run({ topic: 'gate' })
     assert.match(help.text, /^# Gate Logic/)
   })
@@ -143,7 +143,7 @@ describe('中英自动切换（core + MCP）', () => {
     assert.match(wiki.tools.get('wiki_list').description, /^【何时用】/)
     const list = await wiki.tools.get('wiki_list').run({})
     assert.match(list.text, /知识库清单/)
-    assert.match(buildSectionText(), /^## 通用知识库（llm-wiki · OKF v0\.2）/)
+    assert.match(buildSectionText(), /^## 通用知识库（llm-wiki · OKF v0\.3）/)
     setLocale('en')
   })
 })

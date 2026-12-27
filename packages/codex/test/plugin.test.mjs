@@ -10,7 +10,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const REPO = join(ROOT, '..', '..')
 const TOOL_NAMES = [
   'wiki_list', 'wiki_search', 'wiki_get', 'wiki_create', 'wiki_update',
-  'wiki_validate', 'wiki_lint', 'wiki_ingest', 'wiki_deprecate', 'wiki_rules',
+  'wiki_validate', 'wiki_lint', 'wiki_ingest', 'wiki_deprecate', 'wiki_migrate', 'wiki_rules',
   'wiki_dirs', 'wiki_use', 'wiki_help', 'wiki_sync',
 ]
 
@@ -22,7 +22,7 @@ describe('Codex plugin 结构', () => {
   test('manifest 声明 skill 与内置 MCP，且字段可被 plugin-creator 接受', async () => {
     const plugin = await readJson(join(ROOT, '.codex-plugin', 'plugin.json'))
     assert.equal(plugin.name, 'codex')
-    assert.match(plugin.version, /^0\.10\.0(?:\+codex\..+)?$/)
+    assert.match(plugin.version, /^0\.11\.0(?:\+codex\..+)?$/)
     assert.equal(plugin.skills, './skills/')
     assert.equal(plugin.mcpServers, './.mcp.json')
     assert.deepEqual(plugin.interface.capabilities, ['Read', 'Write'])
@@ -50,7 +50,7 @@ describe('Codex plugin 结构', () => {
     }
   })
 
-  test('skill 与插件入口可加载，并注册 14 个 wiki 工具', async () => {
+  test('skill 与插件入口可加载，并注册 15 个 wiki 工具', async () => {
     const skill = await readFile(join(ROOT, 'skills', 'wiki', 'SKILL.md'), 'utf8')
     assert.match(skill, /^---\nname: wiki/m)
     assert.match(skill, /wiki_list/)

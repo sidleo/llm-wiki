@@ -4,7 +4,7 @@ import './locale-zh.mjs'
  * tests/dsh-mock-test.mjs —— DSH 插件宿主无关验证（mock ctx）。
  *
  * 不依赖真实 dsh web 运行时：构造最小 ctx（on/工具注册表），
- * 验证 apply 注册 14 个工具、注入分层（恒定层 section + 会话层 runtime context）、
+ * 验证 apply 注册 15 个工具、注入分层（恒定层 section + 会话层 runtime context）、
  * 关键工具可执行、多目录 wiki_dirs/wiki_use（全局默认切换）与 wiki_sync。
  */
 
@@ -54,8 +54,8 @@ async function main() {
 
   check('插件名 wiki-registry', plugin.name === 'wiki-registry')
   check('依赖 systemPrompt/tools', plugin.inject.join(',') === 'systemPrompt,tools')
-  const expected = ['wiki_list', 'wiki_search', 'wiki_get', 'wiki_create', 'wiki_update', 'wiki_validate', 'wiki_lint', 'wiki_ingest', 'wiki_deprecate', 'wiki_rules', 'wiki_help', 'wiki_dirs', 'wiki_use', 'wiki_sync']
-  check('注册 14 个工具', expected.every((n) => tools.has(n)) && tools.size === 14, `got ${tools.size}`)
+  const expected = ['wiki_list', 'wiki_search', 'wiki_get', 'wiki_create', 'wiki_update', 'wiki_validate', 'wiki_lint', 'wiki_ingest', 'wiki_deprecate', 'wiki_migrate', 'wiki_rules', 'wiki_help', 'wiki_dirs', 'wiki_use', 'wiki_sync']
+  check('注册 15 个工具', expected.every((n) => tools.has(n)) && tools.size === 15, `got ${tools.size}`)
 
   // 注入分层：恒定层 = system prompt section；会话层 = runtime context 快照
   await handlers['system-prompt/assemble'](assembly, {}, async () => {})
@@ -88,7 +88,7 @@ async function main() {
   check('wiki_rules <目录> = 该目录生效规则（APPEND + 门控）', rulesDir.text.includes('用前先 DESCRIBE'), rulesDir.text.slice(0, 160))
 
   const val = await tools.get('wiki_validate').execute({})
-  check('wiki_validate 合规', val.text.includes('OKF v0.2 合规'))
+  check('wiki_validate 合规', val.text.includes('OKF v0.3 合规'))
 
   // 门控数据化：默认无声明时自动记录
   const autoGate = await tools.get('wiki_create').execute({ path: 'computations/rev-x', type: 'Attested Computation', title: 'x', description: 'd' })

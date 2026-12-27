@@ -1,6 +1,6 @@
 /**
  * migrate.mjs —— 把旧 dsh-kb（~/.agents/kb）与 dsh-sqlkb（~/.agents/sqlkb）
- * 数据迁移成 OKF v0.2 合规 bundle（copy 不 move、默认 --dry-run）。
+ * 数据迁移成 OKF v0.3 合规 bundle（copy 不 move、默认 --dry-run）。
  *
  * 映射规则：
  * - kb 条目（目录即分类）→ 目标 <target>/<分类路径>/<文件名>.md
