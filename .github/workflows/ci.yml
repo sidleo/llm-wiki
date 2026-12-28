@@ -23,6 +23,11 @@ jobs:
           node-version: '24'
           package-manager-cache: false
 
+      - name: Configure git identity for tests
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+
       - name: Install MCP server dependencies
         run: npm ci --prefix packages/mcp
 
