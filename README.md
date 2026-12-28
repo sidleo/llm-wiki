@@ -112,7 +112,7 @@ Agents read and write concepts through the same 15 core tools (`wiki_list`, `wik
 - **Multiple bundles** — register several wiki directories as named bundles and switch the global default.
 - **Workspace and project Wikis** — DSH workspace sessions and local ChatGPT Work / Codex project sessions automatically capture reusable knowledge under their workspace or primary project folder.
 - **Online knowledge base (Git remote)** — `wiki_sync` / `wiki sync`: commit → fetch/merge → push for multi-machine collaboration; force-push is never used. `index.md` is regenerated locally, `log.md` is merged as a union (never blocks), and a concept / `AGENTS.md` changed on both sides **stops the sync with a conflict list** — nothing is auto-overwritten.
-- **Graphical configuration (DSH Web GUI, DSH 0.1.7-rc.2+; re-verified against 0.2.1-rc.2)** — one page registered into two slots: **Settings → llm-wiki** and the **sidebar Plugins → `@sidleo3/dsh-wiki`** page. Named directories (add/rename/remove/set default), online-sync status with one-click sync/init/clone, and a health panel (validate/lint counts + rebuild index). Runtime parameters are deployment-level (the profile's `cordis.patch.yml`) and are deliberately not editable from the page.
+- **Graphical configuration (DSH Web GUI, DSH 0.1.7-rc.2+; re-verified against 0.2.1-rc.2)** — one page registered into two slots: **Settings → llm-wiki** and the **sidebar Plugins → `@sidleo3/dsh-wiki`** page. Knowledge base directories (add/rename/remove/set default), online sync status with sync/set-up remote/clone, and checks & maintenance (validation/link issue summary + rebuild index); technical notes live in inline info tips. Runtime parameters are deployment-level (the profile's `cordis.patch.yml`) and are deliberately not editable from the page.
 
 ## Workspace and Project Wikis
 
@@ -209,9 +209,9 @@ Settings → **llm-wiki** (or the sidebar **Plugins** → `@sidleo3/dsh-wiki` pa
 
 | Section | What it edits | Where it lands |
 |---------|---------------|----------------|
-| Named directories | add a local directory / rename / remove / set default | `~/.agents/wiki-registry.json` (shared with CLI/pi; removal only unregisters, never deletes) |
-| Online sync | Git status (remote/branch/ahead-behind/conflicts) + sync / init / clone | core `git.mjs`, the same implementation as `wiki_sync` |
-| Health & index | validate/lint counts and details, rebuild index | core `validateBundle` / `lintBundle` / `refreshIndex` |
+| Knowledge base directories | add a local directory (expanding form) / rename / remove / set default | `~/.agents/wiki-registry.json` (shared with CLI/pi; removal only unregisters, never deletes) |
+| Online sync | sync status (remote/branch/to push/to pull/uncommitted/conflicts) + sync / set up remote / clone | core `git.mjs`, the same implementation as `wiki_sync` |
+| Checks & maintenance | format and link checks (all clear or issue summary), rebuild index | core `validateBundle` / `lintBundle` / `refreshIndex` |
 
 (Runtime parameters are not in the page: data dir, injection section name/order, limits and cache TTL are deployment-level and live in the profile's `cordis.patch.yml`.)
 

@@ -175,10 +175,11 @@ describe('DSH 配置页（jsdom 渲染冒烟）', { skip }, () => {
     assert.ok(registrations.every((r) => r.Comp !== undefined && r.Comp !== null), '组件未注册')
   })
 
-  test('页面先渲染标题与当前默认分支摘要', () => {
+  test('页面先渲染标题', () => {
     const text = container.textContent
     assert.match(text, /llm-wiki 知识库/)
-    assert.match(text, /默认：工作/)
+    assert.match(text, /工作/)
+    assert.match(text, /默认/)
     assert.ok(container.querySelector('h2.dwTitle'), '设置区块自绘标题')
     assert.equal(container.querySelector('li.dwCard'), null, '旧折叠卡片外壳应已移除')
   })
@@ -186,14 +187,18 @@ describe('DSH 配置页（jsdom 渲染冒烟）', { skip }, () => {
   test('三个区都渲染，并读了 /state、/sync', async () => {
     await new Promise((r) => setTimeout(r, 40))
     const text = container.textContent
-    for (const title of ['命名目录（bundle）', '在线同步', '体检与索引']) {
+    for (const title of ['知识库目录', '在线同步', '检查与维护']) {
       assert.ok(text.includes(title), `缺少区块：${title}\n${text.slice(0, 400)}`)
     }
     assert.equal(text.includes('运行参数'), false, '运行参数区应已删除')
     assert.equal(text.includes('保存参数'), false, '保存参数按钮应已删除')
     assert.equal(/[ABCD] · /.test(text), false, '区块标题不应再有 A/B/C/D 前缀')
-    assert.ok(text.includes('origin') && text.includes('领先 1'), 'git 状态未渲染')
-    assert.ok(text.includes('/tmp/wiki-registry.json'), '注册表路径未渲染')
+    assert.ok(text.includes('origin') && text.includes('待推送 1'), '同步状态未渲染')
+    assert.ok(text.includes('＋ 添加目录'), '添加目录入口应在')
+    assert.equal(container.querySelector('input[placeholder="如 工作"]'), null, '添加目录表单默认收起')
+    assert.equal(text.includes('wiki-registry.json'), false, '注册表路径不应直接显示在页面上')
+    assert.ok(container.querySelector('.dwTip'), '章节说明应收进 infotip')
+    assert.ok(container.querySelector('.dwTip').getAttribute('data-tip'))
     assert.ok(calls.some((u) => u.includes('/api/dsh-wiki/state')), '未读取 /state')
     assert.ok(calls.some((u) => u.includes('/api/dsh-wiki/sync')), '未读取 /sync')
     assert.equal(calls.some((u) => u.includes('/api/dsh-wiki/config')), false, '不应再调用 /config')
@@ -213,7 +218,7 @@ describe('DSH 配置页（jsdom 渲染冒烟）', { skip }, () => {
       await new Promise((r) => setTimeout(r, 30))
     })
     assert.equal(host.querySelector('h2.dwTitle'), null, 'bundle 页面不应重复标题')
-    assert.ok(host.textContent.includes('命名目录（bundle）'))
+    assert.ok(host.textContent.includes('知识库目录'))
     teardown.push(() => act(() => root.unmount()))
     teardown.push(() => host.remove())
   })

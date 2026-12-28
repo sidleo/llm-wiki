@@ -85,7 +85,7 @@ describe('中英自动切换（core + MCP）', () => {
         type: 'Reference',
         description: 'i18n probe',
         body: 'Probe body.',
-      }, { producer: 'i18n-test', version: '0.11.0' })
+      }, { producer: 'i18n-test', version: '0.11.1' })
       assert.match(created, /^Created notes\/i18n-probe/)
       const got = await runLocalWiki(workspace, { action: 'get', path: 'notes/i18n-probe' })
       assert.match(got, /Probe body\./)

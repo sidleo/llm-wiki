@@ -65,8 +65,8 @@ dsh plugin --profile web add link:/path/to/packages/dsh
 - **在线同步**：本地目录 bundle → Git 远端（`git.mjs`：status/sync/init/clone，绝不 force push）。
 - **图形化配置**（DSH **0.1.7-rc.2 起；0.2.1-rc.2 已复核**）：浏览器半 `lib/client.js` 把同一个配置页注册进两个 slot——
   `settings.section`（**设置 → llm-wiki 知识库**，一等区块）与 `plugins.bundle.config`
-  （**侧栏「插件」→ `@sidleo3/dsh-wiki` 页面**，key = 包名）。三区：命名目录管理 /
-  在线同步（Git 状态、同步/初始化/克隆）/ 体检与索引。**运行参数不提供界面编辑**（部署级配置，改 profile 的 `cordis.patch.yml`）。
+  （**侧栏「插件」→ `@sidleo3/dsh-wiki` 页面**，key = 包名）。三区：知识库目录 /
+  在线同步（Git 状态、同步/初始化/克隆）/ 检查与维护。**运行参数不提供界面编辑**（部署级配置，改 profile 的 `cordis.patch.yml`）。
   宿主半另注册 `/api/dsh-wiki/*` RPC（页面只走这些端点）。
   0.1.7 起官方移除了「设置 → 插件 → 插件配置」Tab（`settings.plugin.item` 与设置命名空间钥匙一并作废），
   故 0.7.0 起要求 `dsh >= 0.1.7-rc.2`。

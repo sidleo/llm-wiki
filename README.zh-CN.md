@@ -112,7 +112,7 @@ flowchart LR
 - **多目录（命名 bundle）**——注册多个 wiki 目录为命名分支，可切换全局默认。
 - **工作区与项目 Wiki**——DSH 工作区会话、ChatGPT Work / Codex 本地项目会话自动把可复用知识写进所属工作区或项目主目录。
 - **在线知识库（Git 远端）**——`wiki_sync` / `wiki sync`：提交→拉取合并→推送，多机/多人协作；**绝不 force push**。`index.md` 本地重生成、`log.md` 取并集（不阻塞）；概念 / `AGENTS.md` 两侧都改则**停止同步并报清单**，绝不自动覆盖。
-- **图形化配置（DSH Web GUI，DSH 0.1.7-rc.2 起；0.2.1-rc.2 已复核）**——同一个页面注册进两处：**设置 → llm-wiki**，以及**侧栏「插件」→ `@sidleo3/dsh-wiki`** 页面。命名目录增删/改名/设默认、在线同步状态与一键同步/初始化/克隆、体检（validate/lint 计数 + 重建 index）。运行参数属部署级配置（profile 的 `cordis.patch.yml`），页面刻意不提供编辑。
+- **图形化配置（DSH Web GUI，DSH 0.1.7-rc.2 起；0.2.1-rc.2 已复核）**——同一个页面注册进两处：**设置 → llm-wiki**，以及**侧栏「插件」→ `@sidleo3/dsh-wiki`** 页面。知识库目录增删/改名/设默认、在线同步状态与同步/设置远端/克隆、检查与维护（校验/链接问题摘要 + 重建索引）；技术说明收进页面 infotip。运行参数属部署级配置（profile 的 `cordis.patch.yml`），页面刻意不提供编辑。
 
 ## 工作区与项目 Wiki
 
@@ -209,9 +209,9 @@ wiki sync --message "口径补充"
 
 | 区块 | 能改什么 | 落到哪 |
 |------|----------|--------|
-| 命名目录 | 增删/改名/设默认、新增本地目录 | `~/.agents/wiki-registry.json`（与 CLI/pi 共享，删除只摘注册不动数据） |
-| 在线同步 | Git 状态（远端/分支/领先落后/冲突）+ 同步/初始化/克隆 | 走 core `git.mjs`，与 `wiki_sync` 同一实现 |
-| 体检与索引 | validate/lint 计数与明细、重建 index | core `validateBundle`/`lintBundle`/`refreshIndex` |
+| 知识库目录 | 增删/改名/设默认、新增本地目录（表单展开） | `~/.agents/wiki-registry.json`（与 CLI/pi 共享，移除只取消登记不动数据） |
+| 在线同步 | 同步状态（远端/分支/待推送/待拉取/未提交/冲突）+ 同步/设置远端/克隆 | 走 core `git.mjs`，与 `wiki_sync` 同一实现 |
+| 检查与维护 | 格式与链接校验（通过或问题摘要）、重建索引 | core `validateBundle`/`lintBundle`/`refreshIndex` |
 
 （运行参数不在配置页里：数据目录、注入 section 名/order、各上限、缓存 TTL 都是部署级配置，改 profile 的 `cordis.patch.yml`。）
 
